@@ -39,6 +39,7 @@ test("every listed handler is a route in the table", () => {
 test.each([
   [undefined, "/app"],
   ["/app", "/app"],
+  ["/app/wording", "/app/wording"], // O18 in a new tab from Settings (T3.8b)
   ["https://other.site", "/app"],
   ["//other.site", "/app"],
   ["/\\other.site", "/app"],

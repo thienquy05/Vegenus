@@ -2,7 +2,7 @@
 -- copy_keys holds the 27 keys and their shipped examples; every new page gets 54 draft rows; copy_validate runs on
 -- every write; owner_copy_accept_defaults is the only first publication. Placeholder data only.
 begin;
-select plan(84);
+select plan(85);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000f1', 'owner@example.test'),
@@ -172,6 +172,11 @@ update public.page_copy set draft_text = '  Scroll ' || 'xuo' || U&'\0301' || 'n
 select is((select draft_text || '|' || version from public.page_copy
     where page_id = pg_temp.page_of('00000000-0000-0000-0000-0000000000f1') and key = 'home.scrollCue' and lang = 'vi'),
   'Scroll xuóng.|2', 'a write is stored trimmed and NFC and moves the version on');
+update public.page_copy set draft_text = ' ' || draft_text || ' '
+  where page_id = pg_temp.page_of('00000000-0000-0000-0000-0000000000f1') and key = 'home.scrollCue' and lang = 'vi';
+select is((select version from public.page_copy
+    where page_id = pg_temp.page_of('00000000-0000-0000-0000-0000000000f1') and key = 'home.scrollCue' and lang = 'vi'),
+  2, 'a write that only adds edge space stores the same draft and leaves the version (T3.8b)');
 
 -- The pages invariant (design 3 §3.12, §9): no direct update shows a page before its first wording publication,
 -- or picks a default language whose published snapshot is incomplete.

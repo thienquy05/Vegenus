@@ -1154,3 +1154,204 @@ a.secondary {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* O18 Wording (owner UI §2; `.design/wording/wording.css`): phone stacks the fields and puts the guest preview, folded,
+   after them; tablet sets the preview beside the fields; laptop adds the section rail and pairs EN and VI per row.
+   The sticky strip keeps unsaved edits and unpublished drafts in view. No motion. */
+.wPublish {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+.wStrip {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  border-inline-start: 3px solid var(--line);
+  border-block-end: 1px solid var(--line);
+  padding: var(--space-2) 0 var(--space-2) 12px;
+  margin-block-end: 12px;
+  font-size: var(--fs-sm);
+}
+.wProgress {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.wCard {
+  border: 1px solid var(--line);
+  padding: 12px;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.wCard .secondary,
+.wActions .secondary,
+.wActions .choice {
+  width: auto;
+  max-width: 100%;
+  justify-self: start;
+}
+.wActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: start;
+}
+.wLayout {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+  margin-top: var(--space-4);
+}
+.wLayout > * {
+  min-width: 0;
+}
+.wJump {
+  display: none;
+}
+.wJump a {
+  display: block;
+  min-height: 44px;
+  padding-block: 10px;
+  margin-bottom: var(--space-2);
+  color: inherit;
+}
+.wEditor,
+.wFields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.wGroup {
+  border-top: 1px solid var(--line);
+  padding: var(--space-1);
+}
+.wGroup > summary,
+.wPreview > summary {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-1);
+  font-weight: 600;
+  cursor: pointer;
+}
+.wFields {
+  padding-top: var(--space-2);
+}
+.wRow {
+  border-block-start: 1px solid var(--text-muted);
+  padding: 12px 0;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.wSnippet {
+  border-inline-start: 2px solid var(--text-muted);
+  padding-inline-start: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.wLanguages {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wField {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+.wField label {
+  font-weight: 600;
+}
+.wField[hidden] {
+  display: none;
+}
+.wField > p:empty {
+  margin-block: -4px;
+}
+.wField input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.wEcho {
+  display: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+}
+.wField:focus-within .wEcho:not(:empty) {
+  display: block;
+}
+.wPreview {
+  border: 1px solid var(--line);
+  padding: 12px;
+  min-width: 0;
+}
+.wPreview .preview {
+  text-align: start;
+}
+.wPreview .preview [data-slot="button"],
+.wPreview .preview [data-slot="hint"],
+.wPreview .preview [data-slot="placeholder"],
+.wFrame {
+  border: 1px solid currentColor;
+  padding: var(--space-2);
+}
+.wFrame {
+  display: grid;
+  gap: var(--space-2);
+}
+.wLocked {
+  border-bottom: 1px dotted currentColor;
+}
+.wCompare {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.wCompare dt {
+  font-weight: 600;
+}
+.wCompare dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.page input,
+.page button,
+.page a,
+.page summary,
+.page select {
+  scroll-margin-block-start: 8rem;
+}
+/* At 320 px (a small phone, or zoomed text) a sticky strip would cover much of the screen: it scrolls with the page. */
+@media (max-width: 360px) {
+  .wStrip {
+    position: static;
+  }
+}
+@media (min-width: 701px) {
+  .wLayout {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+  .wPreview > summary {
+    display: none;
+  }
+}
+@media (min-width: 1101px) {
+  .wLayout {
+    grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) minmax(0, 19rem);
+  }
+  .wJump {
+    display: block;
+    position: sticky;
+    top: 6rem;
+  }
+  .wLanguages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

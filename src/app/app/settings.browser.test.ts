@@ -452,6 +452,32 @@ test("a wording refusal shows again when the refused language is chosen again", 
   expect(described("settings-lang-en")).not.toContain("Complete and publish");
   await userEvent.click(byId("settings-lang-vi"));
   expect(described("settings-lang-vi")).toContain("Complete and publish the wording in this language");
+  // The refusal links to O18 on the refused language, in a new tab (owner UI O19 "Saves"; editable wording §4).
+  const link = byId<HTMLAnchorElement>("settings-wording");
+  expect(link.getAttribute("href")).toBe("/app/wording?lang=vi");
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.textContent).toContain("Words for your guests");
+  expect(link.textContent).toContain("opens in a new tab");
+  expect(described("settings-lang-vi")).toContain("Words for your guests");
+});
+
+test("Settings opens O18 Wording as a view; its Back returns to Settings and to the control that opened it", async () => {
+  const copy = {
+    draft_rev: 1, published_rev: 1, published_at: "2026-01-01T00:00:00Z", default_lang: "en", label_a: "[PARTNER_A]", label_b: "[PARTNER_B]",
+    keys: [{ key: "wishes.button", group: "wishes", max: 24, allowed: [], required: [], example: { en: "Write to us", vi: "Viết cho tụi mình" } }],
+    fields: { "wishes.button": { en: { draft: "Write to us", published: "Write to us", version: 1 }, vi: { draft: "Viết cho tụi mình", published: "Viết cho tụi mình", version: 1 } } },
+  };
+  serve({ "/api/owner/page": [page(), page(), page()], "/api/owner/copy/get": [ok({ copy })] });
+  owner();
+  await openSettings();
+  expect(text("wording-panel")).toContain("Edit the words guests see on your page.");
+  await userEvent.click(byId("settings-wording-open"));
+  await focused("wording-title");
+  await shown("wishes.button-en");
+  expect(text("wording-title")).toContain("Wording");
+  await userEvent.click(byId("wording-back"));
+  await focused("settings-wording-open");
+  expect(to("/api/owner/page")).toHaveLength(3); // Settings reads again on return
 });
 
 test("the saved-values echo isolates each name", async () => {

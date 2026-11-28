@@ -91,9 +91,11 @@ function accept(st: State, page: Page, req: Req | null = null): State {
   return { ...st, snap: page, screen: "ready", edits, panels };
 }
 
-export function SettingsView({ offline, onBack, onSetup }: { offline: boolean; onBack: (snap: Page | null) => void; onSetup: () => void }) {
+// returnFocus: the control focused once the first read draws (Back from O18). onWording opens O18 in this tab.
+export function SettingsView({ offline, onBack, onSetup, onWording, returnFocus }: { offline: boolean; onBack: (snap: Page | null) => void; onSetup: () => void; onWording: () => void; returnFocus?: string }) {
   const [st, setSt] = useState<State>({ screen: "loading", snap: null, edits: {}, panels: { names: READY, timezone: READY, theme: READY }, auth: null, authRead: null });
-  const [dialog, setDialog] = useState<{ opener: string } | null>(null);
+  // go: where Leave goes (O18 from its Settings entry); Back otherwise.
+  const [dialog, setDialog] = useState<{ opener: string; go?: () => void } | null>(null);
   const [dialogNote, setDialogNote] = useState<CopyKey[] | null>(null);
   const [said, setSaid] = useState<{ groups: CopyKey[][]; n: number } | null>(null);
   const say = (...groups: CopyKey[][]) => setSaid((old) => ({ groups, n: (old?.n ?? 0) + 1 }));
@@ -114,8 +116,12 @@ export function SettingsView({ offline, onBack, onSetup }: { offline: boolean; o
       const page = r.status === 200 ? r.body?.page : undefined;
       const onRecovery = !!document.activeElement?.hasAttribute("data-recovery");
       if (page?.setup_completed) {
+        if (!panel) {
+          if (returnFocus && !accepted.current) focusNext.current = [returnFocus];
+          accepted.current = true;
+          return setSt((old) => accept({ ...old, authRead: null }, page));
+        }
         accepted.current = true;
-        if (!panel) return setSt((old) => accept({ ...old, authRead: null }, page));
         // An ordinary conflict's edits go; an edit restored to the last accepted value stays as a draft against the new
         // saved value (a 409 kept it), and accept() drops it if it matches.
         const old = latest.current;
@@ -300,15 +306,15 @@ export function SettingsView({ offline, onBack, onSetup }: { offline: boolean; o
       const next = cleared ? READY : { ...panel, note: panel.phase === "ready" ? null : panel.note };
       return { ...old, edits, panels: { ...old.panels, [p]: next } };
     });
-  const leave = (opener: string) => {
-    if (!pending) return onBack(st.snap);
+  const leave = (opener: string, go?: () => void) => {
+    if (!pending) return go ? go() : onBack(st.snap);
     setDialogNote(null);
-    setDialog({ opener });
+    setDialog({ opener, go });
   };
   const closeDialog = (act: boolean) => {
     const was = dialog;
     setDialog(null);
-    if (act) return onBack(st.snap);
+    if (act) return was?.go ? was.go() : onBack(st.snap);
     if (was) focusNext.current = [was.opener];
   };
 
@@ -591,11 +597,18 @@ export function SettingsView({ offline, onBack, onSetup }: { offline: boolean; o
                   <p id="settings-lang-help" className={s.small}>
                     <T k="settings.languageHelp" />
                   </p>
-                  {/* shortcut: no link to O18 until the wording editor exists (Phase 3). Finish publishes every wording
-                      field in both languages, so the refusal cannot occur before O18 can change the wording; link it then. */}
                   {langError && (
                     <p id="settings-lang-error" className={s.error}>
-                      <T k={langError} />
+                      <T k={langError} />{" "}
+                      {/* O18 on the refused language, in a new tab so this draft stays (owner UI O19 "Saves"). */}
+                      <a id="settings-wording" className={s.secondary} href={`/app/wording?lang=${lang}`} target="_blank" rel="noopener">
+                        <span className={s.newTab}>
+                          <L k="step.wording" />
+                          <span>
+                            (<T k="settings.wordingTab" />)
+                          </span>
+                        </span>
+                      </a>
                     </p>
                   )}
                 </fieldset>
@@ -670,6 +683,17 @@ export function SettingsView({ offline, onBack, onSetup }: { offline: boolean; o
                   </div>
                 </fieldset>
                 {saveArea("theme")}
+              </section>
+              <section id="wording-panel" className={s.panel} aria-labelledby="wording-panel-heading">
+                <h2 id="wording-panel-heading">
+                  <T k="review.wording" />
+                </h2>
+                <p id="wording-panel-help" className={s.small}>
+                  <T k="wording.intro" />
+                </p>
+                <button id="settings-wording-open" type="button" className={s.secondary} aria-describedby="wording-panel-help" onClick={() => leave("settings-wording-open", onWording)}>
+                  <L k="review.wording" />
+                </button>
               </section>
             </>
           )}
