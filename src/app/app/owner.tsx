@@ -13,6 +13,7 @@ import { Upload } from "./upload";
 import { ShareCard, ShareView } from "./share";
 import { VisibilityView } from "./visibility";
 import { SettingsView } from "./settings";
+import { WordingView } from "./wording";
 import { AttentionLine, Spoken, UsageCard, UsageView, useUsage } from "./usage";
 import { Wizard } from "./wizard";
 import { Wishes } from "./wishes";
@@ -49,7 +50,8 @@ type View =
   | { name: "usage" }
   | { name: "share"; from: View | null; back?: boolean }
   | { name: "visibility"; from: View | null; back?: boolean }
-  | { name: "settings" }
+  | { name: "settings"; returnFocus?: string }
+  | { name: "wording"; lang?: Lang }
   | { name: "wishes" };
 
 type Props = {
@@ -368,14 +370,15 @@ function HomeCard({ home, now, offline, onHome, onRetry }: { home: HomeRead; now
   );
 }
 
-export default function Owner() {
+// wording: /app/wording opens O18 directly (Settings' new-tab link, `?lang=en|vi`); its Back goes to Settings.
+export default function Owner({ wording }: { wording?: { lang?: Lang } } = {}) {
   const router = useRouter();
   const online = useOnline();
   const [state, setState] = useState<State>("loading");
   const [data, setData] = useState<{ page: Page | null; drafts: Drafts | null }>({ page: null, drafts: null });
   const [wizard, setWizard] = useState(false);
   // O4, O5 and O6 are views of /app, not routes (dynamic routes are refused, src/lib/routes.ts).
-  const [view, setView] = useState<View>({ name: "dashboard" });
+  const [view, setView] = useState<View>(wording ? { name: "wording", lang: wording.lang } : { name: "dashboard" });
   // The O2 control that opened O8 or O9 and its fallback, focused again once the return read has drawn the latest
   // snapshot (Q146 18).
   const opener = useRef<[string, string] | null>(null);
@@ -664,6 +667,8 @@ export default function Owner() {
     return (
       <SettingsView
         offline={!online}
+        returnFocus={view.returnFocus}
+        onWording={() => setView({ name: "wording" })}
         onBack={(snap) => {
           // O19's last accepted snapshot draws O2 at once; offline it stays there as Last known (CHECKS "Build contract").
           if (snap) setData((old) => ({ ...old, page: snap }));
@@ -673,6 +678,21 @@ export default function Owner() {
             setView({ name: "dashboard" });
           } else back(null);
         }}
+        onSetup={() => {
+          setStatus(null);
+          setView({ name: "dashboard" });
+          setWizard(true);
+        }}
+      />
+    );
+  }
+  // O18: opened from Settings (or directly at /app/wording); Back returns to Settings, to the control that opened it.
+  if (view.name === "wording") {
+    return (
+      <WordingView
+        offline={!online}
+        lang={view.lang}
+        onBack={() => setView({ name: "settings", returnFocus: "settings-wording-open" })}
         onSetup={() => {
           setStatus(null);
           setView({ name: "dashboard" });

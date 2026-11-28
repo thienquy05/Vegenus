@@ -12,6 +12,8 @@ export const ROUTES: Record<string, RouteClass> = {
   // P1 the privacy notice (T3.2c): fixed text, no credential, no page content.
   "/privacy": "public",
   "/app": "owner",
+  // O18 Wording opened on its own (T3.8b): Settings links here in a new tab with ?lang=en|vi.
+  "/app/wording": "owner",
   // The guest shell shows G-E1 or exchanges the fragment; the guest pages need the token cookie.
   "/g": "public",
   "/g/home": "guest",
@@ -62,6 +64,9 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/owner/upload/cancel": "owner",
   "/api/owner/upload/delete": "owner",
   "/api/owner/usage": "owner",
+  "/api/owner/copy": "owner",
+  "/api/owner/copy/get": "owner",
+  "/api/owner/copy/publish": "owner",
   // No credentials by design: 200 or 503 with an empty body for the scheduled GitHub check (Q145 6).
   "/api/health": "public",
   // Daily Vercel cron: the CRON_SECRET bearer (requireMachine: src/lib/machine.ts).
@@ -103,6 +108,9 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/owner/upload/cancel": ["POST"],
   "/api/owner/upload/delete": ["POST"],
   "/api/owner/usage": ["POST"],
+  "/api/owner/copy": ["POST"],
+  "/api/owner/copy/get": ["POST"],
+  "/api/owner/copy/publish": ["POST"],
   "/api/health": ["GET"],
   "/api/cron/storage": ["GET"],
 };
