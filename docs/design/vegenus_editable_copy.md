@@ -61,7 +61,7 @@ This table is the contract. The O18 board, the `copy_keys` seed ([data model §3
 | 24 | `updates.question` | G26 updates card question | 120 | none | none |
 | 25 | `page.title` | browser tab title | 60 | `partner_a`, `partner_b` | none |
 | 26 | `page.description` | link preview description | 120 | none | none |
-| 27 | `email.greeting` | digest and reminder greeting line | 120 | `partner_a`, `partner_b` | none |
+| 27 | `email.greeting` | greeting line of guest mail (the updates digest; T3.10: the owner's own reminder, wish digest and test open with a plain fixed greeting instead, since they go to one of the two partners) | 120 | `partner_a`, `partner_b` | none |
 
 Each key exists once per language (`en`, `vi`), so a language is complete at 27 filled fields. The first-visit tour has exactly three steps in the wording system; the former fourth step, "save your place", is replaced by the sign-in surfaces of Q77 ([guest UI §11](vegenus_guest_ui.md)) and is no longer a tour step. Token sources: `{days}` the counter (E14); `{partner_a}`, `{partner_b}` the two partner names entered in O3 step 2 (`pages.label_a`, `pages.label_b`); `{owner}` both labels joined; `{count}` the number of published memories, published places or approved wishes for that section, taken from the published snapshot only (never drafts, never pending wishes).
 

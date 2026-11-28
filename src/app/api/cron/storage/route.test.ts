@@ -15,9 +15,11 @@ const db = vi.hoisted(() => ({
   purgeWishes: vi.fn(),
 }));
 const storage = vi.hoisted(() => ({ removeObjects: vi.fn() }));
+const email = vi.hoisted(() => ({ runEmailJob: vi.fn() }));
 vi.mock("@/lib/server-db", () => db);
+vi.mock("@/lib/email-job", () => email);
 vi.mock("@/lib/storage-admin", () => storage);
-const { GET } = await import("./route");
+const { GET, maxDuration } = await import("./route");
 
 const run = (authorization?: string) =>
   GET(new Request("http://localhost:3000/api/cron/storage", { headers: authorization ? { authorization } : {} }));
@@ -35,6 +37,7 @@ beforeEach(() => {
   storage.removeObjects.mockReset().mockResolvedValue(true);
   db.jobRecord.mockReset().mockResolvedValue(undefined);
   db.purgeWishes.mockReset().mockResolvedValue(2);
+  email.runEmailJob.mockReset().mockResolvedValue(null);
 });
 
 const noWork = () => {
@@ -43,6 +46,7 @@ const noWork = () => {
   expect(storage.removeObjects).not.toHaveBeenCalled();
   expect(db.jobRecord).not.toHaveBeenCalled();
   expect(db.purgeWishes).not.toHaveBeenCalled();
+  expect(email.runEmailJob).not.toHaveBeenCalled();
 };
 
 test("without the secret, with a wrong one, or with no secret configured, it refuses and does nothing", async () => {
@@ -60,7 +64,7 @@ test("with the secret it expires, reconciles, deletes per bucket and marks each 
   const res = await run("Bearer cron-test-secret");
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-store");
-  expect(await res.json()).toEqual({ expired: 1, orphans: 0, resized: 0, deleted: 3, failed: 0, wishes_purged: 2 });
+  expect(await res.json()).toEqual({ expired: 1, orphans: 0, resized: 0, deleted: 3, failed: 0, wishes_purged: 2, emails: null });
   expect(storage.removeObjects).toHaveBeenCalledWith("media-thumb", ["pages/p/media/m/thumb", "pages/p/media/n/thumb"]);
   expect(storage.removeObjects).toHaveBeenCalledWith("media-display", ["pages/p/media/m/display"]);
   expect(db.deletionDone.mock.calls.map((c) => c[0]).sort()).toEqual(["1", "2", "3"]);
@@ -199,4 +203,46 @@ test("a failed wish purge never stops the storage work: it runs after, is logged
   expect(db.jobRecord.mock.calls[0][1]).toBe("200");
   expect(db.purgeWishes.mock.invocationCallOrder[0]).toBeGreaterThan(db.jobRecord.mock.invocationCallOrder[0]);
   expect(console.error).toHaveBeenCalledWith("wish purge failed", expect.any(Error));
+});
+
+// T3.10 (S18, E39, E58): the email step runs after the wish purge, apart from the storage run: its counts go in the
+// answer (null while mail is not set up), and its failure is logged without any address and changes nothing else.
+test("the email step runs after the purge and reports its counts", async () => {
+  const counts = { sent: 1, failed: 0, suppressed: 0, cap_reached: 0 };
+  email.runEmailJob.mockResolvedValue(counts);
+  const res = await run("Bearer cron-test-secret");
+  expect(await res.json()).toMatchObject({ wishes_purged: 2, emails: counts });
+  expect(email.runEmailJob.mock.invocationCallOrder[0]).toBeGreaterThan(db.purgeWishes.mock.invocationCallOrder[0]);
+  expect(email.runEmailJob.mock.invocationCallOrder[0]).toBeGreaterThan(db.jobRecord.mock.invocationCallOrder[0]);
+  // Given the run's start, for its time budget.
+  expect(email.runEmailJob).toHaveBeenCalledExactlyOnceWith(db.jobRecord.mock.calls[0][0]);
+});
+
+test("a storage run that throws still purges wishes and runs the email step; it answers 503 and records the failure", async () => {
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  db.reconcile.mockRejectedValue(new Error("connection reset"));
+  const res = await run("Bearer cron-test-secret");
+  expect([res.status, await res.text()]).toEqual([503, ""]);
+  expect(db.jobRecord).toHaveBeenCalledExactlyOnceWith(expect.any(Date), "503", null);
+  expect(db.purgeWishes).toHaveBeenCalledOnce();
+  expect(email.runEmailJob).toHaveBeenCalledExactlyOnceWith(db.jobRecord.mock.calls[0][0]);
+  alert.mockRestore();
+});
+
+// Vercel's limit for the run (route segment config): the email step stops starting sends at about 40 s.
+test("the route may run up to 60 s", () => {
+  expect(maxDuration).toBe(60);
+});
+
+test("an email step that fails is logged without the error's text and the storage run still succeeds", async () => {
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  email.runEmailJob.mockRejectedValue(new Error("no mail to owner@example.test"));
+  db.purgeWishes.mockRejectedValue(new Error("purge down"));
+  const res = await run("Bearer cron-test-secret");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ deleted: 3, failed: 0, wishes_purged: null, emails: null });
+  expect(db.jobRecord).toHaveBeenCalledWith(expect.any(Date), "200", expect.anything());
+  expect(db.jobRecord).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(alert.mock.calls.map((c) => c.map(String)))).not.toContain("owner@example.test");
+  alert.mockRestore();
 });
