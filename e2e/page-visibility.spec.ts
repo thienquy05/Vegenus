@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 // token and first sets Token-only, so a retry starts from a known state. T2.6 (Q146 20, 35): saves carry a request id
 // and answer the owner_page() snapshot.
 const ORIGIN = "http://localhost:3000";
-const TAP = "Tap the tag or scan the QR code to see this page.";
+// G-E1 is the heading and the tap notice, nothing else (T3.5).
+const TAP = /^Open the page\s*Tap the tag or scan the QR code to see this page\.$/;
 const randomIp = (prefix: string) => `${prefix}.${Math.floor(Math.random() * 250) + 1}`;
 
 async function signIn(page: Page, project: string) {

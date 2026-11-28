@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 // retry starts from whatever the last run left. T2.6 (Q146 10, 12, 21): each call names the link it expects, read from
 // the owner_page() snapshot, and O8 acknowledges a revealed version.
 const ORIGIN = "http://localhost:3000";
-const TAP = "Tap the tag or scan the QR code to see this page.";
+// G-E1 is the heading and the tap notice, nothing else (T3.5).
+const TAP = /^Open the page\s*Tap the tag or scan the QR code to see this page\.$/;
 const randomIp = (prefix: string) => `${prefix}.${Math.floor(Math.random() * 250) + 1}`;
 
 async function signIn(page: Page, project: string) {

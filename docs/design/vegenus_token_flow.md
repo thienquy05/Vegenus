@@ -94,7 +94,7 @@ Tag/QR ──> https://<host>/g#<token>
 
 **Cookies blocked** (some in-app browsers): the client keeps the token in memory and sends it in the request body for that visit. In this case **only**, it does not clear the fragment, so a reload or "Open in browser" still works. The guest sees a small notice that the visit will not be remembered (E30).
 
-**Fragment dropped by an in-app browser:** step 2 sees an empty hash, so we cannot recover the token. Screen G-E2 explains how to open the link in Safari or Chrome from the app's menu, then tap again. The token is never moved to a query string or path (E30).
+**Fragment dropped by an in-app browser:** step 2 sees an empty hash, so we cannot recover the token, and a dropped fragment cannot be told apart from a visit with none. So the screen depends on the browser, never on the token (T3.5, Q167): in a recognized in-app browser (the user agent names Zalo, Facebook, Messenger or Instagram), every no-access result (no fragment, or a wrong, rotated or private token) shows G-E2; elsewhere G-E1. G-E2 gives two ways to start again: scan the printed QR code with the phone's own camera app (the step names Camera on an iPhone, the camera app on Android, a general phone otherwise), or hold the phone near the tag. A network failure shows the retry screen in every browser. The token is never moved to a query string or path (E30). Real in-app browsers are checked on phones in Phase 6.
 
 ## 5. Guest database functions (contract, not code)
 

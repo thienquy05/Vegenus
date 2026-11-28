@@ -258,3 +258,18 @@ The catalogue and verification status live in [editable wording §6.1](vegenus_e
 - **Outside the page:** 12 new destination boards show browser-tab title, shared-link title/description and the email greeting. Phone stacks the examples, tablet uses two columns and laptop separates updates, link and email. A–D use their existing palettes and fonts. Generic counts and page/unsubscribe labels illustrate email structure; no memory body or credential appears. These visual examples do not change the page access or sharing rules.
 
 The new wording surfaces add no motion. Existing menu/sheet focus containment, Escape and reduced-motion rules still apply. Empty collections are distinguished from loading, offline and failed reads. No new editable keys are added: 27 per language.
+
+## 13. Entry screens — G-E1, G-E2 and retry (T3.5, approved 2026-11-28, Q167)
+
+Boards: `.design/entry-dropped/` Entry, EntryTab, EntryLap (git-ignored; 17 review states each), three Codex review rounds. No page is known yet, so these screens use the neutral set, with no theme and no motion.
+
+| Screen | When | Content (EN / VI keys in `src/app/g/copy.ts`) |
+|---|---|---|
+| G-E1 | No access, not an in-app browser | `entry.tapHeading` "Open the page", `entry.tap` |
+| G-E2 | No access in a recognized in-app browser (Zalo, Facebook, Messenger, Instagram by user agent), whatever the token | `entry.inAppHeading`, `entry.inApp`, then an ordered list: 1. `entry.scanIPhone` / `entry.scanAndroid` / `entry.scanPhone` by platform (an iPad gets the general step), 2. `entry.tapAgain` |
+| Retry | The exchange failed on the network | `entry.retryHeading`, `entry.failed` in an alert region, `state.retry` button |
+| Loading | While the exchange runs | Empty; the alert region is already mounted, so the failure text is announced |
+
+- Every screen except loading ends with a "Privacy & cookies" link to `/privacy` (privacy design §3).
+- **Layout.** Phone: 20 px gutter, 24rem measure, heading 2em, content from the top. Tablet (from 37rem): 48 px gutter, 32rem measure, heading 2.625em, centred. Laptop (from 58rem): 64 px gutter, 60rem measure, heading 3em, with the steps in a second column beside the text. The steps are numbered with native markers and muted rules between them.
+- **Accessibility.** Targets are at least 44 px, with 8 px between the button and the link at 320 px and 200% text. `main` takes the guest's language. After Try again fails a second time, focus returns to the button and scrolls into view, unless the guest moved it.
