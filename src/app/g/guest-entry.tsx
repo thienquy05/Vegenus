@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GuestSummary } from "@/lib/guest";
-import { MIN_TARGET_PX } from "@/lib/ui";
-import { chooseLang, say } from "./copy";
+import { NOTICE } from "@/lib/privacy";
+import { inAppBrowser, phoneOf } from "./browser";
+import { chooseLang, say, type CopyKey } from "./copy";
 import { GuestApp, readPrefs } from "./guest-app";
+import s from "./entry.module.css";
 
 // No page is known yet (screens §"standalone route"): the language saved in G8 on this device, else the phone's,
 // else English. Called only after the first render, in the browser.
@@ -52,7 +54,8 @@ async function exchangeOnce(token: string, stale: () => boolean, show: (state: S
 // and the fragment stays, so a reload or "Open in browser" still works.
 // A network or server failure is not a wrong token (Codex, T1.5a review): the fragment goes, the token
 // stays in memory, and the guest can try again without a new tap.
-// ponytail: an empty fragment always shows G-E1; telling a dropped fragment apart (G-E2) comes with T3.5
+// No access shows G-E1, or G-E2 in a recognized in-app browser, whatever the cause (no fragment, or a wrong, rotated or
+// private token: the screen depends on the browser, never on the token; Q167, .design/entry-dropped).
 export function GuestEntry() {
   const [state, setState] = useState<State>("loading");
   const token = useRef("");
@@ -63,6 +66,8 @@ export function GuestEntry() {
   // (one vegenus_g per browser, Codex round 5). One page per site today; a per-page cookie when tenancy
   // (Q84) arrives.
   const run = useRef(0);
+  const refocus = useRef(false); // Try again was pressed: its failure gives focus back to the button
+  const retryButton = useRef<HTMLButtonElement>(null);
   const queue = useRef(Promise.resolve());
 
   const exchange = useCallback(() => {
@@ -89,32 +94,64 @@ export function GuestEntry() {
     return () => removeEventListener("hashchange", start);
   }, [exchange]);
 
-  if (state === "loading") return <main lang="en" aria-busy="true" />;
-  // G-E1: the same screen for no token, a wrong, rotated or private one (design 1 §4, E47).
-  if (state === "tap") {
-    const lang = entryLang();
+  // Focus left with the button while it read; it comes back (and into view) unless the guest put it elsewhere.
+  useEffect(() => {
+    if (state === "loading") return;
+    const asked = refocus.current; // only the press that led to this result counts
+    refocus.current = false;
+    if (state === "retry" && asked && (!document.activeElement || document.activeElement === document.body)) retryButton.current?.focus();
+  }, [state]);
+
+  if (typeof state === "string") {
+    // The entry shell (neutral, no page known). Loading is empty but keeps the alert region mounted, so the retry
+    // screen's failure text lands in a region that already exists and is announced (keys keep it the same node).
+    const lang = state === "loading" ? "en" : entryLang();
+    const t = (key: CopyKey) => say(key, lang);
+    const ua = state === "tap" ? navigator.userAgent : "";
+    const inApp = inAppBrowser(ua);
+    const scan = ({ iphone: "entry.scanIPhone", android: "entry.scanAndroid", unknown: "entry.scanPhone" } as const)[phoneOf(ua)];
     return (
-      <main lang={lang}>
-        <p>{say("entry.tap", lang)}</p>
-      </main>
-    );
-  }
-  if (state === "retry") {
-    const lang = entryLang();
-    return (
-      <main lang={lang}>
-        <p role="alert">{say("entry.failed", lang)}</p>
-        <button
-          type="button"
-          style={{ minHeight: MIN_TARGET_PX, minWidth: MIN_TARGET_PX }}
-          onClick={() => {
-            setState("loading");
-            exchange();
-          }}
-        >
-          {say("state.retry", lang)}
-        </button>
-      </main>
+      <div className={s.entry}>
+        <main className={s.main} lang={lang} aria-busy={state === "loading" || undefined}>
+          <div>
+            {state === "tap" && <h1 key="h">{t(inApp ? "entry.inAppHeading" : "entry.tapHeading")}</h1>}
+            {state === "retry" && <h1 key="h">{t("entry.retryHeading")}</h1>}
+            {state === "tap" ? (
+              <p key="text">{t(inApp ? "entry.inApp" : "entry.tap")}</p>
+            ) : (
+              <p key="alert" role="alert">
+                {state === "retry" ? t("entry.failed") : ""}
+              </p>
+            )}
+            {state === "retry" && (
+              <button
+                key="b"
+                id="retry"
+                ref={retryButton}
+                type="button"
+                onClick={() => {
+                  refocus.current = true;
+                  setState("loading");
+                  exchange();
+                }}
+              >
+                {t("state.retry")}
+              </button>
+            )}
+          </div>
+          {state === "tap" && inApp && (
+            <ol>
+              <li>{t(scan)}</li>
+              <li>{t("entry.tapAgain")}</li>
+            </ol>
+          )}
+        </main>
+        {state !== "loading" && (
+          <footer className={s.footer} lang={lang}>
+            <a href="/privacy">{NOTICE.title[lang === "vi" ? 1 : 0]}</a>
+          </footer>
+        )}
+      </div>
     );
   }
   // Cookies blocked: the visit runs from memory and every read carries the token (E30).

@@ -2,7 +2,28 @@
 // couple's own words come from the published wording (`copy` in guest_open), not from here.
 export const COPY = {
   // G-E1 and the entry screens (screens G-E1, G-E3; guest UI §7 "No access"), shown before the page is known.
+  // G-E1, G-E2 and the retry screen (T3.5, .design/entry-dropped COPY.md, approved 2026-11-28).
+  "entry.tapHeading": ["Open the page", "Mở trang"],
   "entry.tap": ["Tap the tag or scan the QR code to see this page.", "Chạm thẻ hoặc quét mã QR để xem trang này."],
+  "entry.inAppHeading": ["Open the page on your phone", "Mở trang bằng điện thoại"],
+  "entry.inApp": [
+    "The app may have opened an incomplete link. Start again with either of these options.",
+    "Có thể liên kết mở trong ứng dụng bị thiếu một phần. Hãy thử lại bằng một trong hai cách dưới đây.",
+  ],
+  "entry.scanIPhone": [
+    "Open Camera on your iPhone, scan the QR code on the card or sign, then tap the link if it appears.",
+    "Mở ứng dụng Camera trên iPhone, quét mã QR trên tấm thiệp hoặc bảng. Nếu thấy liên kết hiện ra, hãy chạm vào đó.",
+  ],
+  "entry.scanAndroid": [
+    "Open your Android phone’s camera app, scan the QR code on the card or sign, then tap the link if it appears.",
+    "Mở ứng dụng máy ảnh trên điện thoại Android, quét mã QR trên tấm thiệp hoặc bảng. Nếu thấy liên kết hiện ra, hãy chạm vào đó.",
+  ],
+  "entry.scanPhone": [
+    "Open your phone’s camera app, scan the QR code on the card or sign, then tap the link if it appears.",
+    "Mở ứng dụng máy ảnh trên điện thoại, quét mã QR trên tấm thiệp hoặc bảng. Nếu thấy liên kết hiện ra, hãy chạm vào đó.",
+  ],
+  "entry.tapAgain": ["Hold your phone near the tag and open the link if your phone asks.", "Đưa điện thoại lại gần thẻ và mở liên kết nếu điện thoại yêu cầu."],
+  "entry.retryHeading": ["Try opening the page again", "Thử mở lại trang"],
   "entry.failed": ["Couldn’t open the page. Check your connection.", "Chưa mở được trang. Hãy kiểm tra kết nối mạng."],
   "entry.memoryOnly": ["This visit won’t be remembered. Tap the tag again next time.", "Lần truy cập này sẽ không được ghi nhớ. Lần sau hãy chạm thẻ lại."],
   "menu.open": ["Open menu", "Mở menu"],

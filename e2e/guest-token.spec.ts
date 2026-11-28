@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 // T1.5a token exchange (design 1 §4; E27, E30) against the local Supabase stack. e2e/global-setup.ts
 // seeds a Token-only page with a random token for this run; the token is never a real value.
 const token = () => process.env.E2E_GUEST_TOKEN!;
-const TAP = "Tap the tag or scan the QR code to see this page.";
+// G-E1 is the heading and the tap notice, nothing else (T3.5).
+const TAP = /^Open the page\s*Tap the tag or scan the QR code to see this page\.$/;
 const NOT_REMEMBERED = "This visit won’t be remembered";
 const GUEST_POST = { "content-type": "application/json", "x-vegenus-guest": "1", origin: "http://localhost:3000" };
 
