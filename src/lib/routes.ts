@@ -70,6 +70,12 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/owner/email": "owner",
   "/api/owner/email/get": "owner",
   "/api/owner/email/test": "owner",
+  // O15 Members and O16 invite codes (T3.6a).
+  "/api/owner/invites": "owner",
+  "/api/owner/invites/get": "owner",
+  "/api/owner/invites/revoke": "owner",
+  "/api/owner/members/get": "owner",
+  "/api/owner/members/remove": "owner",
   // No credentials by design: 200 or 503 with an empty body for the scheduled GitHub check (Q145 6).
   "/api/health": "public",
   // Daily Vercel cron: the CRON_SECRET bearer (requireMachine: src/lib/machine.ts).
@@ -119,6 +125,11 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/owner/email": ["POST"],
   "/api/owner/email/get": ["POST"],
   "/api/owner/email/test": ["POST"],
+  "/api/owner/invites": ["POST"],
+  "/api/owner/invites/get": ["POST"],
+  "/api/owner/invites/revoke": ["POST"],
+  "/api/owner/members/get": ["POST"],
+  "/api/owner/members/remove": ["POST"],
   "/api/health": ["GET"],
   "/api/cron/storage": ["GET"],
   "/api/email/webhook": ["POST"],

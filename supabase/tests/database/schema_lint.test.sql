@@ -3,7 +3,8 @@ begin;
 select plan(11);
 
 select tables_are('public', array['pages', 'page_sections', 'memberships', 'guest_tokens', 'items', 'guestbook_entries', 'rate_limit_hits',
-  'copy_keys', 'page_copy', 'item_tombstones', 'media', 'media_variants', 'upload_reservations', 'storage_deletions', 'home_picks', 'job_runs', 'settings_saves', 'page_vanity_names', 'retired_vanity_names', 'page_email_settings', 'email_log', 'email_suppressions'], 'the T1.3, T1.4, T2.7, T2.2, T2.3a, T2.4, T2.5, T2.6, T3.1p and T3.10 tables exist');
+  'copy_keys', 'page_copy', 'item_tombstones', 'media', 'media_variants', 'upload_reservations', 'storage_deletions', 'home_picks', 'job_runs', 'settings_saves', 'page_vanity_names', 'retired_vanity_names', 'page_email_settings', 'email_log', 'email_suppressions',
+  'guest_accounts', 'invite_codes', 'auth_deletion_outbox'], 'the T1.3, T1.4, T2.7, T2.2, T2.3a, T2.4, T2.5, T2.6, T3.1p, T3.10 and T3.6a tables exist');
 
 select ok(exists (
   select 1 from pg_roles where rolname = 'vegenus_server'
@@ -51,14 +52,14 @@ select is((
 select is((
   select array_agg(p.proname::text order by p.proname) from pg_proc p
   where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
-), array['owner_copy_accept_defaults', 'owner_copy_drafts', 'owner_copy_get', 'owner_copy_publish', 'owner_copy_save', 'owner_email_get', 'owner_email_save', 'owner_email_target', 'owner_home_get', 'owner_home_photos', 'owner_home_save', 'owner_item_delete', 'owner_item_get', 'owner_item_save', 'owner_item_set_status', 'owner_items_list', 'owner_media_delete', 'owner_media_readable', 'owner_page', 'owner_rotate_token', 'owner_save_page', 'owner_save_sections', 'owner_save_settings', 'owner_set_visibility', 'owner_token_shown', 'owner_upload_admitted', 'owner_upload_begin', 'owner_upload_cancel', 'owner_upload_complete', 'owner_upload_files', 'owner_usage', 'owner_wish_delete', 'owner_wish_moderate', 'owner_wishes'],
-  'authenticated executes only the owner functions (account_* come in T3.6)');
+), array['owner_copy_accept_defaults', 'owner_copy_drafts', 'owner_copy_get', 'owner_copy_publish', 'owner_copy_save', 'owner_create_invite_code', 'owner_email_get', 'owner_email_save', 'owner_email_target', 'owner_home_get', 'owner_home_photos', 'owner_home_save', 'owner_invites_get', 'owner_item_delete', 'owner_item_get', 'owner_item_save', 'owner_item_set_status', 'owner_items_list', 'owner_media_delete', 'owner_media_readable', 'owner_members_get', 'owner_page', 'owner_remove_members', 'owner_revoke_invite_code', 'owner_rotate_token', 'owner_save_page', 'owner_save_sections', 'owner_save_settings', 'owner_set_visibility', 'owner_token_shown', 'owner_upload_admitted', 'owner_upload_begin', 'owner_upload_cancel', 'owner_upload_complete', 'owner_upload_files', 'owner_usage', 'owner_wish_delete', 'owner_wish_moderate', 'owner_wishes'],
+  'authenticated executes only the owner functions (account_* come in T3.6b)');
 
 select is((
   select array_agg(p.proname::text order by p.proname) from pg_proc p
   where p.pronamespace = 'public'::regnamespace and has_function_privilege('vegenus_server', p.oid, 'execute')
-), array['guest_exchange_attempt', 'guest_guestbook_post', 'health_ok', 'login_attempt', 'public_guestbook_post', 'worker_deletion_done', 'worker_due_deletions', 'worker_email_claim', 'worker_email_pages', 'worker_email_result', 'worker_email_suppress', 'worker_email_sweep', 'worker_expire_uploads', 'worker_job_record', 'worker_purge_wishes', 'worker_reconcile'],
-  'vegenus_server executes only the login and exchange limiters, the wish posts (T3.2), the storage worker and wish purge, its run record and health, and the email job (T3.10)');
+), array['guest_exchange_attempt', 'guest_guestbook_post', 'health_ok', 'login_attempt', 'public_guestbook_post', 'worker_auth_deletion_done', 'worker_auth_deletions_due', 'worker_deletion_done', 'worker_due_deletions', 'worker_email_claim', 'worker_email_pages', 'worker_email_result', 'worker_email_suppress', 'worker_email_sweep', 'worker_expire_uploads', 'worker_job_record', 'worker_purge_wishes', 'worker_reconcile'],
+  'vegenus_server executes only the login and exchange limiters, the wish posts (T3.2), the storage worker and wish purge, its run record and health, the email job (T3.10) and the Auth cleanup (T3.6a)');
 
 select is((
   select array_agg(p.oid::regprocedure::text) from pg_proc p

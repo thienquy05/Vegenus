@@ -13,8 +13,10 @@ const db = vi.hoisted(() => ({
   deletionDone: vi.fn(),
   jobRecord: vi.fn(),
   purgeWishes: vi.fn(),
+  dueAuthDeletions: vi.fn(),
+  authDeletionDone: vi.fn(),
 }));
-const storage = vi.hoisted(() => ({ removeObjects: vi.fn() }));
+const storage = vi.hoisted(() => ({ removeObjects: vi.fn(), deleteAuthUser: vi.fn() }));
 const email = vi.hoisted(() => ({ runEmailJob: vi.fn() }));
 vi.mock("@/lib/server-db", () => db);
 vi.mock("@/lib/email-job", () => email);
@@ -38,6 +40,9 @@ beforeEach(() => {
   db.jobRecord.mockReset().mockResolvedValue(undefined);
   db.purgeWishes.mockReset().mockResolvedValue(2);
   email.runEmailJob.mockReset().mockResolvedValue(null);
+  db.dueAuthDeletions.mockReset().mockResolvedValue([]);
+  db.authDeletionDone.mockReset().mockResolvedValue(true);
+  storage.deleteAuthUser.mockReset().mockResolvedValue(null);
 });
 
 const noWork = () => {
@@ -47,6 +52,8 @@ const noWork = () => {
   expect(db.jobRecord).not.toHaveBeenCalled();
   expect(db.purgeWishes).not.toHaveBeenCalled();
   expect(email.runEmailJob).not.toHaveBeenCalled();
+  expect(db.dueAuthDeletions).not.toHaveBeenCalled();
+  expect(storage.deleteAuthUser).not.toHaveBeenCalled();
 };
 
 test("without the secret, with a wrong one, or with no secret configured, it refuses and does nothing", async () => {
@@ -64,7 +71,8 @@ test("with the secret it expires, reconciles, deletes per bucket and marks each 
   const res = await run("Bearer cron-test-secret");
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-store");
-  expect(await res.json()).toEqual({ expired: 1, orphans: 0, resized: 0, deleted: 3, failed: 0, wishes_purged: 2, emails: null });
+  expect(await res.json()).toEqual({ expired: 1, orphans: 0, resized: 0, deleted: 3, failed: 0, wishes_purged: 2, emails: null,
+    auth_deletions: { deleted: 0, failed: 0 } });
   expect(storage.removeObjects).toHaveBeenCalledWith("media-thumb", ["pages/p/media/m/thumb", "pages/p/media/n/thumb"]);
   expect(storage.removeObjects).toHaveBeenCalledWith("media-display", ["pages/p/media/m/display"]);
   expect(db.deletionDone.mock.calls.map((c) => c[0]).sort()).toEqual(["1", "2", "3"]);
@@ -244,5 +252,72 @@ test("an email step that fails is logged without the error's text and the storag
   expect(db.jobRecord).toHaveBeenCalledWith(expect.any(Date), "200", expect.anything());
   expect(db.jobRecord).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(alert.mock.calls.map((c) => c.map(String)))).not.toContain("owner@example.test");
+  alert.mockRestore();
+});
+
+// T3.6a (data model §3.8): after the email step, apart from everything else, the removed Members' Auth users are
+// deleted by their exact ids; each row is done only when the database confirms Auth no longer has the user, and a
+// failure keeps it pending with its error code. Logs carry counts only.
+const DUE = [
+  { id: "00000000-0000-0000-0000-0000000000a1", user_id: "00000000-0000-0000-0000-0000000000d1" },
+  { id: "00000000-0000-0000-0000-0000000000a2", user_id: "00000000-0000-0000-0000-0000000000d2" },
+];
+
+test("the Auth cleanup runs after the email step, deletes each due user by id and reports the counts", async () => {
+  db.dueAuthDeletions.mockResolvedValue(DUE);
+  const res = await run("Bearer cron-test-secret");
+  expect(await res.json()).toMatchObject({ auth_deletions: { deleted: 2, failed: 0 } });
+  expect(db.dueAuthDeletions).toHaveBeenCalledExactlyOnceWith(20);
+  expect(storage.deleteAuthUser.mock.calls).toEqual([[DUE[0].user_id], [DUE[1].user_id]]);
+  expect(db.authDeletionDone.mock.calls).toEqual([[DUE[0].id, null], [DUE[1].id, null]]);
+  expect(db.dueAuthDeletions.mock.invocationCallOrder[0]).toBeGreaterThan(email.runEmailJob.mock.invocationCallOrder[0]);
+  // Each row is checked only after its own Auth call.
+  expect(db.authDeletionDone.mock.invocationCallOrder[0]).toBeGreaterThan(storage.deleteAuthUser.mock.invocationCallOrder[0]);
+});
+
+test("an Auth failure or a throw is passed on as a code, counts as failed, and the next row still runs", async () => {
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  db.dueAuthDeletions.mockResolvedValue(DUE);
+  storage.deleteAuthUser.mockResolvedValueOnce("unexpected_failure").mockRejectedValueOnce(new Error("fetch failed for x@example.test"));
+  db.authDeletionDone.mockResolvedValue(false);
+  const res = await run("Bearer cron-test-secret");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ deleted: 3, auth_deletions: { deleted: 0, failed: 2 } });
+  expect(db.authDeletionDone.mock.calls).toEqual([[DUE[0].id, "unexpected_failure"], [DUE[1].id, "network"]]);
+  expect(JSON.stringify(alert.mock.calls.map((c) => c.map(String)))).not.toContain("example.test");
+  expect(JSON.stringify(alert.mock.calls)).not.toContain(DUE[0].user_id);
+  alert.mockRestore();
+});
+
+// Overlapping runs: the database answers null for a row another run already finished; it is neither deleted nor failed
+// by this run and raises no alert.
+test("a row another run finished counts as neither deleted nor failed and logs nothing", async () => {
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  db.dueAuthDeletions.mockResolvedValue(DUE);
+  storage.deleteAuthUser.mockResolvedValue("user_not_found");
+  db.authDeletionDone.mockResolvedValueOnce(null).mockResolvedValueOnce(true);
+  const res = await run("Bearer cron-test-secret");
+  expect(await res.json()).toMatchObject({ auth_deletions: { deleted: 1, failed: 0 } });
+  expect(alert).not.toHaveBeenCalledWith("auth cleanup needs attention", expect.anything());
+  alert.mockRestore();
+});
+
+test("a failed Auth cleanup step is logged by code only and changes nothing else", async () => {
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  db.dueAuthDeletions.mockRejectedValue(Object.assign(new Error("connection to x@example.test refused"), { code: "08006" }));
+  email.runEmailJob.mockRejectedValue(new Error("mail down"));
+  const res = await run("Bearer cron-test-secret");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ deleted: 3, wishes_purged: 2, emails: null, auth_deletions: null });
+  expect(alert).toHaveBeenCalledWith("auth cleanup failed", "08006");
+  expect(JSON.stringify(alert.mock.calls.map((c) => c.map(String)))).not.toContain("example.test");
+  alert.mockRestore();
+});
+
+test("a storage run that throws still runs the Auth cleanup", async () => {
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  db.reconcile.mockRejectedValue(new Error("connection reset"));
+  expect((await run("Bearer cron-test-secret")).status).toBe(503);
+  expect(db.dueAuthDeletions).toHaveBeenCalledOnce();
   alert.mockRestore();
 });

@@ -1384,3 +1384,134 @@ a.secondary {
     grid-row: 1 / span 2;
   }
 }
+/* O15 Registered guests and O16 Invite codes (`.design/members/`): the shared usage block right after the heading,
+   then the list. Phones stack; tablets put the count beside the email notice; laptops keep usage as a left rail. */
+.membersLayout {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.membersUsage .notice {
+  margin: 0;
+}
+.records {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.record {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.record > button {
+  justify-self: start;
+}
+.recordFields {
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.recordFields dt,
+.cellLabel {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.recordFields dd {
+  margin: 0;
+}
+/* O16's codes: a table from tablet up; on phones each row reflows to a labelled record (O16 deltas). */
+.codes {
+  width: 100%;
+  border-collapse: collapse;
+}
+.codes th,
+.codes td {
+  text-align: start;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: break-word;
+}
+/* Only a label can be one long word; anywhere elsewhere would split words like "Revoked" in a narrow column. */
+.codes tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cellActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.inviteCode {
+  border: 1px solid var(--line);
+  padding: var(--space-4);
+  font-variant-numeric: tabular-nums; /* no monospace token in the theme; the alphabet already drops I, L, O and U */
+  font-size: var(--fs-lg);
+  letter-spacing: 0.08em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+@media (max-width: 700px) {
+  .codes,
+  .codes tbody,
+  .codes tr,
+  .codes th,
+  .codes td {
+    display: block;
+  }
+  .codes thead {
+    display: none;
+  }
+  .codes tr {
+    border-top: 1px solid var(--line);
+    padding: 12px 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .codes td:empty {
+    display: none;
+  }
+}
+@media (min-width: 701px) {
+  .record {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
+  }
+  .recordFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+  }
+  .membersUsage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .membersUsage .primary {
+    width: auto;
+  }
+  .cellLabel {
+    display: none;
+  }
+  .codes th,
+  .codes td {
+    border-top: 1px solid var(--line);
+    padding: 12px 12px 12px 0;
+  }
+  .codes thead th {
+    border-top: 0;
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+  }
+}
+@media (min-width: 1101px) {
+  .membersLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  }
+  .membersUsage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

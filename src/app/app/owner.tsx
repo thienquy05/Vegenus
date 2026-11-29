@@ -15,6 +15,8 @@ import { VisibilityView } from "./visibility";
 import { SettingsView } from "./settings";
 import { WordingView } from "./wording";
 import { EmailView } from "./email-view";
+import { MembersView } from "./members-view";
+import { InvitesView } from "./invites-view";
 import { AttentionLine, Spoken, UsageCard, UsageView, useUsage } from "./usage";
 import { Wizard } from "./wizard";
 import { Wishes } from "./wishes";
@@ -54,6 +56,8 @@ type View =
   | { name: "settings"; returnFocus?: string }
   | { name: "wording"; lang?: Lang }
   | { name: "email" }
+  | { name: "members"; returnFocus?: string; target?: string }
+  | { name: "invites" }
   | { name: "wishes" };
 
 type Props = {
@@ -672,6 +676,7 @@ export default function Owner({ wording }: { wording?: { lang?: Lang } } = {}) {
         returnFocus={view.returnFocus}
         onWording={() => setView({ name: "wording" })}
         onEmail={() => setView({ name: "email" })}
+        onMembers={() => setView({ name: "members" })}
         onBack={(snap) => {
           // O19's last accepted snapshot draws O2 at once; offline it stays there as Last known (CHECKS "Build contract").
           if (snap) setData((old) => ({ ...old, page: snap }));
@@ -711,6 +716,40 @@ export default function Owner({ wording }: { wording?: { lang?: Lang } } = {}) {
         offline={!online}
         zone={data.page?.timezone ?? "UTC"}
         onBack={() => setView({ name: "settings", returnFocus: "settings-email-open" })}
+        onSetup={() => {
+          setStatus(null);
+          setView({ name: "dashboard" });
+          setWizard(true);
+        }}
+      />
+    );
+  }
+  // O15: opened from Settings (Back returns to its Open) or from O16's Remove account at that Member (target). O15 is
+  // mounted afresh on each visit, so every return from O16 reads it again; O16's Back focuses O15's Invite codes.
+  if (view.name === "members") {
+    return (
+      <MembersView
+        offline={!online}
+        zone={data.page?.timezone ?? "UTC"}
+        returnFocus={view.returnFocus}
+        target={view.target}
+        onBack={() => setView({ name: "settings", returnFocus: "settings-members-open" })}
+        onInvites={() => setView({ name: "invites" })}
+        onSetup={() => {
+          setStatus(null);
+          setView({ name: "dashboard" });
+          setWizard(true);
+        }}
+      />
+    );
+  }
+  if (view.name === "invites") {
+    return (
+      <InvitesView
+        offline={!online}
+        zone={data.page?.timezone ?? "UTC"}
+        onBack={() => setView({ name: "members", returnFocus: "members-invites" })}
+        onRemove={(target) => setView({ name: "members", target })}
         onSetup={() => {
           setStatus(null);
           setView({ name: "dashboard" });

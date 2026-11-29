@@ -616,3 +616,56 @@ test("Open Email with unsaved Settings edits asks first: Stay keeps them, Discar
   await focused("email-title");
   expect(to("/api/owner/email/get")).toHaveLength(1);
 });
+
+// T3.6a: the Registered guests panel opens O15 (`.design/members/`); O15 opens O16 and back; Remove account in O16 opens
+// O15 at that Member; each return to O16 reads it again. Synthetic UUIDs and placeholder names only.
+const GUEST_ID = "00000000-0000-4000-8000-000000000001";
+const CODE_ID = "00000000-0000-4000-8000-000000000101";
+const GUEST = { user_id: GUEST_ID, display_name: "[GUEST_1]", created_at: "2000-01-02T23:30:00Z" };
+const members = (accounts: (typeof GUEST)[]) => ok({ members: { cap: 50, used: accounts.length, deletions_failing: 0, email_ready: false, accounts } });
+const invites = (member: string | null) =>
+  ok({
+    invites: {
+      cap: 50, used: member ? 1 : 0, email_ready: false,
+      codes: [{ id: CODE_ID, label: "[LABEL_1]", state: "redeemed", created_at: "2000-01-01T00:00:00Z", expires_at: null, reserved_until: null, redeemed_at: "2000-01-02T23:30:00Z", member_user_id: member }],
+    },
+  });
+
+test("the Registered guests panel opens O15; Remove account in O16 removes in O15; O16 reads again; Back returns to O15's Invite codes, then to Settings and Open", async () => {
+  serve({
+    "/api/owner/page": [page(), page(), page()],
+    "/api/owner/members/get": [members([GUEST]), members([GUEST]), members([])],
+    "/api/owner/members/remove": [ok({ members: { cap: 50, used: 0, deletions_failing: 0, email_ready: false, accounts: [] }, removed: 1 })],
+    "/api/owner/invites/get": [invites(GUEST_ID), invites(null)],
+  });
+  owner();
+  await openSettings();
+  expect(text("members-panel")).toContain("Registered guests");
+  expect(text("members-panel")).toContain("Manage guest accounts and invite codes.");
+  expect(text("settings-members-open")).toContain("Open");
+  expect(byId("settings-members-open").getAttribute("aria-labelledby")).toBe("settings-members-open members-panel-heading");
+  expect(described("settings-members-open")).toContain("Manage guest accounts and invite codes.");
+  await userEvent.click(byId("settings-members-open"));
+  await focused("members-title");
+  await shown(`members-row-${GUEST_ID}`);
+  expect(text(`members-date-${GUEST_ID}`)).toContain(zoneFormat(GUEST.created_at, "Asia/Ho_Chi_Minh", "en", { dateStyle: "medium", timeStyle: "short" }));
+  await userEvent.click(byId("members-invites"));
+  await focused("invites-title");
+  await shown(`invites-remove-${CODE_ID}`);
+  await userEvent.click(byId(`invites-remove-${CODE_ID}`));
+  await focused(`members-remove-${GUEST_ID}`);
+  await userEvent.click(byId(`members-remove-${GUEST_ID}`));
+  await userEvent.click(byId("members-submit"));
+  await shown("members-empty");
+  expect(to("/api/owner/members/remove").map((c) => c.body)).toEqual([{ user_ids: [GUEST_ID] }]);
+  await userEvent.click(byId("members-invites"));
+  await shown(`invites-row-${CODE_ID}`);
+  expect(text(`invites-state-${CODE_ID}`)).toContain("Redeemed");
+  expect(has(`invites-remove-${CODE_ID}`)).toBe(false);
+  await userEvent.click(byId("invites-back"));
+  await focused("members-invites");
+  await userEvent.click(byId("members-back"));
+  await focused("settings-members-open");
+  expect(to("/api/owner/invites/get")).toHaveLength(2);
+  expect(to("/api/owner/members/get")).toHaveLength(3);
+});

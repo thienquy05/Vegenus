@@ -8,7 +8,7 @@ vi.mock("postgres", () => ({
   default: () => (_strings: TemplateStringsArray, ...values: unknown[]) => (calls.push(values), [{ ok: true }]),
 }));
 process.env.VEGENUS_HMAC_SECRET = "test-secret";
-const { claimEmail, loginAllowed, postWish, suppressAddress } = await import("./server-db");
+const { authDeletionDone, claimEmail, dueAuthDeletions, loginAllowed, postWish, suppressAddress } = await import("./server-db");
 
 const from = (ip: string) => new Request("http://localhost/api/owner/login", { headers: { "x-forwarded-for": ip } });
 const addressKey = async (ip: string, email: string) => {
@@ -74,4 +74,14 @@ test("a mail claim and a suppression carry the same keyed hash of the address, n
   expect(hash(suppression)).toEqual(hash(claim));
   await claimEmail("test:00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-00000000000a", "test", "other@example.test");
   expect(hash(calls.at(-1)!)).not.toEqual(hash(claim));
+});
+
+// T3.6a (data model §3.8): the Auth cleanup names outbox rows by id and passes only an error code.
+test("the Auth cleanup passes the batch size, the row id and the error code", async () => {
+  await dueAuthDeletions(20);
+  expect(calls.at(-1)).toEqual([20]);
+  await authDeletionDone("00000000-0000-0000-0000-0000000000a1", "unexpected_failure");
+  expect(calls.at(-1)).toEqual(["00000000-0000-0000-0000-0000000000a1", "unexpected_failure"]);
+  await authDeletionDone("00000000-0000-0000-0000-0000000000a1", null);
+  expect(calls.at(-1)).toEqual(["00000000-0000-0000-0000-0000000000a1", null]);
 });

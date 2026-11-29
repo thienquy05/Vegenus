@@ -239,6 +239,7 @@ Created by the migrations of the feature that needs them, not in Phase 1.
 | `page_id` | uuid FK `pages` on delete cascade | |
 | `display_name` | text null | 1–40 chars; prefills G6 |
 | `tour_seen_version` | smallint default 0 | G9 once per account (Q40); devices without an account use local storage, nothing in the database |
+| `created_at` | tstz | the signed-up date O15 shows (T3.6a) |
 
 Cap (Q38, default 50): the verification function locks the `pages` row, counts and inserts in one transaction, so concurrent verifications cannot pass the cap (design 1 §10).
 
@@ -272,7 +273,7 @@ Cap (Q38, default 50): the verification function locks the `pages` row, counts a
 | `redeemed_user_id` | uuid null FK `auth.users` on delete set null | set at `join_verify` |
 | `created_at`, `redeemed_at` | tstz | |
 
-Cap rule: `count(guest_accounts) + count(invite_codes where state in (open, reserved) and not expired) <= cap` (default 50), checked under the `pages` row lock at generation and at verification.
+Cap rule: `count(guest_accounts) + count(invite_codes where state in (open, reserved) and not expired) <= cap` (default 50), checked under the `pages` row lock at generation and at verification. T3.6a: the cap is one constant (`members_cap()`, 50); the code's hash is `HMAC-SHA-256(VEGENUS_HMAC_SECRET, "invite:" + normalised code)`, kept apart from the email recipient hash; a `guest_accounts` row can be deleted only while its Auth id waits in `auth_deletion_outbox` (only `owner_remove_members` puts it there); the owner's invite list adds `member_user_id`, the live Member a redeemed code belongs to, or null.
 
 Guest accounts hold no Zodiac data: the Zodiac section is about the couple, not the guest (§3.10, owner 2026-10-22).
 
