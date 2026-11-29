@@ -308,7 +308,7 @@ export const NOTICE = {
         ["Shows “You’re signed in/out.” on the next page.", "Hiện “Bạn đã đăng nhập/đăng xuất.” ở trang tiếp theo."],
         [
           "Removed when that page opens, at most until the tab closes.",
-          "Xóa khi trang đó mở, lâu nhất đến khi đóng thẻ.",
+          "Xóa khi trang đó mở, chậm nhất là khi đóng thẻ.",
         ],
         ["Strictly necessary.", "Rất cần thiết."],
       ],

@@ -35,6 +35,7 @@ Cookie and storage names are the planned ones; the final names come from the cod
 | `vegenus.seen` (local storage) | Same | The page | Tour seen, invite card and updates card dismissed (so they are not shown again) | Same | Strictly necessary (preferences) |
 | `vegenus:intro:[PAGE_ID]:v1` (local storage) | Same | The page (guest motion §10.1.4) | Which section intros were already played, and the intro preference | Same | Strictly necessary (preferences) |
 | `vegenus_keep` (proposed name) | Cookie, HttpOnly, Secure, SameSite=Lax | Our server, only when "Keep me signed in" is ticked | Tells the server, on each session refresh, to keep the 30-day lifetime (§4.3) | 30 days, removed at logout | By consent (the checkbox) |
+| `vegenus_said` (session storage, T3.6b) | Browser storage, never sent to a server | The page, at sign-in or sign-out | Shows "You're signed in." or "You're signed out." once on the next page | Removed when that page opens, at the latest when the tab closes | Strictly necessary |
 | Guest link in memory | Page memory only | The page, when cookies are blocked (E30) | Lets that one visit work | Until the tab closes | Strictly necessary |
 | Guest link in the address bar | The `#…` part of the URL, left in place only when cookies are blocked (token flow §4) | The browser | Lets a reload or "Open in browser" work | As long as the browser keeps that address in its history or restores the tab; the browser controls this, not us | Strictly necessary |
 
