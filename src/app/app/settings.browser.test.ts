@@ -579,6 +579,7 @@ test("a Reload answered with no page after an accepted one is access lost", asyn
 const EMAIL = {
   ready: false, address: "owner@example.test", reminder_lead_days: 7, digest_enabled: true, version: 1, sent_today: 0, daily_cap: 90,
   sends: [{ template: "reminder", status: "sent", attempts: 1, created_at: "2000-01-02T23:30:00Z", sent_at: "2000-01-02T23:31:00Z" }],
+  subscribers: { notify: false, active: 0, cap: 50, last_digest_at: null }, // T3.7
 };
 
 test("the Email panel opens O14 Email; its history uses the page's zone and Back returns to Settings and to Open", async () => {
@@ -622,7 +623,7 @@ test("Open Email with unsaved Settings edits asks first: Stay keeps them, Discar
 const GUEST_ID = "00000000-0000-4000-8000-000000000001";
 const CODE_ID = "00000000-0000-4000-8000-000000000101";
 const GUEST = { user_id: GUEST_ID, display_name: "[GUEST_1]", created_at: "2000-01-02T23:30:00Z" };
-const members = (accounts: (typeof GUEST)[]) => ok({ members: { cap: 50, used: accounts.length, deletions_failing: 0, email_ready: false, accounts } });
+const members = (accounts: (typeof GUEST)[]) => ok({ members: { cap: 50, used: accounts.length, deletions_failing: 0, email_ready: false, accounts, subscribers: [], subscriber_cap: 50 } });
 const invites = (member: string | null) =>
   ok({
     invites: {

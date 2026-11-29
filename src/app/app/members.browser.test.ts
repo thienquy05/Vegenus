@@ -12,7 +12,8 @@ import "../../../themes/neutral/tokens.css"; // loaded by the root layout in the
 // (accounts plus open and reserved codes), the Members newest first, and a removal that counts only the ids still there.
 // Synthetic UUIDs and placeholder names only.
 type Account = { user_id: string; display_name: string | null; created_at: string };
-type Srv = { cap: number; codes: number; email_ready: boolean; accounts: Account[]; lose: boolean; failing: number };
+type Sub = { id: string; email: string; confirmed_at: string };
+type Srv = { cap: number; codes: number; email_ready: boolean; accounts: Account[]; lose: boolean; failing: number; subs: Sub[]; subCap: number };
 const ZONE = "Asia/Ho_Chi_Minh";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const DAY = Date.UTC(2000, 0, 3);
@@ -22,7 +23,19 @@ const READ = "/api/owner/members/get";
 const REMOVE = "/api/owner/members/remove";
 
 let srv: Srv;
-const snapshot = () => ({ cap: srv.cap, used: srv.accounts.length + srv.codes, deletions_failing: srv.failing, email_ready: srv.email_ready, accounts: srv.accounts.map((a) => ({ ...a })) });
+const snapshot = () => ({
+  cap: srv.cap, used: srv.accounts.length + srv.codes, deletions_failing: srv.failing, email_ready: srv.email_ready, accounts: srv.accounts.map((a) => ({ ...a })),
+  subscribers: srv.subs.map((x) => ({ ...x })), subscriber_cap: srv.subCap,
+});
+const sub = (n: number): Sub => ({ id: uuid(100 + n), email: `[EMAIL_${n}]@example.test`, confirmed_at: at(n) });
+const SUB_REMOVE = "/api/owner/subscribers/remove";
+// owner_remove_subscribers: the listed rows of this page go; unknown ids count as gone.
+function removeSubs(body: { ids?: unknown }) {
+  const ids = body.ids as string[];
+  const before = srv.subs.length;
+  srv.subs = srv.subs.filter((x) => !ids.includes(x.id));
+  return { status: 200, body: { removed: before - srv.subs.length, gone: ids.length - (before - srv.subs.length) } };
+}
 function remove(body: { user_ids?: unknown }) {
   const ids = body.user_ids;
   if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50) return { status: 400, body: null };
@@ -32,7 +45,9 @@ function remove(body: { user_ids?: unknown }) {
     srv.lose = false; // committed, but the answer is lost
     return { status: 503, body: null };
   }
-  return { status: 200, body: { members: snapshot(), removed: before - srv.accounts.length } };
+  // owner_remove_members answers members_summary only: no subscriber fields (T3.7 adds them to the read alone).
+  const { subscribers, subscriber_cap, ...members } = snapshot(); // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { status: 200, body: { members, removed: before - srv.accounts.length } };
 }
 
 type Reply = { status: number; body?: unknown } | "network";
@@ -42,7 +57,7 @@ let gates: Record<string, Promise<void>[]> = {};
 // before: what another session does while the request is on its way, after it was sent.
 let before: Record<string, (() => void)[]> = {};
 function serve(more: Partial<Srv> = {}) {
-  srv = { cap: 50, codes: 0, email_ready: true, accounts: [account(1), account(2), account(3)], lose: false, failing: 0, ...more };
+  srv = { cap: 50, codes: 0, email_ready: true, accounts: [account(1), account(2), account(3)], lose: false, failing: 0, subs: [], subCap: 50, ...more };
   sent = [];
   overrides = {};
   gates = {};
@@ -55,7 +70,7 @@ function serve(more: Partial<Srv> = {}) {
       const gate = gates[url]?.shift();
       if (gate) await gate;
       before[url]?.shift()?.();
-      const reply = overrides[url]?.shift() ?? (url === READ ? { status: 200, body: { members: snapshot() } } : url === REMOVE ? remove(body) : undefined);
+      const reply = overrides[url]?.shift() ?? (url === READ ? { status: 200, body: { members: snapshot() } } : url === REMOVE ? remove(body) : url === SUB_REMOVE ? removeSubs(body) : undefined);
       if (!reply || reply === "network") throw new TypeError(`no answer for ${url}`);
       return new Response(JSON.stringify(reply.body ?? null), { status: reply.status });
     }),
@@ -633,4 +648,150 @@ test("long names and Vietnamese at 320 px with 200 % text, also in the confirmat
   await userEvent.click(byId(`members-remove-${uuid(1)}`));
   await focused("members-cancel");
   check("dialog");
+});
+
+// --- T3.7: Email subscribers below Members (.design/subscribers Owner boards, CHECKS "Approved-board deltas" O15)
+
+const subRows = () => [...host!.querySelectorAll<HTMLElement>("#subscribers-records > li")].map((li) => li.id.replace("subscribers-row-", ""));
+
+test("subscribers: below Members with their own count against 50, each row the address and its confirmed date; empty says so; distinct bulk labels", async () => {
+  serve({ subs: [sub(1), sub(2)] });
+  await ready();
+  expect(byId("members-list").compareDocumentPosition(byId("subscribers-title")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(text("subscribers-title")).toBe("Email subscribers / Người đăng ký email");
+  expect(text("subscribers-count")).toBe("2/50 subscriber places used / Đã dùng 2/50 chỗ đăng ký");
+  expect(subRows()).toEqual([uuid(101), uuid(102)]);
+  expect(text(`subscribers-email-${uuid(101)}`)).toBe("[EMAIL_1]@example.test");
+  expect(text(`subscribers-date-${uuid(101)}`)).toContain(`Confirmed / Đã xác nhận · ${usageDate(at(1), ZONE, "en")}`);
+  expect(named(`subscribers-remove-${uuid(101)}`)).toContain("[EMAIL_1]@example.test");
+  expect(named(`subscribers-remove-${uuid(101)}`)).toContain(usageDate(at(1), ZONE, "en"));
+  expect(text("subscribers-all")).toBe("Remove all subscribers / Xóa tất cả người đăng ký");
+  expect(text("members-all")).toBe("Remove all guest accounts / Xóa tất cả tài khoản khách");
+  expect(text("members-records")).not.toContain("[EMAIL_"); // addresses only in the subscriber list
+  cleanup();
+  serve({ subs: Array.from({ length: 50 }, (_, i) => sub(i + 1)) });
+  await ready();
+  expect(text("subscribers-count")).toContain("50/50");
+  expect(text("subscribers-full")).toContain("The subscriber limit is reached.");
+  cleanup();
+  serve({ subs: [] });
+  await ready();
+  expect(text("subscribers-empty")).toBe("No email subscribers yet. / Chưa có người đăng ký email.");
+  expect(has("subscribers-all")).toBe(false);
+});
+
+test("subscribers Remove one: the address and date in the question, Cancel and Esc return to the row, exactly that id, then the counts and the next row", async () => {
+  serve({ subs: [sub(1), sub(2), sub(3)] });
+  await ready();
+  await userEvent.click(byId(`subscribers-remove-${uuid(102)}`));
+  await focused("members-cancel");
+  expect(text("members-dialog-title")).toBe("Remove 1 subscriber? / Xóa 1 người đăng ký?");
+  expect(text("members-dialog-row")).toContain("[EMAIL_2]@example.test");
+  expect(text("members-dialog-row")).toContain(usageDate(at(2), ZONE, "en"));
+  expect(text("members-consequences")).toContain("The selected subscribers will stop getting updates through these subscriptions.");
+  await userEvent.click(byId("members-cancel"));
+  await focused(`subscribers-remove-${uuid(102)}`);
+  await userEvent.click(byId(`subscribers-remove-${uuid(102)}`));
+  await focused("members-cancel");
+  await userEvent.keyboard("{Escape}");
+  await focused(`subscribers-remove-${uuid(102)}`);
+  await userEvent.click(byId(`subscribers-remove-${uuid(102)}`));
+  await focused("members-cancel");
+  const release = hold(SUB_REMOVE);
+  await userEvent.click(byId("members-submit"));
+  await expect.poll(() => text("members-dialog-status")).toContain("Removing… / Đang xóa…");
+  expect(disabled("members-submit")).toBe(true);
+  await userEvent.keyboard("{Escape}");
+  expect(dialogOpen()).toBe(true);
+  release();
+  await expect.poll(dialogOpen).toBe(false);
+  expect(to(SUB_REMOVE).map((c) => c.body)).toEqual([{ ids: [uuid(102)] }]);
+  expect(to(READ)).toHaveLength(2); // the reconciliation read
+  expect(result()).toContain("Subscribers removed: 1.");
+  expect(subRows()).toEqual([uuid(101), uuid(103)]);
+  await focused(`subscribers-remove-${uuid(103)}`);
+  expect(to(REMOVE)).toHaveLength(0); // Members untouched
+});
+
+test("subscribers Remove all sends exactly the listed ids; already removed counts apart; a later arrival stays and takes focus, else the heading", async () => {
+  serve({ subs: [sub(1), sub(2), sub(3)] });
+  await ready();
+  await userEvent.click(byId("subscribers-all"));
+  await focused("members-cancel");
+  expect(text("members-dialog-title")).toBe("Remove all 3 listed subscribers? / Xóa cả 3 người đăng ký trong danh sách?");
+  meanwhile(SUB_REMOVE, () => {
+    srv.subs = srv.subs.filter((x) => x.id !== uuid(103)); // unsubscribed meanwhile
+    srv.subs.unshift(sub(9)); // a new confirmation
+  });
+  await userEvent.click(byId("members-submit"));
+  await expect.poll(dialogOpen).toBe(false);
+  expect(to(SUB_REMOVE)[0].body).toEqual({ ids: [uuid(101), uuid(102), uuid(103)] });
+  expect(result()).toContain("Subscribers removed: 2.");
+  expect(result()).toContain("Already removed: 1.");
+  expect(subRows()).toEqual([uuid(109)]);
+  await focused(`subscribers-remove-${uuid(109)}`);
+  await userEvent.click(byId("subscribers-all"));
+  await userEvent.click(byId("members-submit"));
+  await expect.poll(dialogOpen).toBe(false);
+  await focused("subscribers-title");
+  expect(text("subscribers-empty")).toContain("No email subscribers yet.");
+});
+
+test("subscribers: a lost remove answer offers Try again with the same ids; a failed reconciliation read retries only the read, whose answer updates rows and cap", async () => {
+  serve({ subs: [sub(1), sub(2)] });
+  await ready();
+  answer(SUB_REMOVE, "network");
+  await userEvent.click(byId(`subscribers-remove-${uuid(101)}`));
+  await userEvent.click(byId("members-submit"));
+  await expect.poll(() => text("members-dialog-status")).toContain("We couldn’t confirm the removal. Try again.");
+  expect(text("members-submit")).toContain("Try again");
+  await focused("members-submit");
+  answer(READ, { status: 503 });
+  await userEvent.click(byId("members-submit"));
+  await expect.poll(dialogOpen).toBe(false);
+  expect(to(SUB_REMOVE).map((c) => c.body)).toEqual([{ ids: [uuid(101)] }, { ids: [uuid(101)] }]);
+  await shown("subscribers-reload");
+  expect(text("subscribers-reconcile")).toContain("Reload the subscriber list to see the latest results.");
+  expect(result()).toContain("Subscribers removed: 1.");
+  await focused("subscribers-reload");
+  srv.subCap = 40;
+  const reads = to(READ).length;
+  await userEvent.click(byId("subscribers-reload"));
+  await expect.poll(() => subRows()).toEqual([uuid(102)]);
+  expect(to(READ)).toHaveLength(reads + 1);
+  expect(to(SUB_REMOVE)).toHaveLength(2); // only the read repeats
+  expect(text("subscribers-count")).toContain("1/40");
+  await focused(`subscribers-remove-${uuid(102)}`);
+});
+
+test("subscribers offline: Remove waits with the offline reason", async () => {
+  serve({ subs: [sub(1)] });
+  await ready();
+  offline(true);
+  await expect.poll(() => disabled(`subscribers-remove-${uuid(101)}`)).toBe(true);
+  expect(disabled("subscribers-all")).toBe(true);
+  byId(`subscribers-remove-${uuid(101)}`).click(); // a DOM click: Playwright refuses to press a held button
+  expect(dialogOpen()).toBe(false);
+});
+
+test("subscribers stay listed after a Member removal, whose answer carries no subscriber fields", async () => {
+  serve({ subs: [sub(1)] });
+  await ready();
+  await userEvent.click(byId(`members-remove-${uuid(1)}`));
+  await userEvent.click(byId("members-submit"));
+  await expect.poll(dialogOpen).toBe(false);
+  expect(result()).not.toBe("");
+  expect(subRows()).toEqual([uuid(101)]);
+  expect(text("subscribers-count")).toContain("1/50");
+});
+
+test("subscribers: when every chosen row was already gone, only the already-removed count is said", async () => {
+  serve({ subs: [sub(1), sub(2)] });
+  await ready();
+  meanwhile(SUB_REMOVE, () => (srv.subs = srv.subs.filter((x) => x.id !== uuid(101))));
+  await userEvent.click(byId(`subscribers-remove-${uuid(101)}`));
+  await userEvent.click(byId("members-submit"));
+  await expect.poll(dialogOpen).toBe(false);
+  await expect.poll(result).toContain("Already removed: 1.");
+  expect(result()).not.toContain("Subscribers removed");
 });

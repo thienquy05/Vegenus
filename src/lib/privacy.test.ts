@@ -51,7 +51,10 @@ test("the storage table names what the code sets (design §2: the final names co
   // Member sign-in and "Keep me signed in" (T3.6b) set their cookies now; no PKCE code-verifier cookie is ever set (sign-in
   // is by password, the reset link by token hash).
   expect(names).toEqual([GUEST_COOKIE, DEVICE_COOKIE, "sb-…-auth-token (owner)", "sb-…-auth-token (Member)", "sb-…-auth-token.0, .1 …",
-    KEEP_COOKIE, `${PREFS_KEY} (local storage)`, "vegenus_said (session storage)", "Guest link in memory", "Guest link in the address bar"]);
+    KEEP_COOKIE, `${PREFS_KEY} (local storage)`, "vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)",
+    "vegenus_said (session storage)", "Guest link in memory", "Guest link in the address bar"]);
+  // T3.7: the two receipt dismissals the guest app writes.
+  expect(readFileSync("src/app/g/account.tsx", "utf8")).toMatch(/updates: "vegenus_updates_dismissed", invite: "vegenus_invite_dismissed"/);
   const table = pairs(NOTICE.table).flat().join(" ");
   expect(table).not.toMatch(/code-verifier|intro|mở đầu|Settings|Cài đặt/);
   expect(pairs(NOTICE).flat().join(" ")).not.toMatch(/Phase \d|Giai đoạn|proposed name|tên đề xuất|will be confirmed|sẽ được xác nhận/);
@@ -77,4 +80,27 @@ test("the sign-in rows name the consent for the 30 days", () => {
     expect(needed).toEqual(["Strictly necessary for the session; the 30 days only with your consent (the checkbox).",
       "Rất cần thiết cho phiên đăng nhập; 30 ngày chỉ khi bạn đồng ý (ô “Duy trì đăng nhập”)."]);
   }
+});
+
+test("T3.7: the notice says what the subscriber list does and which writes set the device ID", () => {
+  const all = pairs(NOTICE);
+  const text = all.flat().join(" ");
+  // Per-page unsubscribe (owner, 2026-11-29): the page's subscriber list, unsubscribe codes included, goes with the page.
+  expect(text).not.toMatch(/never emailed again|không gửi email đến các địa chỉ đó nữa/);
+  expect(text).toMatch(/its subscriber list, including the scrambled codes of unsubscribed addresses, is deleted with it\./);
+  expect(text).toMatch(/danh sách người đăng ký, kể cả mã đã mã hóa của địa chỉ đã hủy đăng ký, được xóa cùng trang\./);
+  // The subscribe route sets vegenus_d and limits sign-ups to 3 per device per 24 hours.
+  const device = all.find(([en]) => en.startsWith("Our server, at the token exchange"))!;
+  expect(device[0]).toMatch(/email updates/);
+  expect(device[1]).toMatch(/tin cập nhật qua email/);
+  const limit = all.find(([en]) => en.startsWith("A random ID only for spam limits"))!;
+  expect(limit[0]).toMatch(/3 email-updates sign-ups per device per 24 hours/);
+  expect(limit[1]).toMatch(/3 lần đăng ký nhận tin qua email mỗi thiết bị trong 24 giờ/);
+});
+
+test("T3.7: the storage table lists the two receipt dismissals, kept on the device and never sent", () => {
+  const row = NOTICE.table.rows.find((r) => r[0][0].startsWith("vegenus_updates_dismissed"))!;
+  expect(row[0]).toEqual(["vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)", "vegenus_updates_dismissed, vegenus_invite_dismissed (lưu trữ cục bộ)"]);
+  expect(row[1][0]).toMatch(/never sent/);
+  expect(row[3][0]).toMatch(/Not now/);
 });

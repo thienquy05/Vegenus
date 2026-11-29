@@ -72,3 +72,40 @@ test("the reset mail: its link and expiry, both languages", () => {
   expect(en.text).toMatch(/10:30/);
   expect(renderMail("reset", { lang: "vi", until: "2026-11-28T10:30:00.000Z", timezone: "UTC" }, link).subject).toBe("\u0110\u1eb7t l\u1ea1i m\u1eadt kh\u1ea9u");
 });
+
+// T3.7 (token flow §10.5, §11; S18, S19a, E50): the confirmation carries only its own link and when it stops working; the
+// digest says only how many new memories there are, links to the site and carries the unsubscribe link and why it came.
+// Neither names a page, a title, memory text or a token.
+const CONFIRM = "https://vegenus.example.test/subscribe/confirm#" + "S".repeat(43);
+const UNSUB = "https://vegenus.example.test/unsubscribe#s.00000000-0000-0000-0000-0000000005a1." + "m".repeat(43);
+test("the subscription confirmation: its link, its expiry and why it came, both languages", () => {
+  const en = renderMail("subscribe", { lang: "en", until: "2026-11-30T10:30:00.000Z", timezone: "UTC" }, CONFIRM);
+  expect(en.subject).toBe("Confirm your email updates");
+  expect(en.text.startsWith("Hi,\n\n")).toBe(true);
+  expect(en.text).toContain(CONFIRM);
+  expect(en.text).toMatch(/November 30, 2026.*10:30/);
+  expect(en.text).toContain("nothing is sent unless you confirm");
+  expect(en.text).not.toContain("own this page");
+  const vi = renderMail("subscribe", { lang: "vi", until: "2026-11-30T10:30:00.000Z", timezone: "UTC" }, CONFIRM);
+  expect(vi.subject).toBe("Xác nhận nhận email cập nhật");
+  for (const part of [vi.subject, vi.text, vi.html]) expect(part).toBe(part.normalize("NFC"));
+});
+
+test("the updates digest: the count, the site link, the unsubscribe link and the reason, both languages", () => {
+  const site = "https://vegenus.example.test/p/our-page";
+  const one = renderMail("updates", { lang: "en", count: 1, unsubscribe: UNSUB }, site);
+  expect(one.subject).toBe("A new memory was added");
+  expect(one.text).toContain("A new memory was added to a page you follow on Vegenus.");
+  const many = renderMail("updates", { lang: "en", count: 3, unsubscribe: UNSUB }, site);
+  expect(many.subject).toBe("New memories were added");
+  expect(many.text).toContain("3 new memories were added to a page you follow on Vegenus.");
+  expect(many.text).toContain(site);
+  expect(many.text).toContain(`Unsubscribe: ${UNSUB}`);
+  expect(many.html).toContain(`<a href="${UNSUB}">`);
+  expect(many.text).toContain("you asked for email updates from this page");
+  expect(many.text).not.toContain("own this page");
+  const vi = renderMail("updates", { lang: "vi", count: 2, unsubscribe: UNSUB }, site);
+  expect(vi.text).toContain("Có 2 kỷ niệm mới");
+  expect(vi.text).toContain(`Hủy đăng ký: ${UNSUB}`);
+  for (const part of [vi.subject, vi.text, vi.html]) expect(part).toBe(part.normalize("NFC"));
+});

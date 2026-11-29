@@ -39,7 +39,7 @@ $$;
 -- Access: the owner functions for authenticated, the worker functions for vegenus_server, nothing for anon.
 select ok((select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
     and not has_function_privilege('vegenus_server', f, 'execute'))
-  from unnest(array['public.owner_email_get()', 'public.owner_email_save(int, boolean, int)', 'public.owner_email_target()']) f),
+  from unnest(array['public.owner_email_get()', 'public.owner_email_save(int, boolean, int, boolean)', 'public.owner_email_target()']) f),
   'only authenticated calls the owner email functions');
 select ok((select bool_and(has_function_privilege('vegenus_server', f, 'execute') and not has_function_privilege('anon', f, 'execute')
     and not has_function_privilege('authenticated', f, 'execute'))
@@ -65,15 +65,17 @@ select throws_ok($$ select public.owner_email_target() $$, '55000', null, 'the t
 -- Read: the defaults before any save.
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000e1');
 select is(public.owner_email_get(), jsonb_build_object('address', 'owner@example.test', 'reminder_lead_days', 7,
-  'digest_enabled', true, 'version', 1, 'sent_today', 0, 'daily_cap', 90, 'sends', '[]'::jsonb),
-  'the defaults: 7 days, digest on, version 1, nothing sent, the sign-in address');
+  'digest_enabled', true, 'version', 1, 'sent_today', 0, 'daily_cap', 90, 'sends', '[]'::jsonb,
+  'subscribers', jsonb_build_object('notify', false, 'active', 0, 'cap', 50, 'last_digest_at', null)),
+  'the defaults: 7 days, digest on, version 1, nothing sent, the sign-in address; T3.7: the subscriber digest off');
 select is(public.owner_email_target(), jsonb_build_object('page_id', '00000000-0000-0000-0000-00000000000a',
   'address', 'owner@example.test', 'lang', 'vi'),
   'the target: the page, the sign-in address and the default language (owner mail has no guest-facing greeting)');
 
 -- Save: the version check, a retry of a committed save, bad values.
 select is(public.owner_email_save(10, false, 1) - 'sends', jsonb_build_object('address', 'owner@example.test',
-  'reminder_lead_days', 10, 'digest_enabled', false, 'version', 2, 'sent_today', 0, 'daily_cap', 90), 'a save answers the new settings');
+  'reminder_lead_days', 10, 'digest_enabled', false, 'version', 2, 'sent_today', 0, 'daily_cap', 90,
+  'subscribers', jsonb_build_object('notify', false, 'active', 0, 'cap', 50, 'last_digest_at', null)), 'a save answers the new settings');
 select is(public.owner_email_save(12, true, 1), null, 'a save naming an old version is a conflict');
 select is((public.owner_email_get() ->> 'reminder_lead_days')::int, 10, 'and writes nothing');
 select is((public.owner_email_save(10, false, 1) ->> 'version')::int, 2, 'a retry of the committed save answers saved');

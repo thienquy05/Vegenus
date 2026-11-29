@@ -26,8 +26,8 @@ test("the address budget is kept per client IP", async () => {
 
 // Design 3 §3.9: the vegenus_server connection is used only by the server routes listed here.
 // T3.10: the email job (the daily step and the test send) and the bounce webhook.
-// T3.6b: the sign-up, sign-in and reset routes and the Member mail.
-const ALLOWED = ["src/app/api/account/login/route.ts", "src/app/api/account/reset/confirm/route.ts", "src/app/api/account/reset/route.ts", "src/app/api/cron/storage/route.ts", "src/app/api/email/webhook/route.ts", "src/app/api/guest/session/route.ts", "src/app/api/guest/wish/route.ts", "src/app/api/health/route.ts", "src/app/api/join/code/route.ts", "src/app/api/join/register/route.ts", "src/app/api/join/verify/open/route.ts", "src/app/api/join/verify/route.ts", "src/app/api/owner/login/route.ts", "src/lib/email-job.ts", "src/lib/member-mail.ts"];
+// T3.6b: the sign-up, sign-in and reset routes and the Member mail. T3.7: subscribe, confirm and unsubscribe.
+const ALLOWED = ["src/app/api/account/login/route.ts", "src/app/api/account/reset/confirm/route.ts", "src/app/api/account/reset/route.ts", "src/app/api/cron/storage/route.ts", "src/app/api/email/webhook/route.ts", "src/app/api/guest/session/route.ts", "src/app/api/guest/wish/route.ts", "src/app/api/health/route.ts", "src/app/api/join/code/route.ts", "src/app/api/join/register/route.ts", "src/app/api/join/verify/open/route.ts", "src/app/api/join/verify/route.ts", "src/app/api/owner/login/route.ts", "src/app/api/subscribe/confirm/route.ts", "src/app/api/subscribe/route.ts", "src/app/api/unsubscribe/route.ts", "src/lib/email-job.ts", "src/lib/member-mail.ts"];
 
 test("only the listed routes import server-db", () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" })

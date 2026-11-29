@@ -9,13 +9,19 @@ const db = vi.hoisted(() => ({
   claimEmail: vi.fn(),
   emailResult: vi.fn(),
   emailSweep: vi.fn(),
+  updatesPages: vi.fn(),
+  claimUpdates: vi.fn(),
+  updatesRetry: vi.fn(),
+  updatesDone: vi.fn(),
 }));
 const mail = vi.hoisted(() => ({ sendEmail: vi.fn(), mailReady: vi.fn() }));
 const timers = vi.hoisted(() => ({ setTimeout: vi.fn() }));
 vi.mock("./server-db", () => db);
 vi.mock("./email", () => mail);
 vi.mock("node:timers/promises", () => timers);
-const { runEmailJob, sendTest } = await import("./email-job");
+process.env.VEGENUS_HMAC_SECRET = "test-secret";
+const { runEmailJob, runUpdatesJob, sendTest } = await import("./email-job");
+const { readUnsubscribe } = await import("./join");
 
 const PAGE_ID = "00000000-0000-0000-0000-00000000000a";
 const TARGET = { page_id: PAGE_ID, address: "owner@example.test", lang: "en" as const };
@@ -153,4 +159,132 @@ test("a test send goes to the owner's own address with a fresh key, retries once
   expect(await sendTest(TARGET)).toEqual({ status: "rate_limited", retry_after: 600 });
   db.claimEmail.mockResolvedValueOnce({ status: "suppressed" });
   expect(await sendTest(TARGET)).toEqual({ status: "suppressed" });
+});
+
+// T3.7 the updates digest (token flow §10.5; S18, E50, E58): per due page, oldest first, one mail per address, each
+// claimed through the dispatch gate and looked at again before the one retry; the count comes from the claim; the
+// page's baseline moves only once every recipient was claimed or skipped; the cap or the time budget leaves the rest due.
+const SUB = "00000000-0000-0000-0000-0000000005a1";
+const MEMBER = "00000000-0000-0000-0000-0000000000d1";
+const CONFIRMED = 1_764_000_000; // the subscription's confirmation time, in its unsubscribe link (L3)
+const CONSENTED = 1_763_000_000; // the Member's consent time, in its unsubscribe link
+const UPAGE = { page_id: PAGE_ID, count: 2, vanity_name: null, recipients: [
+  { address: "sub1@example.test", lang: "en", subscription: SUB, confirmed: CONFIRMED, member: null },
+  { address: "member1@example.test", lang: "vi", subscription: null, confirmed: CONSENTED, member: MEMBER },
+] };
+const ukey = (address: string) => `updates:${PAGE_ID}:2027-02-25:${address.length.toString(16).padStart(64, "0")}`;
+const unsubscribeOf = (text: string) => readUnsubscribe(decodeURIComponent(/\/unsubscribe#(\S+)/.exec(text)![1]));
+
+function updatesSetup() {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  db.updatesPages.mockReset().mockResolvedValue([UPAGE]);
+  db.claimUpdates.mockReset().mockImplementation(async (_page: string, address: string) => ({ status: "claimed", id: `id-${address}`, key: ukey(address), count: 3 }));
+  db.updatesRetry.mockReset().mockResolvedValue(true);
+  db.updatesDone.mockReset().mockResolvedValue(undefined);
+}
+
+test("not configured: no digest is read or sent", async () => {
+  updatesSetup();
+  mail.mailReady.mockReturnValue(false);
+  expect(await runUpdatesJob(new Date())).toBeNull();
+  expect(db.updatesPages).not.toHaveBeenCalled();
+});
+
+test("each recipient is claimed through the gate and gets the count, the site link and its own unsubscribe link", async () => {
+  updatesSetup();
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  expect(await runUpdatesJob(new Date())).toEqual({ sent: 2, failed: 0, suppressed: 0, cap_reached: 0, skipped: 0 });
+  expect(db.claimUpdates.mock.calls).toEqual([[PAGE_ID, "sub1@example.test"], [PAGE_ID, "member1@example.test"]]);
+  expect(db.claimEmail).not.toHaveBeenCalled();
+  const [toSub, toMember] = mail.sendEmail.mock.calls.map((c) => c[0]);
+  expect(toSub).toMatchObject({ to: "sub1@example.test", idempotencyKey: ukey("sub1@example.test"), subject: "New memories were added" });
+  expect(toSub.text).toContain("3 new memories were added"); // the claim's recount, not the listing's 2
+  expect(toSub.text).toContain("https://vegenus.example.test/g\n"); // a Token-only page: the site's tap-the-tag notice
+  expect(unsubscribeOf(toSub.text)).toEqual({ kind: "s", id: SUB, confirmed: CONFIRMED });
+  expect(toMember.text).toContain("C\u00f3 3 k\u1ef7 ni\u1ec7m m\u1edbi");
+  expect(unsubscribeOf(toMember.text)).toEqual({ kind: "m", id: MEMBER, confirmed: CONSENTED });
+  expect(db.updatesDone).toHaveBeenCalledExactlyOnceWith(PAGE_ID);
+  expect(db.updatesDone.mock.invocationCallOrder[0]).toBeGreaterThan(db.emailResult.mock.invocationCallOrder.at(-1)!);
+  // E58: counts only, never an address or a link.
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/example\.test|unsubscribe/);
+});
+
+test("a Published page links its own address; a Member who also subscribed gets the subscription's link", async () => {
+  updatesSetup();
+  db.updatesPages.mockResolvedValue([{ ...UPAGE, vanity_name: "our-page", recipients: [{ address: "both@example.test", lang: "en", subscription: SUB, confirmed: CONFIRMED, member: MEMBER }] }]);
+  await runUpdatesJob(new Date());
+  const sent = mail.sendEmail.mock.calls[0][0];
+  expect(sent.text).toContain("https://vegenus.example.test/p/our-page");
+  expect(unsubscribeOf(sent.text)).toEqual({ kind: "s", id: SUB, confirmed: CONFIRMED });
+});
+
+test("skipped, suppressed and refused claims send nothing; nothing due or nobody eligible sends nothing (E58)", async () => {
+  updatesSetup();
+  db.claimUpdates.mockResolvedValueOnce({ status: "ineligible" }).mockResolvedValueOnce({ status: "duplicate" });
+  expect(await runUpdatesJob(new Date())).toEqual({ sent: 0, failed: 0, suppressed: 0, cap_reached: 0, skipped: 2 });
+  db.claimUpdates.mockResolvedValue({ status: "suppressed" });
+  expect(await runUpdatesJob(new Date())).toMatchObject({ suppressed: 2 });
+  expect(mail.sendEmail).not.toHaveBeenCalled();
+  expect(db.updatesDone).toHaveBeenCalledTimes(2); // all claimed or skipped: the page is done
+  db.updatesPages.mockResolvedValue([{ ...UPAGE, recipients: [] }]);
+  db.claimUpdates.mockClear();
+  expect(await runUpdatesJob(new Date())).toEqual({ sent: 0, failed: 0, suppressed: 0, cap_reached: 0, skipped: 0 });
+  expect(db.claimUpdates).not.toHaveBeenCalled();
+  db.updatesPages.mockResolvedValue([]);
+  expect(await runUpdatesJob(new Date())).toEqual({ sent: 0, failed: 0, suppressed: 0, cap_reached: 0, skipped: 0 });
+});
+
+test("the cap stops the digest for this run: the page stays due and later pages wait", async () => {
+  updatesSetup();
+  const LATER = "00000000-0000-0000-0000-00000000000c";
+  db.updatesPages.mockResolvedValue([UPAGE, { ...UPAGE, page_id: LATER }]);
+  db.claimUpdates.mockResolvedValueOnce({ status: "claimed", id: "id-1", key: ukey("a"), count: 2 }).mockResolvedValueOnce({ status: "cap_reached" });
+  expect(await runUpdatesJob(new Date())).toEqual({ sent: 1, failed: 0, suppressed: 0, cap_reached: 1, skipped: 0 });
+  expect(db.claimUpdates).toHaveBeenCalledTimes(2);
+  expect(db.updatesDone).not.toHaveBeenCalled();
+});
+
+test("no new send starts once the run's time is up; the page stays due", async () => {
+  updatesSetup();
+  expect(await runUpdatesJob(new Date(Date.now() - 41_000))).toEqual({ sent: 0, failed: 0, suppressed: 0, cap_reached: 0, skipped: 0 });
+  expect(db.claimUpdates).not.toHaveBeenCalled();
+  expect(db.updatesDone).not.toHaveBeenCalled();
+});
+
+test("before the one retry the gate looks again: still eligible retries the same mail, no longer eligible never does", async () => {
+  updatesSetup();
+  db.updatesPages.mockResolvedValue([{ ...UPAGE, recipients: [UPAGE.recipients[0]] }]);
+  mail.sendEmail.mockResolvedValueOnce(null);
+  expect(await runUpdatesJob(new Date())).toMatchObject({ sent: 1 });
+  expect(db.updatesRetry).toHaveBeenCalledExactlyOnceWith("id-sub1@example.test", "sub1@example.test");
+  expect(mail.sendEmail.mock.calls[1]).toEqual(mail.sendEmail.mock.calls[0]);
+  mail.sendEmail.mockReset().mockResolvedValue(null);
+  db.updatesRetry.mockResolvedValue(false);
+  tries.clear();
+  expect(await runUpdatesJob(new Date())).toMatchObject({ sent: 0, failed: 1 });
+  expect(mail.sendEmail).toHaveBeenCalledTimes(1);
+});
+
+// M1: news after a completed run the same page-local day is held for the next day's key: counted as skipped, and the page
+// is not marked done, so its baseline stays and the news is mailed the next day.
+test("a held recipient sends nothing and leaves the page due", async () => {
+  updatesSetup();
+  db.claimUpdates.mockResolvedValueOnce({ status: "held" });
+  expect(await runUpdatesJob(new Date())).toEqual({ sent: 1, failed: 0, suppressed: 0, cap_reached: 0, skipped: 1 });
+  expect(mail.sendEmail).toHaveBeenCalledTimes(1);
+  expect(db.updatesDone).not.toHaveBeenCalled();
+});
+
+// A mail that failed both tries (or is still queued) told its recipient nothing: the page stays due, so the recipient is
+// claimed again the next day under a new key while everyone already mailed answers duplicate.
+test("a failed or still queued mail leaves the page due", async () => {
+  for (const result of [null, "queued"]) {
+    updatesSetup();
+    db.updatesPages.mockResolvedValue([{ ...UPAGE, recipients: [UPAGE.recipients[0]] }]);
+    tries.clear();
+    mail.sendEmail.mockReset().mockResolvedValue("provider-1");
+    db.emailResult.mockReset().mockResolvedValue(result === null ? "failed" : "queued");
+    await runUpdatesJob(new Date());
+    expect(db.updatesDone, String(result)).not.toHaveBeenCalled();
+  }
 });

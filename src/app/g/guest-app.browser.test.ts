@@ -3,8 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { GuestSummary } from "@/lib/guest";
-import { PRIVACY } from "@/lib/privacy";
+import { NOTICE } from "@/lib/privacy";
 import { daysTogether } from "@/lib/counter";
+import { noticeNow } from "../privacy/notice";
 import { GuestApp } from "./guest-app";
 import { hasWebgl2 } from "./mode";
 
@@ -1085,7 +1086,7 @@ test("G6: Send checks the fields and focuses the first problem; a sent wish show
   await send();
   await expect.poll(() => sheet()?.querySelector("h2")?.textContent).toBe("Wish sent!");
   const [post] = to("/api/guest/wish");
-  expect(post.body).toEqual({ submission_id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: "  [GUEST]  ", body: "[WISH_TEXT]", lang: "en", consent: PRIVACY.version });
+  expect(post.body).toEqual({ submission_id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: "  [GUEST]  ", body: "[WISH_TEXT]", lang: "en", consent: noticeNow().version });
   await expect.poll(() => document.activeElement).toBe(sheet()!.querySelector("h2")); // focus follows the render
   expect(sheet()!.textContent).toContain("Thank you! [PARTNER_A] & [PARTNER_B] will read it soon.");
   expect(sheet()!.textContent).not.toContain("[WISH_TEXT]");
@@ -1397,15 +1398,18 @@ test("G6 consent: unticked by default; Send says so after the field errors and f
   expect(sheet()!.textContent).not.toContain("Tick the box to send your wish.");
   await userEvent.click(inSheet("Send wish"));
   await expect.poll(() => to("/api/guest/wish").length).toBe(1);
-  expect(to("/api/guest/wish")[0].body.consent).toBe(PRIVACY.version);
+  expect(to("/api/guest/wish")[0].body.consent).toBe(noticeNow().version);
   await expect.poll(() => sheet()?.querySelector("h2")?.textContent).toBe("Wish sent!");
   await userEvent.click(inSheet("Back to the wishes"));
   await userEvent.click(wishButton());
   expect(consent().checked).toBe(false); // each wish is its own consent
 });
 
-test("G6 consent: an updated notice (409) unticks the box, asks again, keeps the draft; ticking again sends", async () => {
-  await openForm({ "/api/guest/wish": [{ status: 409, body: { error: "needs_consent" } }, SENT] });
+test("G6 consent: an updated notice (409) unticks the box, asks again, keeps the draft; Send waits for the newer notice, read without a reload; a fresh tick sends it", async () => {
+  const shown = noticeNow().version;
+  // The same text with a newer version and date: the adopted notice stays for later tests in this file (module state).
+  const fresh = { version: shown + 1, updated: "[DATE_NEW]", notice: NOTICE };
+  await openForm({ "/api/guest/wish": [{ status: 409, body: { error: "needs_consent" } }, SENT], "/api/privacy/notice": [ok(fresh)] });
   await userEvent.fill(field("wish-name"), "[GUEST]");
   await userEvent.fill(field("wish-body"), "[WISH_TEXT]");
   await send();
@@ -1413,8 +1417,22 @@ test("G6 consent: an updated notice (409) unticks the box, asks again, keeps the
   expect(consent().checked).toBe(false);
   expect(document.activeElement).toBe(consent());
   expect(field("wish-body").value).toBe("[WISH_TEXT]");
+  expect(host.querySelector("#wish-gate-status")?.textContent).toBe("Load the current privacy notice before sending your wish.");
+  await userEvent.click(consent());
+  inSheet("Send wish").click();
+  expect(inSheet("Send wish").getAttribute("aria-disabled")).toBe("true");
+  expect(to("/api/guest/wish")).toHaveLength(1);
+  await userEvent.click(host.querySelector<HTMLButtonElement>("#wish-gate-reload")!);
+  await expect.poll(() => host.querySelector("#wish-gate-status")?.textContent).toBe("The current privacy notice is available.");
+  expect(consent().checked).toBe(false); // a fresh tick is needed
+  expect(field("wish-body").value).toBe("[WISH_TEXT]");
+  await userEvent.click(noticeLink());
+  await expect.poll(() => privacy()?.textContent).toContain("Last updated [DATE_NEW]");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => privacy()).toBeNull();
   await send();
   await expect.poll(() => sheet()?.querySelector("h2")?.textContent).toBe("Wish sent!");
+  expect(to("/api/guest/wish")[1].body.consent).toBe(shown + 1);
 });
 
 test("P1 from G6: the link opens the notice over the form without ticking; Back and Escape return with the draft and box kept", async () => {
@@ -1425,7 +1443,7 @@ test("P1 from G6: the link opens the notice over the form without ticking; Back 
   await expect.poll(() => privacy()).not.toBeNull();
   expect(consent().checked).toBe(true); // the link inside the label does not toggle the box
   expect(privacy()!.querySelector("#privacy-title")?.textContent).toBe("Privacy & cookies");
-  expect(privacy()!.textContent).toContain(`Last updated ${PRIVACY.updated}`);
+  expect(privacy()!.textContent).toContain(`Last updated ${noticeNow().updated}`); // the notice this tab shows (another test may read a newer one)
   expect(privacy()!.textContent).not.toMatch(/PARTNER/); // never says whose page it is (§3.3)
   expect(privacy()!.querySelector("table caption")?.textContent).toBe("Cookies and browser storage");
   expect(privacy()!.querySelectorAll("tbody th[scope=row]").length).toBeGreaterThan(0);

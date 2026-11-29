@@ -305,8 +305,8 @@ select is((select count(*) from public.join_stale_user(pg_temp.h('s10'))), 0::bi
 -- account_* (design 1 §5.1): the caller's own page only, nothing for an owner, a Private page or no account.
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000d1');
 select is(public.account_open() - 'copy' - 'home' - 'languages_ready' - 'names' - 'timezone',
-  '{"theme": "b_cosmic", "default_lang": "vi", "sections": ["memories", "guestbook"], "account": {"display_name": "[GUEST_1]"}}',
-  'account_open: the page summary plus the display name');
+  '{"theme": "b_cosmic", "default_lang": "vi", "sections": ["memories", "guestbook"], "account": {"display_name": "[GUEST_1]", "updates": false}}',
+  'account_open: the page summary plus the display name and (T3.7) the updates choice');
 select is((select array_agg(l.id) from public.account_list('memories') l), array['00000000-0000-0000-0000-0000000000b1'::uuid],
   'account_list: the published items');
 select is((select array_agg(e.id) from public.account_guestbook_list() e), array['00000000-0000-0000-0000-0000000001e1'::uuid],

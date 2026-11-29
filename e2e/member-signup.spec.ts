@@ -303,10 +303,11 @@ test("access after sign-in and sign-out: Published, Private, and a memory-only v
   await mem.p.goto(`${MAIL}/g#${token}`);
   await expect(mem.p.getByText("This visit won’t be remembered. Tap the tag again next time.")).toBeVisible();
   await openMenuItem(mem.p, "Sign in");
-  await mem.p.locator("#auth-email").fill(email);
-  await mem.p.locator("#auth-password").fill(PASSWORD);
-  await mem.p.locator("#auth-sheet").getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(mem.p.locator("#auth-status")).toHaveText("Signing in needs cookies, which this browser blocks. You can keep reading without signing in.");
+  // T3.7: said before the form, and Sign in is held (the fields are read-only).
+  await expect(mem.p.locator("#auth-blocked")).toHaveText("Signing in needs cookies, which this browser blocks. You can keep reading without signing in.");
+  const signInButton = mem.p.locator("#auth-sheet").getByRole("button", { name: "Sign in", exact: true });
+  await expect(signInButton).toHaveAttribute("aria-disabled", "true");
+  await signInButton.dispatchEvent("click"); // Playwright refuses to press a held (aria-disabled) button
   expect(logins).toBe(0);
   expect(mem.p.url()).toBe(`${MAIL}/g#${token}`);
   expect(await authCookies(mem.context)).toEqual([]);
@@ -333,4 +334,15 @@ test("email not available: forgot and sign-up say so; the standalone pages pass 
   await page.goto("/join/verify");
   await expect(page.getByText("This link can’t be used any more. Start again with your code.")).toBeVisible();
   await checkSizes(page, "/join/verify gone");
+
+  // T3.7 mail landings: neutral, one button, nothing posted on open.
+  let writes = 0;
+  page.on("request", (r) => /\/api\/(subscribe\/confirm|unsubscribe)$/.test(new URL(r.url()).pathname) && writes++);
+  for (const [path, label] of [["/subscribe/confirm", "Confirm"], ["/unsubscribe", "Unsubscribe"]] as const) {
+    await page.goto(`${path}#placeholder-secret`);
+    await expect(page.locator("#mail-action")).toHaveText(label);
+    expect(page.url()).toBe(`http://localhost:3000${path}`);
+    await checkSizes(page, path);
+  }
+  expect(writes).toBe(0);
 });

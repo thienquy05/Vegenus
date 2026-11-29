@@ -204,9 +204,10 @@ test("guest responses carry noindex, no-referrer and no-store", async ({ page, r
   await expect(page).toHaveURL("/g/home");
   const home = await page.request.get("/g/home", { maxRedirects: 0 });
   expect(home.status()).toBe(200);
-  // T3.6b review 4: the Member pages too (a link's secret sits in their fragment), each with its page CSP.
+  // T3.6b review 4: the Member pages too (a link's secret sits in their fragment), each with its page CSP; T3.7 adds
+  // the subscription confirmation and unsubscribe landings.
   const member: Record<string, APIResponse> = {};
-  for (const path of ["/signin", "/signin/reset", "/join/verify"]) member[path] = await request.get(path);
+  for (const path of ["/signin", "/signin/reset", "/join/verify", "/subscribe/confirm", "/unsubscribe"]) member[path] = await request.get(path);
   for (const [name, res] of Object.entries({ shell, exchange, home, ...member })) {
     expect(res.headers()["referrer-policy"], name).toBe("no-referrer");
     expect(res.headers()["x-robots-tag"], name).toBe("noindex");

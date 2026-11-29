@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { deliver, siteUrl } from "./email-job";
 import type { Lang } from "./guest";
-import { memberResetTarget, type JoinSend } from "./server-db";
+import { memberResetTarget, type JoinSend, type SubscribeSend } from "./server-db";
 import { recoveryToken } from "./storage-admin";
 
 const failure = (what: string, error: unknown) =>
@@ -18,6 +18,18 @@ export async function sendJoinMail(reg: JoinSend, secret: string): Promise<strin
     return sent.status;
   } catch (error) {
     failure("join mail", error);
+    return "failed";
+  }
+}
+
+// T3.7 (S19a): the subscription confirmation; the landing POSTs the fragment's secret from a button (a GET never confirms).
+export async function sendSubscribeMail(sub: SubscribeSend, secret: string): Promise<string> {
+  try {
+    const sent = await deliver(`subscribe:${sub.subscription_id}:${sub.n}`, sub.page_id, "subscribe", sub.email,
+      { lang: sub.lang, until: sub.expires_at, timezone: sub.timezone }, siteUrl(`/subscribe/confirm#${secret}`));
+    return sent.status;
+  } catch (error) {
+    failure("subscribe mail", error);
     return "failed";
   }
 }

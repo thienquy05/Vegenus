@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { PRIVACY } from "@/lib/privacy";
 import { Auth, clock, EntryShell, Field, longEnough, nav, post, useDiscard, type Answer } from "./account";
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
@@ -32,6 +32,38 @@ const useHeadingFocus = (phase: string) =>
   useEffect(() => {
     if (phase === "done" || phase === "gone") document.querySelector<HTMLElement>(phase === "done" ? "main [data-done]" : "main h1")?.focus();
   }, [phase]);
+// Cookies blocked (T3.7, the T3.6b leftover): a same-origin cookie written and read back, not the navigator flag alone.
+// Said before any password or final write, since the sign-in cookie could not be kept.
+function cookiesBlocked() {
+  const probe = "vegenus_cookie_check";
+  document.cookie = `${probe}=1; path=/; SameSite=Lax`;
+  const kept = document.cookie.split("; ").includes(`${probe}=1`);
+  document.cookie = `${probe}=; path=/; SameSite=Lax; Max-Age=0`;
+  return !kept;
+}
+// A mail link's secret goes back into the address only for the deliberate reload, and only online (offline the reload
+// would fail with it showing); the reloaded page reads it into memory again.
+function reloadWith(secret: string, state: object | null = null) {
+  if (!navigator.onLine) return;
+  if (secret) history.replaceState(state, "", `#${secret}`);
+  nav.reload();
+}
+// Offline, Reload is held with the reason: the reload itself would fail.
+function Blocked({ t, detail, onReload }: { t: (key: CopyKey) => string; detail?: CopyKey; onReload: () => void }) {
+  const online = useOnline();
+  return (
+    <>
+      <p id="cookies-blocked" role="alert">
+        {t("updates.cookies")}
+      </p>
+      {detail && <p>{t(detail)}</p>}
+      <button type="button" className={s.primary} aria-disabled={!online || undefined} onClick={onReload}>
+        {t("account.reload")}
+      </button>
+      {!online && <p role="status">{t("account.offline")}</p>}
+    </>
+  );
+}
 const done = (text: string) => (
   <p role="status" tabIndex={-1} data-done>
     <span aria-hidden="true">✓</span> {text}
@@ -40,13 +72,21 @@ const done = (text: string) => (
 
 export function SignInPage() {
   const browser = useBrowser();
+  const blocked = useMemo(() => browser && cookiesBlocked(), [browser]);
   if (!browser) return <EntryShell lang="en" heading={null} busy>{null}</EntryShell>;
   const lang = entryLang();
+  const t = sayIn(lang);
+  if (blocked)
+    return (
+      <EntryShell lang={lang} heading={<h1 tabIndex={-1}>{t("account.signIn")}</h1>}>
+        <Blocked t={t} onReload={() => reloadWith("")} />
+      </EntryShell>
+    );
   return <Auth mode="page" first={new URLSearchParams(location.search).get("mode") === "forgot" ? "forgot" : "signin"} lang={lang} t={sayIn(lang)} />;
 }
 
 type Opened = { display_name: string | null; expires_at: string; theme: string | null; lang: Lang; consent_version: number; consent_recorded: boolean };
-type Phase = "loading" | "offline" | "error" | "gone" | "form" | "done";
+type Phase = "loading" | "offline" | "error" | "gone" | "form" | "done" | "blocked";
 
 export function VerifyPage() {
   const browser = useBrowser();
@@ -99,6 +139,7 @@ export function VerifyPage() {
     again.current ||= history.state?.consentAgain === true;
     (async () => {
       if (!takeFragment(secret)) return setPhase("gone");
+      if (cookiesBlocked()) return setPhase("blocked"); // the link is not opened, so it stays usable after the reload
       await load();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit
@@ -158,11 +199,7 @@ export function VerifyPage() {
     setStatus(`${t(r.status === 409 && r.body?.error === "try_later" ? "join.tryLater" : "account.error")} ${until}`);
   };
   // The reloaded page reads the link again from the fragment and clears it again.
-  const reload = () => {
-    if (!navigator.onLine) return; // the reload would fail with the secret in the address
-    history.replaceState({ consentAgain: true }, "", `#${secret.current}`);
-    nav.reload();
-  };
+  const reload = () => reloadWith(secret.current, { consentAgain: true });
   const notice = (id: string) => (
     <a
       id={id}
@@ -185,6 +222,8 @@ export function VerifyPage() {
   const content =
     phase === "loading" ? (
       <p role="status">{browser ? t("account.loading") : ""}</p>
+    ) : phase === "blocked" ? (
+      <Blocked t={t} detail="updates.verifyCookies" onReload={() => reloadWith(secret.current)} />
     ) : phase === "offline" || phase === "error" ? (
       <>
         <p role="alert">{t(phase === "offline" ? "account.offline" : "account.error")}</p>
@@ -285,7 +324,7 @@ export function ResetPage() {
   const token = useRef("");
   const busyRef = useRef(false);
   const focusTo = useRef<string | null>(null);
-  const [phase, setPhase] = useState<"form" | "gone" | "done">("form");
+  const [phase, setPhase] = useState<"form" | "gone" | "done" | "blocked">("form");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<CopyKey | null>(null);
   const [status, setStatus] = useState<CopyKey | null>(null);
@@ -298,6 +337,7 @@ export function ResetPage() {
   useEffect(() => {
     (async () => {
       if (!takeFragment(token)) setPhase("gone");
+      else if (cookiesBlocked()) setPhase("blocked");
     })();
   }, []);
   // A layout effect: a passive one may run for the previous render, before the element asked for exists.
@@ -330,7 +370,9 @@ export function ResetPage() {
   return (
     <>
       <EntryShell lang={lang} heading={<h1 tabIndex={-1}>{t("account.reset")}</h1>} onPrivacy={() => setReading(true)}>
-        {phase === "gone" ? (
+        {phase === "blocked" ? (
+          <Blocked t={t} detail="updates.resetCookies" onReload={() => reloadWith(token.current)} />
+        ) : phase === "gone" ? (
           <>
             <p role="alert">{t("account.resetGone")}</p>
             <a href="/signin?mode=forgot">{t("account.newLink")}</a>
@@ -370,3 +412,104 @@ export function ResetPage() {
     </>
   );
 }
+
+// T3.7 mail landings on the same neutral shell (.design/subscribers Landing boards, approved 2026-11-29; CHECKS "Carried
+// to build"): the secret from the fragment into memory, passed unchanged (never parsed); only the one button posts it.
+// Confirm: 200 subscribed (also already confirmed), 410 the link is unusable, 409 the list is full; Unsubscribe: every
+// 200 the same. Errors and a lost connection keep the secret for an explicit retry; neither page names the page.
+type MailPhase = "idle" | "working" | "offline" | "online" | "error" | "done" | "gone" | "full" | "missing";
+const MAIL = {
+  confirm: { api: "/api/subscribe/confirm", heading: "subscribe.confirmHeading", action: "subscribe.confirm", help: "subscribe.confirmHelp", done: "subscribe.done" },
+  stop: { api: "/api/unsubscribe", heading: "subscribe.stopHeading", action: "subscribe.stop", help: "subscribe.stopHelp", done: "subscribe.stopped" },
+} as const;
+const MAIL_SAYS: Partial<Record<MailPhase, CopyKey>> = {
+  working: "subscribe.working", offline: "updates.offline", online: "updates.online", error: "subscribe.retry", gone: "subscribe.gone", full: "subscribe.full", missing: "subscribe.stopMissing",
+};
+const TERMINAL: MailPhase[] = ["done", "gone", "full", "missing"];
+function MailLanding({ kind }: { kind: keyof typeof MAIL }) {
+  const m = MAIL[kind];
+  const browser = useBrowser();
+  const online = useOnline();
+  const secret = useRef("");
+  const now = useRef<MailPhase>("idle");
+  const busy = useRef(false);
+  const dropped = useRef(false);
+  const focusTo = useRef<string | null>(null);
+  const [phase, setPhase] = useState<MailPhase>("idle");
+  const [reading, setReading] = useState(false);
+  const lang: Lang = browser ? entryLang() : "en";
+  const t = sayIn(lang);
+  const go = (next: MailPhase, focus?: string) => {
+    focusTo.current = focus ?? null;
+    if (TERMINAL.includes(next)) secret.current = ""; // terminal: nothing to send again
+    setPhase((now.current = next));
+  };
+  useEffect(() => {
+    if (!takeFragment(secret)) go(kind === "confirm" ? "gone" : "missing"); // Unsubscribe never asks for a new confirmation
+    const off = () => (dropped.current = true);
+    const back = () => now.current === "offline" && go("online", "#mail-action");
+    addEventListener("offline", off);
+    addEventListener("online", back);
+    return () => {
+      removeEventListener("offline", off);
+      removeEventListener("online", back);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per visit
+  useLayoutEffect(() => {
+    if (!focusTo.current || reading) return; // P1 open: the answer lands under it
+    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    focusTo.current = null;
+  });
+  const act = async () => {
+    if (busy.current || !online || !secret.current) return;
+    busy.current = true;
+    dropped.current = false;
+    go("working");
+    const r = await post(m.api, { secret: secret.current });
+    busy.current = false;
+    if (r.status === 200) return go("done", "#mail-status");
+    if (kind === "confirm" && r.status === 410) return go("gone", "main h1");
+    if (kind === "confirm" && r.status === 409) return go("full", "main h1");
+    if (r.status === 0 && !navigator.onLine) return go("offline");
+    if (r.status === 0 && dropped.current) return go("online", "#mail-action");
+    go("error", "#mail-action");
+  };
+  const terminal = TERMINAL.includes(phase);
+  const says = phase === "idle" ? (online ? null : "updates.offline") : MAIL_SAYS[phase];
+  return (
+    <>
+      <EntryShell lang={lang} heading={<h1 tabIndex={-1}>{t(m.heading)}</h1>} busy={!browser} onPrivacy={() => setReading(true)}>
+        {/* The /signin form's spacing (a grid with the shell's gap), so the button never touches the line above. */}
+        <div className={s.wishForm}>
+          {!terminal && <p id="mail-help">{t(m.help)}</p>}
+          <p id="mail-status" role="status" tabIndex={-1}>
+            {phase === "done" ? (
+              <>
+                <span aria-hidden="true">✓</span> {t(m.done)}
+              </>
+            ) : (
+              says && t(says)
+            )}
+          </p>
+          {!terminal && (
+            <button type="button" id="mail-action" className={s.primary} aria-disabled={phase === "working" || phase === "offline" || !online || undefined} onClick={() => void act()}>
+              {t(phase === "working" ? "subscribe.working" : m.action)}
+            </button>
+          )}
+        </div>
+      </EntryShell>
+      {reading && (
+        <NoticeSheet
+          lang={lang}
+          t={t}
+          onClose={() => {
+            focusTo.current = "footer a";
+            setReading(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+export const ConfirmPage = () => <MailLanding kind="confirm" />;
+export const UnsubscribePage = () => <MailLanding kind="stop" />;

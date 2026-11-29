@@ -135,3 +135,18 @@ test("a test send with no owner address answers failed and sends nothing", async
   expect([res.status, await res.json()]).toEqual([200, { status: "failed" }]);
   expect(job.sendTest).not.toHaveBeenCalled();
 });
+
+// T3.7 (O14, data model §3.7): the subscriber digest switch rides on the same save, version check and conflict answer;
+// left out, the database keeps it as it is (the three-field save still works).
+test("a save may carry the subscriber switch; a malformed one is refused before the database", async () => {
+  rpc.mockResolvedValue({ data: { ...SETTINGS, version: 2 }, error: null });
+  expect((await call(save, "", { ...SAVE, notify_subscribers: true })).status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith("owner_email_save", { reminder_lead_days: 10, digest_enabled: false, expected_version: 1, notify_subscribers: true });
+  rpc.mockClear();
+  for (const body of [{ ...SAVE, notify_subscribers: "true" }, { ...SAVE, notify_subscribers: null }, { ...SAVE, notify_subscribers: true, extra: 1 }]) {
+    expect((await call(save, "", body)).status, JSON.stringify(body)).toBe(400);
+  }
+  expect(rpc).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data: null, error: null });
+  expect((await call(save, "", { ...SAVE, notify_subscribers: false })).status).toBe(409);
+});

@@ -1,9 +1,8 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { counter } from "@/lib/home";
 import type { Cred, GuestMediaRef, GuestSummary, GuestVariant } from "@/lib/guest";
-import { PRIVACY } from "@/lib/privacy";
-import { PrivacyNotice } from "../privacy/notice";
+import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
 import p from "../privacy/privacy.module.css";
 import { pickLang, type CopyKey, type Lang } from "./copy";
 import s from "./guest.module.css";
@@ -81,6 +80,58 @@ function useMedia(ids: string[], variant: GuestVariant, cred: Cred | undefined, 
   };
   const retry = () => setOnline((n) => n + 1); // asks again for ids whose signing failed, like a reconnection
   return { urls, refresh, retry };
+}
+
+// Every Member call (BRIEF "Server contract"): same origin, the guest header, never cached. No answer is status 0.
+export type Answer = { status: number; body: Record<string, unknown> | null };
+export async function post(path: string, body: object): Promise<Answer> {
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "content-type": "application/json", "x-vegenus-guest": "1" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  } catch {
+    return { status: 0, body: null };
+  }
+}
+
+// The versioned notice read: after needs_consent the server holds a newer notice than this tab shows. Consent waits
+// until it is read (POST /api/privacy/notice) and shown; the draft stays in memory, and a fresh tick is needed.
+type Gate = "" | "waiting" | "loading" | "ready";
+export function useNoticeGate() {
+  const [gate, setGate] = useState<Gate>("");
+  const loading = useRef(false);
+  const reload = async () => {
+    if (loading.current || !navigator.onLine) return false;
+    loading.current = true;
+    setGate("loading");
+    const r = await post("/api/privacy/notice", {});
+    loading.current = false;
+    const fresh = r.status === 200 && adoptNotice(r.body);
+    setGate(fresh ? "ready" : "waiting");
+    return fresh;
+  };
+  return { gate, shut: gate === "waiting" || gate === "loading", wait: () => setGate("waiting"), reload };
+}
+export function NoticeGate({ id, gate, t, onReload, waiting = "updates.noticeWaiting" }: { id: string; gate: Gate; t: T; onReload: () => void; waiting?: CopyKey }) {
+  const online = useOnline();
+  if (!gate) return null;
+  return (
+    <>
+      <p id={`${id}-gate-status`} role="status" className={s.small}>
+        {t(gate === "ready" ? "updates.noticeReady" : waiting)}
+      </p>
+      {gate !== "ready" && (
+        <button type="button" id={`${id}-gate-reload`} className={s.secondary} aria-describedby={`${id}-gate-status`} aria-disabled={gate === "loading" || !online || undefined} onClick={onReload}>
+          {t("updates.noticeReload")}
+        </button>
+      )}
+    </>
+  );
 }
 
 // The couple's published wording in the shown language, else the other one, with its tokens filled.
@@ -190,7 +241,9 @@ function guestDate(date: string, precision: "day" | "month" | "year", lang: Lang
 // Accents and case aside, so "ca phe" finds "Cà phê" (G4 search).
 const fold = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
 
-export function ListView(props: Props & { section: "memories" | "together" | "guestbook"; onOpen?: (id: string) => void }) {
+// receipt: G7's optional cards (T3.7), given a way to hold the receipt's Back and Esc while they send.
+type Receipt = (onBusy: (busy: boolean) => void) => ReactNode;
+export function ListView(props: Props & { section: "memories" | "together" | "guestbook"; onOpen?: (id: string) => void; receipt?: Receipt }) {
   const { section, lang, cred, t, onGone, onOpen } = props;
   const word = (key: string, vars?: Record<string, string | number>) => wording(props, key, vars);
   const online = useOnline();
@@ -392,8 +445,9 @@ const problemOf = (field: Field, value: string): CopyKey | undefined => {
   return n > FIELDS[field].cap ? FIELDS[field].long : undefined;
 };
 
-function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => void; onClose: (keep: boolean) => void }) {
-  const { summary, lang, cred, t, onGone, draft, setDraft, onClose } = props;
+function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => void; onClose: (keep: boolean) => void; receipt?: Receipt }) {
+  const { summary, lang, cred, t, onGone, draft, setDraft, onClose, receipt } = props;
+  const [cardsBusy, setCardsBusy] = useState(false); // G26 sending from the receipt: Back and Esc wait
   const online = useOnline();
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<"form" | "discard" | "sent">("form");
@@ -405,6 +459,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
   const [agreed, setAgreed] = useState(false);
   const [consentError, setConsentError] = useState<CopyKey | null>(null);
   const [reading, setReading] = useState(false);
+  const gate = useNoticeGate(); // after needs_consent, Send waits for the newer notice (read without a reload)
   const focusTo = useRef<string | null>("#wish-name"); // where focus goes once the next render is in
   const live = useRef(true); // a late answer after the sheet is gone never touches a newer draft
   useEffect(() => {
@@ -427,6 +482,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
     setPanel(next);
   };
   const close = () => {
+    if (cardsBusy) return;
     if (panel === "discard") show("form", "#wish-body");
     else if (panel === "form" && ((draft.name.trim() && draft.name !== freshDraft(summary).name) || draft.body.trim())) show("discard", "[data-keep]");
     else onClose(false);
@@ -438,7 +494,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (sending || !online) return;
+    if (sending || !online || gate.shut) return;
     const found = { name: problemOf("name", draft.name), body: problemOf("body", draft.body) };
     setErrors(found);
     setConsentError(agreed ? null : "wish.consentRequired");
@@ -450,7 +506,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
     setProblem(null);
     let res: Response;
     try {
-      res = await send("/api/guest/wish", { submission_id: sub, display_name: draft.name, body: draft.body, lang, consent: PRIVACY.version }, cred);
+      res = await send("/api/guest/wish", { submission_id: sub, display_name: draft.name, body: draft.body, lang, consent: noticeNow().version }, cred);
     } catch {
       if (!live.current) return;
       setSending(false);
@@ -470,6 +526,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
       // The notice changed while the form was open: nothing was stored or counted; tick again (privacy design §4.1).
       focusTo.current = "#wish-consent";
       setAgreed(false);
+      gate.wait();
       return setConsentError("wish.consentAgain");
     }
     // A 429 without a wait is not ours (a platform limit): nothing was stored.
@@ -535,7 +592,8 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
       {panel === "sent" && (
         <>
           <p lang={sentBody?.lang}>{sentBody?.text ?? t("wish.sentBody", { owner })}</p>
-          <button type="button" className={s.primary} lang={back?.lang} onClick={() => onClose(false)}>
+          {receipt?.(setCardsBusy)}
+          <button type="button" className={s.primary} lang={back?.lang} data-back aria-disabled={cardsBusy || undefined} onClick={() => !cardsBusy && onClose(false)}>
             {back?.text ?? t("wish.back")}
           </button>
         </>
@@ -589,10 +647,22 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
               </p>
             )}
           </div>
+          <NoticeGate
+            id="wish"
+            gate={gate.gate}
+            t={t}
+            waiting="wish.noticeWaiting"
+            onReload={async () => {
+              if (!(await gate.reload())) return;
+              setAgreed(false); // a fresh tick for the notice now shown
+              setConsentError(null);
+              focusTo.current = "a[href='/privacy']";
+            }}
+          />
           <p className={s.small}>{t("wish.privacy")}</p>
           {!online && <p role="status">{t("wish.offline")}</p>}
           {problem && <p role="alert">{t(problem)}</p>}
-          <button type="submit" className={s.primary} aria-disabled={sending || !online || undefined}>
+          <button type="submit" className={s.primary} aria-disabled={sending || !online || gate.shut || undefined}>
             {t(sending ? "wish.sending" : "wish.send")}
           </button>
         </form>

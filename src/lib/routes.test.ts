@@ -139,3 +139,11 @@ test("the standalone sign-in, reset and verification pages are public pages", ()
     expect([ROUTES[path], Object.hasOwn(HANDLER_METHODS, path)], path).toEqual(["public", false]);
   }
 });
+
+// T3.7: the subscription confirmation and unsubscribe landings carry no credential; the notice read is public.
+test("the mail-link landings are public pages and the notice read a public POST handler", () => {
+  for (const path of ["/subscribe/confirm", "/unsubscribe"]) {
+    expect([ROUTES[path], Object.hasOwn(HANDLER_METHODS, path)], path).toEqual(["public", false]);
+  }
+  expect([ROUTES["/api/privacy/notice"], HANDLER_METHODS["/api/privacy/notice"]]).toEqual(["public", ["POST"]]);
+});

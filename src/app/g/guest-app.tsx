@@ -2,7 +2,7 @@
 import { PREFS_KEY } from "@/lib/privacy";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Cred, GuestSummary } from "@/lib/guest";
-import { Auth, leave, post, shortName, takeSaid, type Step } from "./account";
+import { Auth, leave, post, ReceiptCards, shortName, takeSaid, UpdatesSheet, type Step } from "./account";
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
 import { chooseMode, hasWebgl2, type Mode } from "./mode";
 import { AlbumView, baseOf, HomeView, ListView, type Shortcut, useOnline } from "./views";
@@ -90,7 +90,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [listMode, setListMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // T3.6b: the account sheet (G21-G25, Account) and the G8 row that opened it (null: the menu).
-  const [auth, setAuth] = useState<{ step: Step; opener: string | null } | null>(null);
+  const [auth, setAuth] = useState<{ step: Step | "updates"; opener: string | null } | null>(null);
+  const [updates, setUpdates] = useState(!!summary.account?.updates); // the Member's saved Email me updates (T3.7)
   const authOpen = useRef(false);
   const settingsFocus = useRef<string | null>(null);
   const menuFocus = useRef(false);
@@ -269,7 +270,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     menuButton.current?.focus();
   }, [auth]);
   // From G8 the sheet replaces Settings; closing it restores Settings with focus on the row that opened it.
-  const openAuth = (step: Step, opener: string | null) => {
+  const openAuth = (step: Step | "updates", opener: string | null) => {
     authOpen.current = true;
     if (opener) {
       dialog.current?.close();
@@ -410,7 +411,17 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           ) : section === "memories" && detail ? (
             <AlbumView key={detail} id={detail} summary={summary} lang={lang} cred={cred} t={t} onGone={onGone} onBack={() => (history.state?.album ? history.back() : go("memories"))} />
           ) : (
-            <ListView key={section} section={section} summary={summary} lang={lang} cred={cred} t={t} onGone={onGone} onOpen={openAlbum} />
+            <ListView
+              key={section}
+              section={section}
+              summary={summary}
+              lang={lang}
+              cred={cred}
+              t={t}
+              onGone={onGone}
+              onOpen={openAlbum}
+              receipt={(onBusy) => <ReceiptCards lang={lang} t={t} cred={cred} signedIn={!!account} timezone={summary.timezone} onBusy={onBusy} onGone={onGone} />}
+            />
           )}
         </main>
       </div>
@@ -480,7 +491,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             </label>
           ))}
         </fieldset>
-        {/* G20 (T3.6b): the Account group; G26's updates row comes with T3.7. */}
+        {/* G20 (T3.6b): the Account group, with G26's updates row for anyone not signed in (T3.7). */}
         <section className={s.group} id="g8-account-group" aria-labelledby="g8-account-title">
           <h3 id="g8-account-title">{t("account.title")}</h3>
           {account ? (
@@ -503,6 +514,9 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               <button type="button" id="g8-invite" className={s.secondary} onClick={() => openAuth("code", "g8-invite")}>
                 {t("account.invite")}
               </button>
+              <button type="button" id="g8-updates" className={s.secondary} onClick={() => openAuth("updates", "g8-updates")}>
+                {t("updates.open")}
+              </button>
             </div>
           )}
           <p className={s.small} role="status">
@@ -513,7 +527,10 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           {t(stored ? "settings.saved" : "settings.visitOnly")}
         </p>
       </dialog>
-      {auth && <Auth mode="sheet" first={auth.step} lang={lang} t={t} name={account?.display_name} timezone={summary.timezone} cred={cred} onClose={closeAuth} />}
+      {auth?.step === "updates" && <UpdatesSheet lang={lang} t={t} cred={cred} onClose={closeAuth} onGone={onGone} />}
+      {auth && auth.step !== "updates" && (
+        <Auth mode="sheet" first={auth.step} lang={lang} t={t} name={account?.display_name} timezone={summary.timezone} cred={cred} onClose={closeAuth} updates={updates} onUpdates={setUpdates} />
+      )}
       {prompting && (
         <dialog
           ref={promptDialog}

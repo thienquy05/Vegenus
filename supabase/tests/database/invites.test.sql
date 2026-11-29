@@ -87,8 +87,9 @@ select pg_temp.act_as('00000000-0000-0000-0000-0000000000e1');
 select is(public.owner_members_get(), jsonb_build_object('cap', 50, 'used', 3, 'deletions_failing', 0, 'accounts', jsonb_build_array(
     jsonb_build_object('user_id', '00000000-0000-0000-0000-0000000000d3', 'display_name', '[GUEST_3]', 'created_at', public.iso_utc(now() - interval '1 day')),
     jsonb_build_object('user_id', '00000000-0000-0000-0000-0000000000d2', 'display_name', null, 'created_at', public.iso_utc(now() - interval '2 days')),
-    jsonb_build_object('user_id', '00000000-0000-0000-0000-0000000000d1', 'display_name', '[GUEST_1]', 'created_at', public.iso_utc(now() - interval '3 days')))),
-  'the Member list: the cap, the places used and this page''s Members, newest first');
+    jsonb_build_object('user_id', '00000000-0000-0000-0000-0000000000d1', 'display_name', '[GUEST_1]', 'created_at', public.iso_utc(now() - interval '3 days'))),
+    'subscriber_cap', 50, 'subscribers', '[]'::jsonb),
+  'the Member list: the cap, the places used and this page''s Members, newest first; T3.7: no subscribers yet');
 select is(public.owner_invites_get(), '{"cap": 50, "used": 3, "codes": []}'::jsonb, 'no codes yet; the Members use 3 places');
 
 -- Create.

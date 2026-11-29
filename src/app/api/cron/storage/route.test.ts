@@ -16,9 +16,10 @@ const db = vi.hoisted(() => ({
   dueAuthDeletions: vi.fn(),
   authDeletionDone: vi.fn(),
   memberSweep: vi.fn(),
+  subscriberSweep: vi.fn(),
 }));
 const storage = vi.hoisted(() => ({ removeObjects: vi.fn(), deleteAuthUser: vi.fn() }));
-const email = vi.hoisted(() => ({ runEmailJob: vi.fn() }));
+const email = vi.hoisted(() => ({ runEmailJob: vi.fn(), runUpdatesJob: vi.fn() }));
 vi.mock("@/lib/server-db", () => db);
 vi.mock("@/lib/email-job", () => email);
 vi.mock("@/lib/storage-admin", () => storage);
@@ -42,6 +43,8 @@ beforeEach(() => {
   db.memberSweep.mockReset().mockResolvedValue({ finished: 0, cleaned: 0, expired: 0, invites: 0, sessions: 0 });
   db.purgeWishes.mockReset().mockResolvedValue(2);
   email.runEmailJob.mockReset().mockResolvedValue(null);
+  email.runUpdatesJob.mockReset().mockResolvedValue(null);
+  db.subscriberSweep.mockReset().mockResolvedValue({ expired: 0, cleared: 0 });
   db.dueAuthDeletions.mockReset().mockResolvedValue([]);
   db.authDeletionDone.mockReset().mockResolvedValue(true);
   storage.deleteAuthUser.mockReset().mockResolvedValue(null);
@@ -54,6 +57,8 @@ const noWork = () => {
   expect(db.jobRecord).not.toHaveBeenCalled();
   expect(db.purgeWishes).not.toHaveBeenCalled();
   expect(email.runEmailJob).not.toHaveBeenCalled();
+  expect(email.runUpdatesJob).not.toHaveBeenCalled();
+  expect(db.subscriberSweep).not.toHaveBeenCalled();
   expect(db.dueAuthDeletions).not.toHaveBeenCalled();
   expect(storage.deleteAuthUser).not.toHaveBeenCalled();
 };
@@ -74,6 +79,7 @@ test("with the secret it expires, reconciles, deletes per bucket and marks each 
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-store");
   expect(await res.json()).toEqual({ expired: 1, orphans: 0, resized: 0, deleted: 3, failed: 0, wishes_purged: 2, emails: null,
+    updates: null, subscribers: { expired: 0, cleared: 0 },
     members: { finished: 0, cleaned: 0, expired: 0, invites: 0, sessions: 0 }, auth_deletions: { deleted: 0, failed: 0 } });
   expect(storage.removeObjects).toHaveBeenCalledWith("media-thumb", ["pages/p/media/m/thumb", "pages/p/media/n/thumb"]);
   expect(storage.removeObjects).toHaveBeenCalledWith("media-display", ["pages/p/media/m/display"]);
@@ -340,5 +346,33 @@ test("the Member sweep runs before the Auth cleanup; its failure is logged and t
   expect(res.status).toBe(200);
   expect((await res.json()).members).toBeNull();
   expect(JSON.stringify(alert.mock.calls)).not.toContain("member1@example.test");
+  alert.mockRestore();
+});
+
+// T3.7 (token flow §10.5; data model §7): the subscribers' updates digest runs after the owner mail (so the owner's mail
+// goes first under the daily cap) with the run's start for its time budget; then the subscriber purge. Each is isolated:
+// a failure is logged by code only and changes nothing else.
+test("the updates digest follows the owner mail, then the subscriber purge; both report their counts", async () => {
+  const updates = { sent: 2, failed: 0, suppressed: 0, cap_reached: 0, skipped: 1 };
+  email.runUpdatesJob.mockResolvedValue(updates);
+  db.subscriberSweep.mockResolvedValue({ expired: 1, cleared: 2 });
+  const res = await run("Bearer cron-test-secret");
+  expect(await res.json()).toMatchObject({ updates, subscribers: { expired: 1, cleared: 2 } });
+  expect(email.runUpdatesJob).toHaveBeenCalledExactlyOnceWith(db.jobRecord.mock.calls[0][0]);
+  expect(email.runUpdatesJob.mock.invocationCallOrder[0]).toBeGreaterThan(email.runEmailJob.mock.invocationCallOrder[0]);
+  expect(db.subscriberSweep.mock.invocationCallOrder[0]).toBeGreaterThan(email.runUpdatesJob.mock.invocationCallOrder[0]);
+});
+
+test("a failed updates digest or subscriber purge is logged by code only and the run still answers", async () => {
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  email.runUpdatesJob.mockRejectedValue(Object.assign(new Error("sub1@example.test"), { code: "08006" }));
+  db.subscriberSweep.mockRejectedValue(Object.assign(new Error("sub2@example.test"), { code: "57014" }));
+  const res = await run("Bearer cron-test-secret");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ deleted: 3, updates: null, subscribers: null });
+  expect(alert).toHaveBeenCalledWith("updates job failed", "08006");
+  expect(alert).toHaveBeenCalledWith("subscriber sweep failed", "57014");
+  expect(db.dueAuthDeletions).toHaveBeenCalledOnce();
+  expect(JSON.stringify(alert.mock.calls.map((c) => c.map(String)))).not.toContain("example.test");
   alert.mockRestore();
 });

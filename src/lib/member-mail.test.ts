@@ -11,7 +11,7 @@ const admin = vi.hoisted(() => ({ recoveryToken: vi.fn() }));
 vi.mock("./server-db", () => db);
 vi.mock("./email", () => mail);
 vi.mock("./storage-admin", () => admin);
-const { sendJoinMail, sendReset } = await import("./member-mail");
+const { sendJoinMail, sendReset, sendSubscribeMail } = await import("./member-mail");
 
 const PAGE = "00000000-0000-0000-0000-00000000000a";
 const REG = { registration_id: "00000000-0000-0000-0000-0000000000a1", resend: 2, expires_at: "2026-11-28T10:30:00.000Z", email: "member1@example.test", lang: "en" as const, page_id: PAGE, timezone: "UTC" };
@@ -70,4 +70,20 @@ test("failures are swallowed and logged without the address or the link", async 
   await expect(sendReset("member1@example.test", "en")).resolves.toBeUndefined();
   expect(lines.length).toBeGreaterThan(0);
   expect(JSON.stringify(lines)).not.toMatch(/member1@example\.test|SSSS/);
+});
+
+// T3.7 (token flow §10.5; S19a, E48): the subscription confirmation, claimed by subscription and send count, the secret
+// only in the landing's fragment (the landing POSTs it from a button), never throwing.
+test("the subscription confirmation: claimed by subscription and count, the secret only in the fragment", async () => {
+  const sub = { subscription_id: "00000000-0000-0000-0000-0000000005a1", n: 1, email: "sub1@example.test", lang: "vi" as const, page_id: PAGE, expires_at: "2026-11-30T10:30:00.000Z", timezone: "UTC" };
+  expect(await sendSubscribeMail(sub, SECRET)).toBe("sent");
+  expect(db.claimEmail).toHaveBeenCalledWith(`subscribe:${sub.subscription_id}:1`, PAGE, "subscribe", sub.email);
+  const sent = mail.sendEmail.mock.calls[0][0];
+  expect(sent).toMatchObject({ to: sub.email, idempotencyKey: `subscribe:${sub.subscription_id}:1` });
+  expect(sent.text).toContain(`https://vegenus.example.test/subscribe/confirm#${SECRET}`);
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  db.claimEmail.mockRejectedValue(Object.assign(new Error("[EMAIL] in the message"), { code: "08006" }));
+  expect(await sendSubscribeMail(sub, SECRET)).toBe("failed");
+  expect(JSON.stringify(err.mock.calls)).not.toContain("[EMAIL]");
+  err.mockRestore();
 });

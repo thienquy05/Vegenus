@@ -21,7 +21,7 @@ const SUMMARY: GuestSummary = {
   home: null,
   account: null,
 };
-const MEMBER = { ...SUMMARY, account: { display_name: "[GUEST_1]" } };
+const MEMBER = { ...SUMMARY, account: { display_name: "[GUEST_1]", updates: false } };
 const LONG = "[GUEST_NAME_THAT_IS_LONGER_THAN_24]"; // 35 characters
 
 type Reply = { status: number; body?: unknown } | "network" | Promise<{ status: number; body?: unknown }>;
@@ -146,7 +146,7 @@ test("G20: the right-hand fan has the entry too, in Vietnamese", async () => {
 
 test("G8: signed in, an Account group with the name cut at 24 characters, Account and Sign out; no updates row", async () => {
   serve();
-  mount({ summary: { ...SUMMARY, account: { display_name: LONG } } });
+  mount({ summary: { ...SUMMARY, account: { display_name: LONG, updates: false } } });
   await openSettings();
   const group = byId<HTMLElement>("g8-account-group");
   expect(group.querySelector("h3")?.textContent).toBe("Account");
@@ -157,7 +157,7 @@ test("G8: signed in, an Account group with the name cut at 24 characters, Accoun
   expect(group.compareDocumentPosition(byId("corner-left")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // after the corner group
   root!.unmount();
   host.remove();
-  mount({ summary: { ...SUMMARY, account: { display_name: null } } });
+  mount({ summary: { ...SUMMARY, account: { display_name: null, updates: false } } });
   await openSettings();
   expect(byId<HTMLElement>("g8-account-name").textContent).toBe("No name");
 });
@@ -167,7 +167,7 @@ test("G8: signed out, Sign in and I have an invite code; each opens its sheet an
   mount();
   await openSettings();
   const group = byId<HTMLElement>("g8-account-group");
-  expect([...group.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Sign in", "I have an invite code"]);
+  expect([...group.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Sign in", "I have an invite code", "Get updates by email"]);
   await userEvent.click(byId("g8-invite"));
   await expect.poll(() => sheet()?.open).toBe(true);
   expect(g8().open).toBe(false); // the sheet replaces Settings
@@ -299,19 +299,26 @@ test("A sign-in line waits for the first-visit theme prompt to close, so it is n
   await expect.poll(() => said()?.textContent).toBe("You’re signed in.");
 });
 
-test("G25 in a visit run from memory (cookies blocked, E30): no sign-in is sent, and the sheet says why (re-review 2)", async () => {
+test("G25 in a visit run from memory (cookies blocked, E30): the reason comes before the form, Sign in is held and nothing is sent (T3.7)", async () => {
   serve({ "/api/account/login": [ok()] });
   mount({ cred: "T".repeat(43), memoryOnly: true });
   await openFromMenu("Sign in");
-  await userEvent.click(button("Sign in"));
-  expect(byId<HTMLElement>("auth-email-error").textContent).toBe("Enter a valid email address."); // the field checks first
-  await signInFields();
-  await userEvent.click(button("Sign in"));
-  await expect.poll(() => status().textContent).toBe("Signing in needs cookies, which this browser blocks. You can keep reading without signing in.");
+  const blocked = byId<HTMLElement>("auth-blocked");
+  expect(blocked.textContent).toBe("Signing in needs cookies, which this browser blocks. You can keep reading without signing in.");
+  // Review: a screen-reader user hears why first: focus starts on the reason, and the held Sign in names it.
+  await expect.poll(() => document.activeElement).toBe(blocked);
+  expect(blocked.tabIndex).toBe(-1);
+  expect((button("Sign in").getAttribute("aria-describedby") ?? "").split(" ")).toContain("auth-blocked");
+  expect(blocked.compareDocumentPosition(byId("auth-email")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(button("Sign in").getAttribute("aria-disabled")).toBe("true");
+  expect([byId("auth-email").readOnly, byId("auth-password").readOnly]).toEqual([true, true]);
+  button("Sign in").click();
   expect(to("/api/account/login")).toHaveLength(0); // no session, no session_keep row nothing could use
   expect(reload).not.toHaveBeenCalled();
   expect(go).not.toHaveBeenCalled();
   expect(sheet()?.open).toBe(true);
+  // Forgot password and the invite code still work without a cookie.
+  expect(button("Forgot password?").getAttribute("aria-disabled")).toBeNull();
 });
 
 test("Sign out offline in the Account sheet keeps the sheet and posts nothing", async () => {
@@ -777,6 +784,28 @@ test("G23 at the original time: a failed invite check (too many tries) runs agai
   dispatchEvent(new Event("online"));
   await expect.poll(() => to("/api/join/code")).toHaveLength(3);
   await expect.poll(() => button("Use a different email")).toBeTruthy();
+});
+
+test("G23 at the original time: an older failed invite check that answers after a newer clear one changes nothing (T3.6b final check)", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2026-11-28T10:00:00Z") });
+  await toCreate({ "/api/join/register": [ok({ expires_at: UNTIL })] });
+  const first = hold();
+  routes["/api/join/code"] = [first.reply, ok({ ok: true, email_ready: true })];
+  await userEvent.fill(byId("auth-reg-email"), "[EMAIL]@example.test");
+  await userEvent.click(button("Continue"));
+  await expect.poll(() => byId<HTMLElement>("auth-title").textContent).toBe("Check your email");
+  await vi.advanceTimersByTimeAsync(31 * 60_000);
+  await expect.poll(() => to("/api/join/code")).toHaveLength(2); // the expiry check, still on its way
+  offline();
+  await expect.poll(() => status().textContent).toBe("You’re offline");
+  delete (navigator as { onLine?: boolean }).onLine;
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => to("/api/join/code")).toHaveLength(3);
+  await expect.poll(() => button("Use a different email")).toBeTruthy();
+  first.release({ status: 503, body: { error: "unavailable" } });
+  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(button("Use a different email")).toBeTruthy();
 });
 
 test("G23: Start again with your code returns to G21; a code refused on resend does too", async () => {
