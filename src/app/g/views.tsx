@@ -209,7 +209,7 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
   const firstNew = useRef<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [writing, setWriting] = useState(false); // G6 open
-  const [draft, setDraft] = useState(NO_DRAFT); // kept in memory while the sheet is closed by View the wishes
+  const [draft, setDraft] = useState(() => freshDraft(props.summary)); // kept in memory while the sheet is closed by View the wishes
   const wishButton = useRef<HTMLButtonElement>(null);
   const wasWriting = useRef(false);
   // The sheet gives focus back to Leave a wish once it is gone (it is inert while the sheet is open).
@@ -356,7 +356,7 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
           draft={draft}
           setDraft={setDraft}
           onClose={(keep) => {
-            if (!keep) setDraft(NO_DRAFT);
+            if (!keep) setDraft(freshDraft(props.summary));
             setWriting(false);
           }}
         />
@@ -370,6 +370,8 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
 // wish. Nothing is resent by itself and nothing is stored on the device.
 type Draft = { name: string; body: string; sub: string | null };
 const NO_DRAFT: Draft = { name: "", body: "", sub: null };
+// A signed-in Member starts with its display name (T3.6b); it still ticks the consent like anyone (privacy design §4.1).
+const freshDraft = (summary: GuestSummary): Draft => ({ ...NO_DRAFT, name: summary.account?.display_name ?? "" });
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const lines = (text: string) => text.replace(/\r\n?/g, "\n"); // as the server stores line breaks
 // What the server counts (Q73): line breaks as one, NFC, trimmed, in user-perceived characters.
@@ -426,7 +428,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
   };
   const close = () => {
     if (panel === "discard") show("form", "#wish-body");
-    else if (panel === "form" && (draft.name.trim() || draft.body.trim())) show("discard", "[data-keep]");
+    else if (panel === "form" && ((draft.name.trim() && draft.name !== freshDraft(summary).name) || draft.body.trim())) show("discard", "[data-keep]");
     else onClose(false);
   };
   const edit = (field: Field, value: string) => {
@@ -460,7 +462,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
     // G7 only for the server's own "sent"; any other success shape is unconfirmed.
     if (res.ok) {
       if (r?.status !== "sent") return setProblem("wish.uncertain");
-      setDraft(NO_DRAFT);
+      setDraft(freshDraft(summary));
       return show("sent", "h2");
     }
     if (res.status === 404) return onGone();
@@ -628,7 +630,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
 
 // P1 stacked over G6 in the page's theme (privacy design §3.1): Close and Escape return to the form. One way out
 // (owner, 2026-11-28): Back and Close would do the same here.
-function NoticeSheet({ lang, t, onClose }: { lang: Lang; t: T; onClose: () => void }) {
+export function NoticeSheet({ lang, t, onClose }: { lang: Lang; t: T; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;

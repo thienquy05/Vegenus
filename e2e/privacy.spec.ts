@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { PRIVACY } from "../src/lib/privacy";
 import { checkSizes } from "./owner-checks";
 
 // T3.2c P1 standalone (privacy design §3.1, §3.2, §8 test 4): reachable with no token, the neutral look, never
@@ -9,7 +10,7 @@ test("/privacy opens with no credential, says nothing about any page, passes axe
   expect(res?.status()).toBe(200);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.getByRole("heading", { level: 1, name: "Privacy & cookies" })).toBeVisible();
-  await expect(page.getByText("Last updated 2026-11-27")).toBeVisible();
+  await expect(page.getByText(`Last updated ${PRIVACY.updated}`)).toBeVisible();
   expect(await page.locator("body").innerText()).not.toMatch(/PARTNER|[\w.-]+@[\w-]+\.\w/); // no names, no contact address
   expect((await context.cookies()).map((c) => c.name)).toEqual([]); // reading the notice sets nothing
   await checkSizes(page, "privacy standalone");

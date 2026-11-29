@@ -55,3 +55,10 @@ test("another origin is refused before the session is read; signed out is 401; a
   expect((await read()).status).toBe(503);
   expect(rpc).not.toHaveBeenCalled();
 });
+
+// T3.6b (E33): every owner route starts with ownerAuth, which treats a Member's valid session as no owner.
+test("a Member session is refused as signed out", async () => {
+  getUser.mockResolvedValue({ data: { user: { id: "u", app_metadata: { member: true } } } });
+  expect((await read()).status).toBe(401);
+  expect(rpc).not.toHaveBeenCalled();
+});

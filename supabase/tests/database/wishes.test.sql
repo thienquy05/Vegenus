@@ -28,9 +28,9 @@ $$;
 create function pg_temp.k(label text) returns bytea language sql as $$ select sha256(convert_to(label, 'UTF8')) $$;
 -- The test runs as postgres (it cannot become vegenus_server); the grants are checked below, as in login_limit.
 create function pg_temp.post(tok text, sub uuid, dev text, ip text, name text = '[GUEST]', msg text = 'Congratulations') returns jsonb
-language sql as $$ select public.guest_guestbook_post(tok, sub, pg_temp.k(dev), pg_temp.k(ip), name, msg, 'en', 1) $$;
+language sql as $$ select public.guest_guestbook_post(tok, sub, pg_temp.k(dev), pg_temp.k(ip), name, msg, 'en', 2) $$;
 create function pg_temp.visit(sel text, sub uuid, dev text, ip text) returns jsonb
-language sql as $$ select public.public_guestbook_post(sel, sub, pg_temp.k(dev), pg_temp.k(ip), '[VISITOR]', 'Best wishes', 'vi', 1) $$;
+language sql as $$ select public.public_guestbook_post(sel, sub, pg_temp.k(dev), pg_temp.k(ip), '[VISITOR]', 'Best wishes', 'vi', 2) $$;
 create function pg_temp.hits(scope text, label text) returns int language sql as $$
   select coalesce(sum(count), 0)::int from public.rate_limit_hits where rate_limit_hits.scope = hits.scope and key_hash = pg_temp.k(label)
 $$;
@@ -212,7 +212,7 @@ select is(array[pg_temp.hits('wish_device', 'old'), pg_temp.hits('wish_ip', 'you
   array[0, 1, 0, 1], 'an expired device window and an ended page day go; windows still running stay');
 
 -- T3.2c: consent recorded with each wish (privacy design §4.1, §7) and O7 Delete (§6, test 9).
-select is(public.privacy_notice_version(), 1::smallint, 'the privacy notice is at version 1');
+select is(public.privacy_notice_version(), 2::smallint, 'the privacy notice is at version 2 (Q170b)');
 select col_not_null('public', 'guestbook_entries', 'consent_version', 'every wish records the notice version it consented to');
 select col_not_null('public', 'guestbook_entries', 'consent_at', 'and when consent was given');
 select is(public.public_guestbook_post('our-page', '00000000-0000-0000-0000-000000000c01', pg_temp.k('cdev'), pg_temp.k('cip'), '[GUEST]', 'Hi', 'en', null),
@@ -221,10 +221,10 @@ select is(public.public_guestbook_post('our-page', '00000000-0000-0000-0000-0000
   '{"status": "needs_consent"}'::jsonb, 'consent to an older notice: needs consent again');
 select ok(not exists (select 1 from public.guestbook_entries where submission_id = '00000000-0000-0000-0000-000000000c01')
   and pg_temp.hits('wish_device', 'cdev') = 0 and pg_temp.hits('wish_ip', 'cip') = 0, 'neither stores nor charges anything');
-select is(public.public_guestbook_post('our-page', '00000000-0000-0000-0000-000000000c01', pg_temp.k('cdev'), pg_temp.k('cip'), '[GUEST]', 'Hi', 'en', 1),
+select is(public.public_guestbook_post('our-page', '00000000-0000-0000-0000-000000000c01', pg_temp.k('cdev'), pg_temp.k('cip'), '[GUEST]', 'Hi', 'en', 2),
   '{"status": "sent"}'::jsonb, 'consent to the current notice: sent');
 select results_eq($$ select consent_version, consent_at = now() from public.guestbook_entries where submission_id = '00000000-0000-0000-0000-000000000c01' $$,
-  $$ values (1::smallint, true) $$, 'the notice version and the time are stored with the wish');
+  $$ values (2::smallint, true) $$, 'the notice version and the time are stored with the wish');
 select is(public.public_guestbook_post('our-page', '00000000-0000-0000-0000-000000000c01', pg_temp.k('cdev'), pg_temp.k('cip'), '[GUEST]', 'Hi', 'en', 0),
   '{"status": "sent"}'::jsonb, 'a resend of a stored wish answers its first result; its consent is never rewritten');
 create temp table doomed as select id from public.guestbook_entries

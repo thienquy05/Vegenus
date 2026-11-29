@@ -63,7 +63,7 @@ select ok((select bool_and(not has_table_privilege(r, t, 'select, insert, update
   'anon, authenticated and vegenus_server hold no privilege on the three tables');
 select columns_are('public', 'invite_codes',
   array['id', 'page_id', 'code_hash', 'state', 'label', 'expires_at', 'reserved_until', 'reserved_for_hash', 'redeemed_user_id',
-    'created_at', 'redeemed_at'], 'invite_codes keeps a hash, never the code');
+    'created_at', 'redeemed_at', 'changed_at'], 'invite_codes keeps a hash, never the code');
 select columns_are('public', 'auth_deletion_outbox',
   array['id', 'user_id', 'page_id', 'source', 'state', 'attempts', 'last_error', 'requested_at', 'attempted_at', 'done_at'],
   'the outbox holds an Auth id and its progress, no address or token');

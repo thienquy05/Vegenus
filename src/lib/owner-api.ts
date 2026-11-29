@@ -1,7 +1,7 @@
 // The start of every owner route handler (design 1 §9 layer 2). Its own module, so the route tests
 // that mock requestAuth in src/lib/auth.ts also reach the calls made here.
 import { NextResponse, type NextRequest } from "next/server";
-import { authUnavailable, requestAuth, sameOrigin } from "./auth";
+import { authUnavailable, isMember, requestAuth, sameOrigin } from "./auth";
 
 // Owner answers are never cached.
 export const answer = (body: object | null, status: number) => {
@@ -22,7 +22,7 @@ export async function ownerAuth(request: NextRequest) {
   const auth = await requestAuth(request.nextUrl.protocol === "https:");
   const { data, error } = await auth.auth.getUser();
   if (authUnavailable(error)) return answer(null, 503);
-  if (!data.user) return answer(null, 401);
+  if (!data.user || isMember(data.user)) return answer(null, 401); // a Member is no owner (T3.6b, E33)
   return auth;
 }
 

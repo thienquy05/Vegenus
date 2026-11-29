@@ -132,3 +132,10 @@ test("the invite and Member routes are owner POST handlers", () => {
     expect([ROUTES[route], HANDLER_METHODS[route]], route).toEqual(["owner", ["POST"]]);
   }
 });
+
+// T3.6b: the standalone account pages (G25 at /signin, its reset link, G24 from the email) carry no credential.
+test("the standalone sign-in, reset and verification pages are public pages", () => {
+  for (const path of ["/signin", "/signin/reset", "/join/verify"]) {
+    expect([ROUTES[path], Object.hasOwn(HANDLER_METHODS, path)], path).toEqual(["public", false]);
+  }
+});

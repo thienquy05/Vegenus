@@ -2,6 +2,7 @@
 import { PREFS_KEY } from "@/lib/privacy";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Cred, GuestSummary } from "@/lib/guest";
+import { Auth, leave, post, shortName, takeSaid, type Step } from "./account";
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
 import { chooseMode, hasWebgl2, type Mode } from "./mode";
 import { AlbumView, baseOf, HomeView, ListView, type Shortcut, useOnline } from "./views";
@@ -21,7 +22,7 @@ const BUILT: Section[] = ["home", "memories", "together", "guestbook"]; // menu 
 // Under /g (Home at /g/home) or /p/<name> (Home at the name itself, T3.1pc).
 const SUFFIX: Record<Section, string> = { home: "/home", memories: "/memories", together: "/together", guestbook: "/wishes" };
 const pathOf = (base: string, x: Section) => (x === "home" && base !== "/g" ? base : base + SUFFIX[x]);
-const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"];
+export const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"];
 
 type Prefs = { lang?: Lang; theme?: string; motion?: "reduce" | "full"; corner?: "left" | "right"; mode?: Mode };
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -57,14 +58,16 @@ function canStore() {
 }
 const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-const ICONS: Record<Section | "settings", ReactNode> = {
+type Entry = Section | "auth" | "settings";
+const ICONS: Record<Entry, ReactNode> = {
   home: <path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" />,
   memories: <path d="M4 6h16v13H4zM4 15l5-5 4 4 3-3 4 4" />,
   together: <path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
   guestbook: <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />,
+  auth: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />,
   settings: <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />,
 };
-const icon = (name: Section | "settings") => (
+const icon = (name: Entry) => (
   <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
     {ICONS[name]}
   </svg>
@@ -86,6 +89,17 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [menuOpen, setMenuOpen] = useState(false);
   const [listMode, setListMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // T3.6b: the account sheet (G21-G25, Account) and the G8 row that opened it (null: the menu).
+  const [auth, setAuth] = useState<{ step: Step; opener: string | null } | null>(null);
+  const authOpen = useRef(false);
+  const settingsFocus = useRef<string | null>(null);
+  const menuFocus = useRef(false);
+  const [g8Status, setG8Status] = useState<CopyKey | null>(null);
+  const signingOut = useRef(false);
+  // "You’re signed in/out." from the page before (T3.6b review): its region is mounted empty first, then filled, so it
+  // is announced; with nothing to say there is no region.
+  const [saying, setSaying] = useState<CopyKey | null>(null);
+  const [said, setSaid] = useState<CopyKey | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -224,13 +238,64 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     if (!d) return;
     if (settingsOpen && !d.open) {
       d.showModal();
-      d.querySelector<HTMLInputElement>("input[name=lang]:checked")?.focus();
+      d.querySelector<HTMLElement>(settingsFocus.current ?? "input[name=lang]:checked")?.focus();
+      settingsFocus.current = null;
     }
     if (!settingsOpen && d.open) d.close();
-    // Back to the menu button once it is shown again (it is hidden while the sheet is open, Q68).
-    if (!settingsOpen && wasOpen.current) menuButton.current?.focus();
+    // Back to the menu button once it is shown again (it is hidden while the sheet is open, Q68); not when the account
+    // sheet took Settings' place.
+    if (!settingsOpen && wasOpen.current && !authOpen.current) menuButton.current?.focus();
     wasOpen.current = settingsOpen;
   }, [settingsOpen]);
+
+  // Not while the first-visit theme prompt is open: the modal makes the page, and this region, inert.
+  const shown = !!prefs && !prompting;
+  useEffect(() => {
+    if (!shown) return;
+    const word = takeSaid();
+    (async () => {
+      if (word === "out") setSaying("account.signedOut");
+      else if (word === "in" && summary.account) setSaying("account.memberSignedIn");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page is first shown
+  }, [shown]);
+  useEffect(() => {
+    if (!saying) return;
+    (async () => setSaid(saying))();
+  }, [saying]);
+  useEffect(() => {
+    if (auth || !menuFocus.current) return;
+    menuFocus.current = false;
+    menuButton.current?.focus();
+  }, [auth]);
+  // From G8 the sheet replaces Settings; closing it restores Settings with focus on the row that opened it.
+  const openAuth = (step: Step, opener: string | null) => {
+    authOpen.current = true;
+    if (opener) {
+      dialog.current?.close();
+      setSettingsOpen(false);
+    }
+    setAuth({ step, opener });
+  };
+  const closeAuth = () => {
+    authOpen.current = false;
+    if (auth?.opener) {
+      settingsFocus.current = `#${auth.opener}`;
+      setSettingsOpen(true);
+    } else menuFocus.current = true;
+    setAuth(null);
+  };
+  // Sign out, then read access again: a token guest keeps reading, a Published page stays, a Member without a token
+  // lands on the built entry selector (G-E1, G-E2).
+  const g8SignOut = async () => {
+    if (!online) return setG8Status("account.offline");
+    if (signingOut.current) return; // one request for two presses
+    signingOut.current = true;
+    setG8Status(null);
+    if ((await post("/api/account/logout", {})).status === 200) return leave("out");
+    signingOut.current = false;
+    setG8Status("account.error");
+  };
 
   if (!prefs) return <div className={s.shell} aria-busy="true" />;
   // The four themes as native radios, each card in its own tokens; the owner's suggestion carries a text badge.
@@ -258,9 +323,10 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </main>
       </div>
     );
-  const items = [...BUILT.filter((x) => summary.sections.includes(x)), "settings" as const];
+  const account = summary.account ?? null;
+  const items: Entry[] = [...BUILT.filter((x) => summary.sections.includes(x)), "auth", "settings"];
   const step = items.length > 1 ? 90 / (items.length - 1) : 0;
-  const entry = (name: Section | "settings", i: number) => {
+  const entry = (name: Entry, i: number) => {
     const angle = (i * step * Math.PI) / 180;
     // --c/--s place the label outward along the radius, as on the approved menu boards.
     const style = {
@@ -272,13 +338,21 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     const inner = (
       <>
         <span className={s.bubble}>{icon(name)}</span>
-        <span className={s.chip}>{t(`nav.${name}`)}</span>
+        <span className={s.chip}>{t(name === "auth" ? (account ? "account.title" : "account.signIn") : `nav.${name}`)}</span>
       </>
     );
     return (
       <li key={name} style={style}>
-        {name === "settings" ? (
-          <button type="button" className={s.item} onClick={() => { closeMenu(false); setSettingsOpen(true); }}>
+        {name === "settings" || name === "auth" ? (
+          <button
+            type="button"
+            className={s.item}
+            onClick={() => {
+              closeMenu(false);
+              if (name === "auth") openAuth(account ? "account" : "signin", null);
+              else setSettingsOpen(true);
+            }}
+          >
             {inner}
           </button>
         ) : (
@@ -303,7 +377,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         type="button"
         className={s.menuButton}
         data-corner={corner}
-        hidden={settingsOpen || prompting}
+        hidden={settingsOpen || prompting || !!auth}
         aria-expanded={menuOpen}
         aria-controls="guest-nav"
         aria-label={t(menuOpen ? "menu.close" : "menu.open")}
@@ -316,6 +390,11 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
       <div className={s.page} data-open={menuOpen || undefined} inert={menuOpen || undefined}>
         <main className={s.main}>
+          {saying && (
+            <p id="guest-said" role="status" className={s.said}>
+              {said ? t(said) : ""}
+            </p>
+          )}
           {memoryOnly && <p role="status">{t("entry.memoryOnly")}</p>}
           {!online && <p role="status">{t("state.offline")}</p>}
           {section === "home" ? (
@@ -401,10 +480,40 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             </label>
           ))}
         </fieldset>
+        {/* G20 (T3.6b): the Account group; G26's updates row comes with T3.7. */}
+        <section className={s.group} id="g8-account-group" aria-labelledby="g8-account-title">
+          <h3 id="g8-account-title">{t("account.title")}</h3>
+          {account ? (
+            <>
+              <p id="g8-account-name">{shortName(account.display_name, t)}</p>
+              <div className={s.actions}>
+                <button type="button" id="g8-account" className={s.secondary} onClick={() => openAuth("account", "g8-account")}>
+                  {t("account.title")}
+                </button>
+                <button type="button" id="g8-signout" className={s.secondary} onClick={g8SignOut}>
+                  {t("account.signOut")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className={s.actions}>
+              <button type="button" id="g8-signin" className={s.secondary} onClick={() => openAuth("signin", "g8-signin")}>
+                {t("account.signIn")}
+              </button>
+              <button type="button" id="g8-invite" className={s.secondary} onClick={() => openAuth("code", "g8-invite")}>
+                {t("account.invite")}
+              </button>
+            </div>
+          )}
+          <p className={s.small} role="status">
+            {g8Status ? t(g8Status) : ""}
+          </p>
+        </section>
         <p className={s.small} role="status">
           {t(stored ? "settings.saved" : "settings.visitOnly")}
         </p>
       </dialog>
+      {auth && <Auth mode="sheet" first={auth.step} lang={lang} t={t} name={account?.display_name} timezone={summary.timezone} cred={cred} onClose={closeAuth} />}
       {prompting && (
         <dialog
           ref={promptDialog}

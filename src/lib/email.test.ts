@@ -75,6 +75,10 @@ test("mail is ready only with the key, the sender and the site address", () => {
 // The API key is server-only: only the email job, the owner email routes and (for mailReady, T3.6a) the owner invite
 // and Member routes import this module.
 const ALLOWED = [
+  // T3.6b: sign-up says whether mail works, and refuses to reserve without it; the reset refuses without it.
+  "src/app/api/account/reset/route.ts",
+  "src/app/api/join/code/route.ts",
+  "src/app/api/join/register/route.ts",
   "src/app/api/owner/email/get/route.ts",
   "src/app/api/owner/email/route.ts",
   "src/app/api/owner/email/test/route.ts",

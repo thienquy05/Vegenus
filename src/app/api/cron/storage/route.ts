@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { runEmailJob } from "@/lib/email-job";
 import { machineAllowed } from "@/lib/machine";
-import { authDeletionDone, deletionDone, dueAuthDeletions, dueDeletions, expireUploads, jobRecord, purgeWishes, reconcile } from "@/lib/server-db";
+import { authDeletionDone, deletionDone, dueAuthDeletions, dueDeletions, expireUploads, jobRecord, memberSweep, purgeWishes, reconcile } from "@/lib/server-db";
 import { deleteAuthUser, removeObjects } from "@/lib/storage-admin";
 
 // The daily storage job (T2.3c; design 3 §3.4; Q134), called by Vercel cron (vercel.json). Order: expire overdue
@@ -88,8 +88,13 @@ export async function GET(request: Request) {
   const emails = await runEmailJob(started).catch(
     (error) => (console.error("email job failed", (error as { code?: string })?.code ?? (error as Error)?.name), null),
   );
+  // T3.6b: stuck sign-ups finished or cleaned up, old registrations, codes and kept sessions purged; before the Auth
+  // cleanup, so an Auth user it enqueues is deleted in this run.
+  const members = await memberSweep().catch(
+    (error) => (console.error("member sweep failed", (error as { code?: string })?.code ?? (error as Error)?.name), null),
+  );
   const authDeletions = await removeAuthUsers().catch(
     (error) => (console.error("auth cleanup failed", (error as { code?: string })?.code ?? (error as Error)?.name), null),
   );
-  return counts ? answer({ ...counts, wishes_purged: wishesPurged, emails, auth_deletions: authDeletions }, 200) : answer(null, 503);
+  return counts ? answer({ ...counts, wishes_purged: wishesPurged, emails, members, auth_deletions: authDeletions }, 200) : answer(null, 503);
 }

@@ -362,6 +362,10 @@
   height: auto;
   border-radius: var(--radius-sm);
 }
+/* Any open guest sheet keeps the page behind it from scrolling (T3.6b, CHECKS "scroll locking"). */
+:global(html):has(.sheet[open]) {
+  overflow: hidden;
+}
 /* Q68: the menu button hides under any open sheet or dialog. */
 :global(body:has(dialog[open])) .menuButton {
   visibility: hidden;
@@ -449,6 +453,22 @@
   max-height: 70dvh;
   margin: var(--space-4) auto;
   object-fit: contain;
+}
+/* Held (aria-disabled, T3.6b review): no accent fill and a not-allowed cursor; the text keeps the page's own
+   text-on-background contrast. */
+.primary[aria-disabled="true"] {
+  background: transparent;
+  border-color: var(--text-muted);
+  color: var(--text);
+  cursor: not-allowed;
+}
+.secondary[aria-disabled="true"] {
+  border-style: dashed;
+  cursor: not-allowed;
+}
+/* The one-shot "You're signed in/out." line (T3.6b review). */
+.said {
+  margin: 0 0 var(--space-3);
 }
 .primary {
   min-height: 48px;
@@ -634,8 +654,9 @@
 .field label {
   font-weight: 600;
 }
-.field input,
+.field input:not([type="checkbox"]),
 .field textarea {
+  box-sizing: border-box; /* the padding stays inside the column (T3.6b review: 390 px scrolled sideways) */
   width: 100%;
   min-height: 48px;
   padding: var(--space-2) var(--space-3);

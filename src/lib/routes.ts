@@ -21,6 +21,11 @@ export const ROUTES: Record<string, RouteClass> = {
   "/g/memories/[id]": "guest",
   "/g/together": "guest",
   "/g/wishes": "guest",
+  // Member sign-in, its password reset and G24 (T3.6b): no credential; a link's secret stays in the fragment and only
+  // a button posts it to its route.
+  "/signin": "public",
+  "/signin/reset": "public",
+  "/join/verify": "public",
   // A Published page at its name (Q155): no credential; anything else is the ordinary not-found.
   "/p/[name]": "visitor",
   "/p/[name]/memories": "visitor",
@@ -39,6 +44,16 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/guest/item": "guest",
   // A wish (T3.2): the same checks, by token or by a Published page's name; the database applies the limits.
   "/api/guest/wish": "guest",
+  // Member sign-up, sign-in and reset (T3.6b): Origin and the guest header, then the code, link, password or token;
+  // the database and Auth decide. A signed-in Member also reads through the /api/guest routes (account_* functions).
+  "/api/join/code": "public",
+  "/api/join/register": "public",
+  "/api/join/verify/open": "public",
+  "/api/join/verify": "public",
+  "/api/account/login": "public",
+  "/api/account/logout": "public",
+  "/api/account/reset": "public",
+  "/api/account/reset/confirm": "public",
   // Checks Origin, then the owner session; the database checks the page owner.
   "/api/owner/wishes": "owner",
   "/api/owner/wishes/moderate": "owner",
@@ -95,6 +110,14 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/guest/wishes": ["POST"],
   "/api/guest/item": ["POST"],
   "/api/guest/wish": ["POST"],
+  "/api/join/code": ["POST"],
+  "/api/join/register": ["POST"],
+  "/api/join/verify/open": ["POST"],
+  "/api/join/verify": ["POST"],
+  "/api/account/login": ["POST"],
+  "/api/account/logout": ["POST"],
+  "/api/account/reset": ["POST"],
+  "/api/account/reset/confirm": ["POST"],
   "/api/owner/wishes": ["POST"],
   "/api/owner/wishes/moderate": ["POST"],
   "/api/owner/wishes/delete": ["POST"],

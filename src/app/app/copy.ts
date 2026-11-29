@@ -736,6 +736,10 @@ export const COPY = {
   "invites.expired": ["Expired", "Đã hết hạn"],
   "invites.empty": ["No invite codes yet. Each code lets one person make an account for this page.", "Chưa có mã mời. Mỗi mã cho phép một người tạo tài khoản cho trang này."],
   "invites.lost": ["A lost code is revoked and replaced, never recovered.", "Mã bị mất cần được thu hồi và thay thế, không thể xem lại."],
+  // O1 (T3.6b; privacy design §4.3; .design/member-signup COPY.md): shown as one bilingual line on the login page.
+  "login.show": ["Show password", "Hiện mật khẩu"],
+  "login.keep": ["Keep me signed in", "Duy trì đăng nhập"],
+  "login.keepHelp": ["Stays signed in on this device for 30 days.", "Giữ đăng nhập trên thiết bị này trong 30 ngày."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type CopyKey = keyof typeof COPY;

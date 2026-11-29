@@ -1,9 +1,10 @@
 // Runs on every page (never on route handlers or static files). It sets the page CSP with a fresh
 // nonce (design 7 §3), which Next.js applies to its own scripts; pages are rendered per request for it.
-// On owner pages it also refreshes the session cookie (server components cannot write cookies). It
-// gates nothing: requireOwner() in each page does (design 1 §9: never the only gate).
+// On owner pages it also refreshes the session cookie (server components cannot write cookies), and on guest pages
+// when a session cookie is there (a signed-in Member reads them, T3.6b). It gates nothing: requireOwner() and
+// requireGuest() in each page do (design 1 §9: never the only gate).
 import { NextResponse, type NextRequest } from "next/server";
-import { supabaseAuth } from "./lib/auth";
+import { hasSessionCookie, supabaseAuth } from "./lib/auth";
 
 // Inline style attributes stay allowed (the 44 px targets use them); scripts and <style> need the nonce.
 // upgrade-insecure-requests only over https: on the local http server it would break every script.
@@ -40,7 +41,8 @@ export async function proxy(request: NextRequest) {
     return response;
   };
   let response = next();
-  if (!owner) return response;
+  const guest = pathname === "/g" || pathname.startsWith("/g/"); // /p/ pages never read a session (requireVisitor)
+  if (!owner && !(guest && hasSessionCookie(request.cookies.getAll().map((c) => c.name)))) return response;
   const supabase = supabaseAuth(
     {
       getAll: () => request.cookies.getAll(),

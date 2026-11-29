@@ -68,6 +68,29 @@ test("G-E1 outside an in-app browser: heading, text and the privacy link; no ste
   expect(host.querySelector("main")?.getAttribute("lang")).toBe("en");
 });
 
+// T3.6b re-review 8: a Member with no token who signs out lands here; the line left for the next page is said here.
+test("G-E1 and G-E2 say “You’re signed out.” once after a sign-out, in a status region that is there only then", async () => {
+  as(CHROME, "en-US");
+  sessionStorage.setItem("vegenus_said", "out");
+  mount();
+  await expect.poll(heading).toBe("Open the page");
+  const said = () => host.querySelector<HTMLElement>("#guest-said");
+  await expect.poll(() => said()?.textContent).toBe("You’re signed out.");
+  expect(said()!.getAttribute("role")).toBe("status");
+  expect(sessionStorage.getItem("vegenus_said")).toBeNull();
+  root!.unmount();
+  host.remove();
+  as(ZALO_IPHONE, "vi");
+  sessionStorage.setItem("vegenus_said", "out");
+  mount();
+  await expect.poll(() => said()?.textContent).toBe("Bạn đã đăng xuất.");
+  root!.unmount();
+  host.remove();
+  mount(); // only once
+  await expect.poll(heading).toBeTruthy();
+  expect(said()).toBeNull();
+});
+
 test("G-E2 in an in-app browser, the same for no token and for a refused one", async () => {
   as(ZALO_IPHONE, "en-US");
   session(() => 404);

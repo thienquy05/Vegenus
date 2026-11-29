@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import { expect, test, vi } from "vitest";
 import { GUEST_COOKIE, guestCookieOptions, isToken } from "./guest";
 
@@ -162,4 +163,94 @@ test("requireVisitor sends a name that normalizes to a valid one to its normaliz
   expect(await where("%20OUR-PAGE%20")).toMatch(/NEXT_REDIRECT;\w+;\/p\/our-page;308/);
   expect(await where("Our Page")).toMatch(/404/);
   expect(rpc).not.toHaveBeenCalled();
+});
+
+// T3.6b (token flow §5.1, §10.1): a signed-in Member reads through the account_* functions with its own session, the
+// same arguments as the guest_* ones minus the token. A valid token wins for reading; with no token, or one that no
+// longer opens the page, a validated Member session is the reader. Without a session cookie Auth is never asked.
+const memberClient = (member: boolean, rpc = vi.fn()) => ({
+  auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u", app_metadata: member ? { member: true } : {} } }, error: null }) },
+  rpc,
+});
+
+test("a Member reads through the account_* functions with its own session", async () => {
+  vi.resetModules();
+  vi.doMock("./storage-admin", () => ({ signObjects: vi.fn() }));
+  const { guestOpen, guestList, guestWishes, guestItem, guestMedia } = await import("./guest");
+  const rpc = vi.fn(async (name: string) => ({ data: name === "account_open" ? { sections: ["home"] } : name === "account_media" ? [] : [{ id: "i1" }], error: null }));
+  const account = { account: memberClient(true, rpc) as never };
+  expect(await guestOpen(account)).toEqual({ sections: ["home"] });
+  await guestList(account, "memories", null);
+  await guestWishes(account, null);
+  await guestItem(account, "i1");
+  await guestMedia(account, ["m1"], "thumb");
+  expect(rpc.mock.calls).toEqual([
+    ["account_open", {}],
+    ["account_list", { section: "memories", after_sort: null, after_id: null }],
+    ["account_guestbook_list", { after_created_at: null, after_id: null }],
+    ["account_item", { item_id: "i1" }],
+    ["account_media", { ids: ["m1"], variant: "thumb" }],
+  ]);
+});
+
+const guestCall = (cookie: string, body: object = {}) =>
+  new NextRequest("http://localhost:3000/api/guest/list", {
+    method: "POST",
+    headers: { origin: "http://localhost:3000", "x-vegenus-guest": "1", cookie, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+test("guestRequest: a Member session reads when no token opens the page; a valid token wins; no session cookie asks nobody", async () => {
+  vi.resetModules();
+  const anonRpc = vi.fn(async (_: string, args: { token: string }) => ({ data: args.token === "A".repeat(43) ? { sections: [] } : null, error: null }));
+  vi.doMock("@supabase/supabase-js", () => ({ createClient: () => ({ rpc: anonRpc }) }));
+  const member = memberClient(true);
+  const requestAuth = vi.fn(async () => member);
+  vi.doMock("./auth", async (original) => ({ ...(await original<typeof import("./auth")>()), requestAuth }));
+  const { guestRequest } = await import("./guest");
+  const SB = "sb-x-auth-token=v";
+  expect((await guestRequest(guestCall(SB)))!.cred).toEqual({ account: member });
+  expect((await guestRequest(guestCall(`${SB}; vegenus_g=${"A".repeat(43)}`)))!.cred).toBe("A".repeat(43));
+  expect((await guestRequest(guestCall(`${SB}; vegenus_g=${"B".repeat(43)}`)))!.cred).toEqual({ account: member });
+  requestAuth.mockClear();
+  expect((await guestRequest(guestCall(`vegenus_g=${"B".repeat(43)}`)))!.cred).toBe("B".repeat(43));
+  expect((await guestRequest(guestCall("")))!.cred).toBeNull();
+  expect(requestAuth).not.toHaveBeenCalled();
+  // A visitor naming a Published page reads it as a visitor, whoever is signed in.
+  expect((await guestRequest(guestCall(SB, { page: "our-page" })))!.cred).toEqual({ page: "our-page" });
+  // An owner session is not a Member.
+  requestAuth.mockResolvedValue(memberClient(false));
+  expect((await guestRequest(guestCall(SB)))!.cred).toBeNull();
+});
+
+test("requireGuest: the summary names the signed-in Member on its own page, and a Member alone opens the page", async () => {
+  vi.resetModules();
+  let jar: { name: string; value: string }[] = [];
+  vi.doMock("next/headers", () => ({ cookies: async () => ({ get: (n: string) => jar.find((c) => c.name === n), getAll: () => jar }) }));
+  const redirect = vi.fn(() => {
+    throw new Error("NEXT_REDIRECT");
+  });
+  vi.doMock("next/navigation", () => ({ redirect, notFound: vi.fn(), permanentRedirect: vi.fn() }));
+  vi.doMock("@supabase/supabase-js", () => ({ createClient: () => ({ rpc: vi.fn(async () => ({ data: { sections: ["home"] }, error: null })) }) }));
+  const rpc = vi.fn(async () => ({ data: { sections: ["home"], account: { display_name: "[GUEST]" } }, error: null }));
+  let member: ReturnType<typeof memberClient> = memberClient(true, rpc);
+  const supabaseAuth = vi.fn(() => member);
+  vi.doMock("./auth", async (original) => ({ ...(await original<typeof import("./auth")>()), supabaseAuth }));
+  const { requireGuest } = await import("./guest");
+
+  jar = [{ name: "vegenus_g", value: "A".repeat(43) }];
+  expect(await requireGuest()).toEqual({ sections: ["home"], account: null });
+  expect(supabaseAuth).not.toHaveBeenCalled();
+  jar.push({ name: "sb-x-auth-token", value: "v" });
+  expect(await requireGuest()).toEqual({ sections: ["home"], account: { display_name: "[GUEST]" } });
+  jar = [{ name: "sb-x-auth-token", value: "v" }];
+  expect(await requireGuest()).toEqual({ sections: ["home"], account: { display_name: "[GUEST]" } });
+  // A token for another page wins and names no Member: the Member's own summary differs.
+  rpc.mockResolvedValueOnce({ data: { sections: ["memories"], account: { display_name: "[GUEST]" } }, error: null });
+  jar = [{ name: "vegenus_g", value: "A".repeat(43) }, { name: "sb-x-auth-token", value: "v" }];
+  expect(await requireGuest()).toEqual({ sections: ["home"], account: null });
+  member = memberClient(false, rpc); // an owner's session alone opens nothing
+  jar = [{ name: "sb-x-auth-token", value: "v" }];
+  await expect(requireGuest()).rejects.toThrow("NEXT_REDIRECT");
+  expect(redirect).toHaveBeenCalledWith("/g");
 });
