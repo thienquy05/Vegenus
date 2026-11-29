@@ -124,3 +124,16 @@ export async function emailSweep(): Promise<number> {
 export async function suppressAddress(address: string, reason: "bounce" | "complaint"): Promise<void> {
   await sql`select public.worker_email_suppress(${recipient(address)}, ${reason}::public.suppression_reason)`;
 }
+
+// T3.6a (data model §3.8): removed Members' Auth users, by outbox row. A row is done only when the database finds the
+// user gone from Auth; otherwise the attempt and the Auth error code (never its message) are recorded. null: the row
+// was no longer pending (another run finished it).
+export async function dueAuthDeletions(max: number): Promise<{ id: string; user_id: string }[]> {
+  const rows = await sql`select id::text as id, user_id::text as user_id from public.worker_auth_deletions_due(${max})`;
+  return rows.map((r) => ({ id: r.id, user_id: r.user_id }));
+}
+
+export async function authDeletionDone(id: string, error: string | null): Promise<boolean | null> {
+  const [row] = await sql`select public.worker_auth_deletion_done(${id}::uuid, ${error}) as ok`;
+  return row.ok;
+}

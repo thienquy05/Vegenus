@@ -125,3 +125,10 @@ test("the email routes are classed", () => {
   }
   expect([ROUTES["/api/email/webhook"], HANDLER_METHODS["/api/email/webhook"]]).toEqual(["machine", ["POST"]]);
 });
+
+// T3.6a: O15 and O16 read and change Members and invite codes through owner POST handlers.
+test("the invite and Member routes are owner POST handlers", () => {
+  for (const route of ["/api/owner/invites", "/api/owner/invites/get", "/api/owner/invites/revoke", "/api/owner/members/get", "/api/owner/members/remove"]) {
+    expect([ROUTES[route], HANDLER_METHODS[route]], route).toEqual(["owner", ["POST"]]);
+  }
+});

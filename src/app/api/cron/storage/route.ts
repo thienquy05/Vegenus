@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { runEmailJob } from "@/lib/email-job";
 import { machineAllowed } from "@/lib/machine";
-import { deletionDone, dueDeletions, expireUploads, jobRecord, purgeWishes, reconcile } from "@/lib/server-db";
-import { removeObjects } from "@/lib/storage-admin";
+import { authDeletionDone, deletionDone, dueAuthDeletions, dueDeletions, expireUploads, jobRecord, purgeWishes, reconcile } from "@/lib/server-db";
+import { deleteAuthUser, removeObjects } from "@/lib/storage-admin";
 
 // The daily storage job (T2.3c; design 3 §3.4; Q134), called by Vercel cron (vercel.json). Order: expire overdue
 // uploads, reconcile the buckets (queues orphans, corrects sizes), then delete the due files through the Storage API
 // and mark each deletion done only when the database confirms the object is gone, so a failure keeps the bytes charged.
 // Last, apart from that work and whatever it did, the wish purge (T3.2a, Q45) and owner email (T3.10: reminders and the
-// wish digest; nothing while mail is not set up): each failure is logged and never changes the storage run or its answer.
+// wish digest; nothing while mail is not set up), then the removed Members' Auth users (T3.6a, data model §3.8): each
+// failure is logged and never changes the storage run or its answer.
 // It is also the keep-alive, and each run is recorded (T2.5a; Q145 3, 4): the health route and O10 read those rows.
 const answer = (body: object | null, status: number) => {
   const res = body ? NextResponse.json(body, { status }) : new NextResponse(null, { status });
@@ -22,6 +23,24 @@ const BATCH = 500;
 const STORAGE_WAIT_MS = 5_000;
 // Vercel's limit for this function; the email step stops starting sends at about 40 s (src/lib/email-job.ts).
 export const maxDuration = 60;
+// shortcut: 20 Auth deletions a run, one call each with no timeout of its own, kept small so the run fits its 60 s;
+// a backlog drains over days and an unfinished row stays pending. Add a per-call timeout if Auth is ever slow.
+const AUTH_BATCH = 20;
+
+// Each due row by its exact Auth id; done only once the database confirms the user is gone. Logs carry counts only.
+// null: an overlapping run already finished the row, so it counts as neither.
+async function removeAuthUsers() {
+  let deleted = 0;
+  let failed = 0;
+  for (const r of await dueAuthDeletions(AUTH_BATCH)) {
+    const code = await deleteAuthUser(r.user_id).catch(() => "network");
+    const done = await authDeletionDone(r.id, code);
+    if (done) deleted++;
+    else if (done === false) failed++;
+  }
+  if (failed) console.error("auth cleanup needs attention", { deleted, failed });
+  return { deleted, failed };
+}
 
 export async function GET(request: Request) {
   if (!machineAllowed(request)) return answer(null, 403);
@@ -69,5 +88,8 @@ export async function GET(request: Request) {
   const emails = await runEmailJob(started).catch(
     (error) => (console.error("email job failed", (error as { code?: string })?.code ?? (error as Error)?.name), null),
   );
-  return counts ? answer({ ...counts, wishes_purged: wishesPurged, emails }, 200) : answer(null, 503);
+  const authDeletions = await removeAuthUsers().catch(
+    (error) => (console.error("auth cleanup failed", (error as { code?: string })?.code ?? (error as Error)?.name), null),
+  );
+  return counts ? answer({ ...counts, wishes_purged: wishesPurged, emails, auth_deletions: authDeletions }, 200) : answer(null, 503);
 }

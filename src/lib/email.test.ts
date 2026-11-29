@@ -72,8 +72,19 @@ test("mail is ready only with the key, the sender and the site address", () => {
   }
 });
 
-// The API key is server-only: only the email job and the owner email routes import this module.
-const ALLOWED = ["src/app/api/owner/email/get/route.ts", "src/app/api/owner/email/route.ts", "src/app/api/owner/email/test/route.ts", "src/lib/email-job.ts"];
+// The API key is server-only: only the email job, the owner email routes and (for mailReady, T3.6a) the owner invite
+// and Member routes import this module.
+const ALLOWED = [
+  "src/app/api/owner/email/get/route.ts",
+  "src/app/api/owner/email/route.ts",
+  "src/app/api/owner/email/test/route.ts",
+  "src/app/api/owner/invites/get/route.ts",
+  "src/app/api/owner/invites/revoke/route.ts",
+  "src/app/api/owner/invites/route.ts",
+  "src/app/api/owner/members/get/route.ts",
+  "src/app/api/owner/members/remove/route.ts",
+  "src/lib/email-job.ts",
+];
 
 test("only the listed server modules import email", () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" })

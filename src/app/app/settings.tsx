@@ -91,9 +91,9 @@ function accept(st: State, page: Page, req: Req | null = null): State {
   return { ...st, snap: page, screen: "ready", edits, panels };
 }
 
-// returnFocus: the control focused once the first read draws (Back from O18 or O14). onWording and onEmail open O18
-// and O14 in this tab.
-export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, returnFocus }: { offline: boolean; onBack: (snap: Page | null) => void; onSetup: () => void; onWording: () => void; onEmail: () => void; returnFocus?: string }) {
+// returnFocus: the control focused once the first read draws (Back from O18, O14 or O15). onWording, onEmail and
+// onMembers open O18, O14 and O15 in this tab.
+export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, onMembers, returnFocus }: { offline: boolean; onBack: (snap: Page | null) => void; onSetup: () => void; onWording: () => void; onEmail: () => void; onMembers: () => void; returnFocus?: string }) {
   const [st, setSt] = useState<State>({ screen: "loading", snap: null, edits: {}, panels: { names: READY, timezone: READY, theme: READY }, auth: null, authRead: null });
   // go: where Leave goes (O18 from its Settings entry); Back otherwise.
   const [dialog, setDialog] = useState<{ opener: string; go?: () => void } | null>(null);
@@ -710,6 +710,24 @@ export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, ret
                   aria-labelledby="settings-email-open email-panel-heading"
                   aria-describedby="email-panel-help"
                   onClick={() => leave("settings-email-open", onEmail)}
+                >
+                  <L k="content.open" />
+                </button>
+              </section>
+              <section id="members-panel" className={s.panel} aria-labelledby="members-panel-heading">
+                <h2 id="members-panel-heading">
+                  <T k="settings.members" />
+                </h2>
+                <p id="members-panel-help" className={s.small}>
+                  <T k="settings.membersHelp" />
+                </p>
+                <button
+                  id="settings-members-open"
+                  type="button"
+                  className={s.secondary}
+                  aria-labelledby="settings-members-open members-panel-heading"
+                  aria-describedby="members-panel-help"
+                  onClick={() => leave("settings-members-open", onMembers)}
                 >
                   <L k="content.open" />
                 </button>

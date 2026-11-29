@@ -18,6 +18,8 @@ const WORDING_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000ee";
 const WORDING_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000ef";
 const EMAIL_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000f0";
 const EMAIL_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000f1";
+const MEMBERS_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000f2";
+const MEMBERS_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000f3";
 
 // Local Supabase only (playwright.config.ts): synthetic owner accounts, a clean login limiter, and a
 // per-run password for vegenus_server, which the migration creates without login (design 3 §3.9).
@@ -52,7 +54,7 @@ export default async function globalSetup() {
 
   // Closed registration: accounts exist only because the owner (here: this setup) creates them.
   const admin = createClient(SUPABASE_URL!, SUPABASE_SECRET_KEY!).auth.admin;
-  for (const name of ["chromium", "webkit", "chromium-limited", "webkit-limited", "visibility-chromium", "visibility-webkit", "setup-chromium", "setup-webkit", "home-chromium", "home-webkit", "usage-chromium", "usage-webkit", "share-chromium", "share-webkit", "wording-chromium", "wording-webkit", "email-chromium", "email-webkit"]) {
+  for (const name of ["chromium", "webkit", "chromium-limited", "webkit-limited", "visibility-chromium", "visibility-webkit", "setup-chromium", "setup-webkit", "home-chromium", "home-webkit", "usage-chromium", "usage-webkit", "share-chromium", "share-webkit", "wording-chromium", "wording-webkit", "email-chromium", "email-webkit", "members-chromium", "members-webkit"]) {
     const { error } = await admin.createUser({
       email: `owner-${name}@example.test`,
       password: "placeholder-password-1",
@@ -60,6 +62,18 @@ export default async function globalSetup() {
     });
     if (error && error.code !== "email_exists") throw error;
   }
+  // T3.6a: one guest account per members project, made a Member of its page by e2e/owner-members.spec.ts. A Member row
+  // goes only through the Auth cleanup outbox (data model §3.8): a leftover one is enqueued before its page is deleted,
+  // and the guest's cleanup rows are cleared so the id can be a Member again (the daily job never ran for it here).
+  for (const name of ["chromium", "webkit"]) {
+    const { error } = await admin.createUser({ email: `member-${name}@example.test`, password: "placeholder-password-1", email_confirm: true });
+    if (error && error.code !== "email_exists") throw error;
+  }
+  await sql`insert into public.auth_deletion_outbox (user_id, page_id, source)
+    select user_id, page_id, 'member' from public.guest_accounts where page_id in (${MEMBERS_PAGE_CHROMIUM}, ${MEMBERS_PAGE_WEBKIT})
+    on conflict do nothing`;
+  await sql`delete from public.guest_accounts where page_id in (${MEMBERS_PAGE_CHROMIUM}, ${MEMBERS_PAGE_WEBKIT})`;
+  await sql`delete from public.auth_deletion_outbox where user_id in (select id from auth.users where email like 'member-%@example.test')`;
   // Page creation needs the admin-set mark (security gate, Phase 2), also on accounts left from an earlier run.
   await sql`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"page_creator": true}'::jsonb
     where email like 'owner-%@example.test'`;
@@ -71,7 +85,8 @@ export default async function globalSetup() {
   // e2e/owner-usage.spec.ts, whose storage budget it changes. T2.6b: a fifth for e2e/owner-share.spec.ts, whose links,
   // visibility and sections the O8 and O9 screens change. T3.8b: a sixth for e2e/owner-wording.spec.ts, whose wording
   // it publishes (each run recreates the page, which seeds the examples again). T3.10: a seventh for
-  // e2e/owner-email.spec.ts, whose email settings it saves (recreating the page drops them).
+  // e2e/owner-email.spec.ts, whose email settings it saves (recreating the page drops them). T3.6a: an eighth for
+  // e2e/owner-members.spec.ts, whose invite codes and Member it changes.
   for (const [id, name] of [
     [ROTATION_PAGE_CHROMIUM, "chromium"],
     [ROTATION_PAGE_WEBKIT, "webkit"],
@@ -87,6 +102,8 @@ export default async function globalSetup() {
     [WORDING_PAGE_WEBKIT, "wording-webkit"],
     [EMAIL_PAGE_CHROMIUM, "email-chromium"],
     [EMAIL_PAGE_WEBKIT, "email-webkit"],
+    [MEMBERS_PAGE_CHROMIUM, "members-chromium"],
+    [MEMBERS_PAGE_WEBKIT, "members-webkit"],
   ]) {
     await sql`delete from public.pages where id = ${id}`;
     await sql`insert into public.pages (id, theme, default_lang, visibility, timezone, copy_published_at, setup_completed_at, label_a, label_b)
