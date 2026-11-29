@@ -1,6 +1,7 @@
 import { expect, request as api, test, type APIRequestContext, type Page } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
 import postgres from "postgres";
+import { PRIVACY } from "../src/lib/privacy";
 import { checkSizes } from "./owner-checks";
 
 // T3.2 wishes against the local stack (design 3 §3.9 and §9 rows E11, E46, E47; Q73, Q75, Q78, Q103). Each worker
@@ -35,7 +36,7 @@ test.afterAll(async () => {
 const browser = (baseURL: string, ip: string) =>
   api.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin, "x-vegenus-guest": "1", "x-forwarded-for": ip } });
 const wish = (ctx: APIRequestContext, extra: object = {}, submission_id = randomUUID()) =>
-  ctx.post("/api/guest/wish", { data: { submission_id, display_name: "[GUEST]", body: "[WISH_TEXT]", lang: "en", page: name, consent: 1, ...extra } });
+  ctx.post("/api/guest/wish", { data: { submission_id, display_name: "[GUEST]", body: "[WISH_TEXT]", lang: "en", page: name, consent: PRIVACY.version, ...extra } });
 const entries = () => sql`select author_kind, status, token_version from public.guestbook_entries where page_id = ${pageId} order by created_at`;
 
 test("a visitor's wishes: one device cookie, a retry counted once, the 4th refused, another browser still welcome", async ({ baseURL }) => {
@@ -75,7 +76,7 @@ test("T3.2c: a post without consent to the current notice is refused, stores not
   const ctx = await browser(baseURL!, `198.51.103.${Math.floor(Math.random() * 250) + 1}`);
   const before = (await entries()).length;
   expect((await wish(ctx, { consent: undefined })).status()).toBe(400);
-  const old = await wish(ctx, { consent: 2 });
+  const old = await wish(ctx, { consent: PRIVACY.version - 1 }); // the older notice
   expect(old.status()).toBe(409);
   expect(await old.json()).toEqual({ error: "needs_consent" });
   expect(old.headersArray().some((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("vegenus_d="))).toBe(false);
@@ -110,7 +111,7 @@ test("under concurrency: one entry per submission, the device limit across pages
   const made = [await makePage(), await makePage(), await makePage()];
   const [b, c, d] = made;
   const post = (page: string, sub: string, device: Buffer, ip: Buffer) =>
-    pool`select public.public_guestbook_post(${page}, ${sub}::uuid, ${device}, ${ip}, '[GUEST]', '[WISH_TEXT]', 'en', 1) as r`.then(
+    pool`select public.public_guestbook_post(${page}, ${sub}::uuid, ${device}, ${ip}, '[GUEST]', '[WISH_TEXT]', 'en', ${PRIVACY.version}) as r`.then(
       ([row]) => (row.r as { status: string } | null)?.status ?? "not_available",
     );
   const times = (n: number) => Array.from({ length: n }, (_, i) => i);

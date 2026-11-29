@@ -27,6 +27,11 @@ if (!process.env.SUPABASE_URL) {
   } catch {}
 }
 
+// The mail server (below) and the file its mails go to; workers inherit both (e2e/member-signup.spec.ts).
+const MAIL_SERVER = "http://localhost:3001";
+process.env.VEGENUS_MAIL_SERVER ??= MAIL_SERVER;
+process.env.VEGENUS_MAIL_SINK ??= `${process.cwd()}/.next/mail-sink.jsonl`;
+
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: true,
@@ -36,7 +41,23 @@ export default defineConfig({
   use: { baseURL: "http://localhost:3000", trace: "retain-on-failure" },
   // Tests run against the production build (npm run build first). The server's output goes to a file
   // that e2e/guest-token.spec.ts searches for the token (E27).
-  webServer: { command: "npm run start > .next/server.log 2>&1", url: "http://localhost:3000", reuseExistingServer: !process.env.CI },
+  // T3.6b: a second server of the same build with mail set up, for the Member sign-up and reset links. Its one send
+  // boundary is replaced by e2e/mail-sink.mjs, which writes each mail to a local file instead of the provider; the
+  // first server keeps mail not set up (Q37), as the other specs expect.
+  webServer: [
+    { command: "npm run start > .next/server.log 2>&1", url: "http://localhost:3000", reuseExistingServer: !process.env.CI },
+    {
+      command: "npm run start -- -p 3001 > .next/server-mail.log 2>&1",
+      url: "http://localhost:3001",
+      reuseExistingServer: false, // never an unrelated server on 3001 that could send real mail
+      env: {
+        RESEND_API_KEY: "re_e2e_stub",
+        VEGENUS_MAIL_FROM: "Vegenus <noreply@example.test>",
+        VEGENUS_SITE_URL: MAIL_SERVER,
+        NODE_OPTIONS: "--import ./e2e/mail-sink.mjs",
+      },
+    },
+  ],
   projects: [
     { name: "chromium", use: { ...devices["Pixel 7"] }, testIgnore: /\.a11y\.ts$/ },
     { name: "webkit", use: { ...devices["iPhone 15"] }, testIgnore: /\.a11y\.ts$/ },

@@ -8,7 +8,8 @@ vi.mock("postgres", () => ({
   default: () => (_strings: TemplateStringsArray, ...values: unknown[]) => (calls.push(values), [{ ok: true }]),
 }));
 process.env.VEGENUS_HMAC_SECRET = "test-secret";
-const { authDeletionDone, claimEmail, dueAuthDeletions, loginAllowed, postWish, suppressAddress } = await import("./server-db");
+const { authDeletionDone, claimEmail, dueAuthDeletions, joinCode, joinRegister, loginAllowed, postWish, suppressAddress } = await import("./server-db");
+const { inviteCodeHash } = await import("./invites");
 
 const from = (ip: string) => new Request("http://localhost/api/owner/login", { headers: { "x-forwarded-for": ip } });
 const addressKey = async (ip: string, email: string) => {
@@ -25,7 +26,8 @@ test("the address budget is kept per client IP", async () => {
 
 // Design 3 §3.9: the vegenus_server connection is used only by the server routes listed here.
 // T3.10: the email job (the daily step and the test send) and the bounce webhook.
-const ALLOWED = ["src/app/api/cron/storage/route.ts", "src/app/api/email/webhook/route.ts", "src/app/api/guest/session/route.ts", "src/app/api/guest/wish/route.ts", "src/app/api/health/route.ts", "src/app/api/owner/login/route.ts", "src/lib/email-job.ts"];
+// T3.6b: the sign-up, sign-in and reset routes and the Member mail.
+const ALLOWED = ["src/app/api/account/login/route.ts", "src/app/api/account/reset/confirm/route.ts", "src/app/api/account/reset/route.ts", "src/app/api/cron/storage/route.ts", "src/app/api/email/webhook/route.ts", "src/app/api/guest/session/route.ts", "src/app/api/guest/wish/route.ts", "src/app/api/health/route.ts", "src/app/api/join/code/route.ts", "src/app/api/join/register/route.ts", "src/app/api/join/verify/open/route.ts", "src/app/api/join/verify/route.ts", "src/app/api/owner/login/route.ts", "src/lib/email-job.ts", "src/lib/member-mail.ts"];
 
 test("only the listed routes import server-db", () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" })
@@ -84,4 +86,28 @@ test("the Auth cleanup passes the batch size, the row id and the error code", as
   expect(calls.at(-1)).toEqual(["00000000-0000-0000-0000-0000000000a1", "unexpected_failure"]);
   await authDeletionDone("00000000-0000-0000-0000-0000000000a1", null);
   expect(calls.at(-1)).toEqual(["00000000-0000-0000-0000-0000000000a1", null]);
+});
+
+// T3.6b (token flow §10.3, design 3 §3.8): the code check and registration reach the database with keyed hashes only:
+// the code as inviteCodeHash (T3.6a), the address as the recipient hash a mail claim uses, IP and device as HMACs.
+test("the code check sends the code's keyed hash and keyed IP and device values, never the raw ones", async () => {
+  await joinCode(from("192.0.2.1"), "abcde-fghjk", "D".repeat(43));
+  const values = calls.at(-1)! as Buffer[];
+  expect(values[0].toString("hex")).toBe(inviteCodeHash("ABCDEFGHJK"));
+  expect(values.every((v) => Buffer.isBuffer(v) && v.length === 32)).toBe(true);
+  expect(values.join("|")).not.toMatch(/192\.0\.2\.1|DDDD/);
+  await joinCode(from("192.0.2.1"), "not a code", "D".repeat(43));
+  expect((calls.at(-1)![0] as Buffer).length).toBe(32); // a junk code is still charged as a wrong try
+});
+
+test("registration sends the address once (for the mail) and its recipient hash, and keyed code and IP values", async () => {
+  const secretHash = Buffer.alloc(32, 7);
+  await joinRegister(from("192.0.2.1"), "ABCDE-FGHJK", "member1@example.test", "[GUEST]", "en", secretHash);
+  const values = calls.at(-1)!;
+  expect((values[0] as Buffer).toString("hex")).toBe(inviteCodeHash("ABCDEFGHJK"));
+  expect(values.slice(2, 5)).toEqual(["member1@example.test", "[GUEST]", "en"]);
+  expect(values[5]).toBe(secretHash);
+  expect(values.join("|")).not.toContain("192.0.2.1");
+  await claimEmail("test:00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-00000000000a", "test", "member1@example.test");
+  expect(values[1]).toEqual(calls.at(-1)!.find((v) => Buffer.isBuffer(v)));
 });

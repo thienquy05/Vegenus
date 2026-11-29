@@ -67,3 +67,10 @@ test.each([
 ])("Auth answering %i %j is a confirmed sign-out", async (status, body) => {
   expect(authUnavailable(await authAnswer(status, body))).toBe(false);
 });
+
+// T3.6b (E33): a Member's valid session is not an owner's: the owner pages send it to the login form.
+test("a Member session is sent to the login form like no session", async () => {
+  getUser.mockResolvedValue({ data: { user: { id: "u", app_metadata: { member: true } } }, error: null });
+  await expect(requireOwner("/app")).rejects.toThrow("NEXT_REDIRECT");
+  expect(redirect).toHaveBeenCalledWith("/login?next=%2Fapp");
+});

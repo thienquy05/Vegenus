@@ -15,6 +15,7 @@ const db = vi.hoisted(() => ({
   purgeWishes: vi.fn(),
   dueAuthDeletions: vi.fn(),
   authDeletionDone: vi.fn(),
+  memberSweep: vi.fn(),
 }));
 const storage = vi.hoisted(() => ({ removeObjects: vi.fn(), deleteAuthUser: vi.fn() }));
 const email = vi.hoisted(() => ({ runEmailJob: vi.fn() }));
@@ -38,6 +39,7 @@ beforeEach(() => {
   db.deletionDone.mockReset().mockResolvedValue(true);
   storage.removeObjects.mockReset().mockResolvedValue(true);
   db.jobRecord.mockReset().mockResolvedValue(undefined);
+  db.memberSweep.mockReset().mockResolvedValue({ finished: 0, cleaned: 0, expired: 0, invites: 0, sessions: 0 });
   db.purgeWishes.mockReset().mockResolvedValue(2);
   email.runEmailJob.mockReset().mockResolvedValue(null);
   db.dueAuthDeletions.mockReset().mockResolvedValue([]);
@@ -72,7 +74,7 @@ test("with the secret it expires, reconciles, deletes per bucket and marks each 
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-store");
   expect(await res.json()).toEqual({ expired: 1, orphans: 0, resized: 0, deleted: 3, failed: 0, wishes_purged: 2, emails: null,
-    auth_deletions: { deleted: 0, failed: 0 } });
+    members: { finished: 0, cleaned: 0, expired: 0, invites: 0, sessions: 0 }, auth_deletions: { deleted: 0, failed: 0 } });
   expect(storage.removeObjects).toHaveBeenCalledWith("media-thumb", ["pages/p/media/m/thumb", "pages/p/media/n/thumb"]);
   expect(storage.removeObjects).toHaveBeenCalledWith("media-display", ["pages/p/media/m/display"]);
   expect(db.deletionDone.mock.calls.map((c) => c[0]).sort()).toEqual(["1", "2", "3"]);
@@ -186,12 +188,15 @@ test("a run whose success cannot be recorded answers 503, so the cron log shows 
 
 // The Supabase secret key bypasses every policy: only this route and the guest media signer may use it (design 7 §3;
 // owner, 2026-11-26: the signer signs only the paths guest_media admits).
-test("only the storage cron route and the guest media signer import storage-admin", () => {
+// T3.6b: Member sign-up (phase b creates the confirmed Auth user) and the reset mail (Auth's recovery token) need the
+// Auth admin API too.
+test("only the storage cron route, the guest media signer, Member sign-up and the reset mail import storage-admin", () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" })
     .map((f) => join("src", f))
     .filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith(".test.ts") && f !== join("src", "lib", "storage-admin.ts"));
   const importers = files.filter((f) => /from\s+["'][^"']*storage-admin["']/.test(readFileSync(f, "utf8")));
-  expect(importers.sort()).toEqual([join("src", "app", "api", "cron", "storage", "route.ts"), join("src", "lib", "guest.ts")]);
+  expect(importers.sort()).toEqual([join("src", "app", "api", "cron", "storage", "route.ts"), join("src", "app", "api", "join", "verify", "route.ts"),
+    join("src", "lib", "guest.ts"), join("src", "lib", "member-mail.ts")]);
 });
 
 // T3.2a (Q45, design 3 §7): the same daily run deletes rejected wishes 30 days after the decision (the database
@@ -319,5 +324,21 @@ test("a storage run that throws still runs the Auth cleanup", async () => {
   db.reconcile.mockRejectedValue(new Error("connection reset"));
   expect((await run("Bearer cron-test-secret")).status).toBe(503);
   expect(db.dueAuthDeletions).toHaveBeenCalledOnce();
+  alert.mockRestore();
+});
+
+// T3.6b (token flow §10.3, data model §3.8, §7): the Member sweep finishes or cleans up stuck confirmations and purges old
+// registrations, invite codes and kept sessions, before the Auth cleanup, so what it enqueues is deleted the same run.
+// Its failure is logged by code only and changes nothing else.
+test("the Member sweep runs before the Auth cleanup; its failure is logged and the run still answers", async () => {
+  db.dueAuthDeletions.mockResolvedValue([]);
+  await run("Bearer cron-test-secret");
+  expect(db.memberSweep.mock.invocationCallOrder[0]).toBeLessThan(db.dueAuthDeletions.mock.invocationCallOrder[0]);
+  const alert = vi.spyOn(console, "error").mockImplementation(() => {});
+  db.memberSweep.mockRejectedValue(Object.assign(new Error("member1@example.test"), { code: "08006" }));
+  const res = await run("Bearer cron-test-secret");
+  expect(res.status).toBe(200);
+  expect((await res.json()).members).toBeNull();
+  expect(JSON.stringify(alert.mock.calls)).not.toContain("member1@example.test");
   alert.mockRestore();
 });

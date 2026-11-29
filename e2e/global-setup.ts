@@ -20,6 +20,8 @@ const EMAIL_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000f0";
 const EMAIL_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000f1";
 const MEMBERS_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000f2";
 const MEMBERS_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000f3";
+const SIGNUP_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000f4";
+const SIGNUP_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000f5";
 
 // Local Supabase only (playwright.config.ts): synthetic owner accounts, a clean login limiter, and a
 // per-run password for vegenus_server, which the migration creates without login (design 3 §3.9).
@@ -54,7 +56,7 @@ export default async function globalSetup() {
 
   // Closed registration: accounts exist only because the owner (here: this setup) creates them.
   const admin = createClient(SUPABASE_URL!, SUPABASE_SECRET_KEY!).auth.admin;
-  for (const name of ["chromium", "webkit", "chromium-limited", "webkit-limited", "visibility-chromium", "visibility-webkit", "setup-chromium", "setup-webkit", "home-chromium", "home-webkit", "usage-chromium", "usage-webkit", "share-chromium", "share-webkit", "wording-chromium", "wording-webkit", "email-chromium", "email-webkit", "members-chromium", "members-webkit"]) {
+  for (const name of ["chromium", "webkit", "chromium-limited", "webkit-limited", "visibility-chromium", "visibility-webkit", "setup-chromium", "setup-webkit", "home-chromium", "home-webkit", "usage-chromium", "usage-webkit", "share-chromium", "share-webkit", "wording-chromium", "wording-webkit", "email-chromium", "email-webkit", "members-chromium", "members-webkit", "signup-chromium", "signup-webkit"]) {
     const { error } = await admin.createUser({
       email: `owner-${name}@example.test`,
       password: "placeholder-password-1",
@@ -70,9 +72,14 @@ export default async function globalSetup() {
     if (error && error.code !== "email_exists") throw error;
   }
   await sql`insert into public.auth_deletion_outbox (user_id, page_id, source)
-    select user_id, page_id, 'member' from public.guest_accounts where page_id in (${MEMBERS_PAGE_CHROMIUM}, ${MEMBERS_PAGE_WEBKIT})
+    select user_id, page_id, 'member' from public.guest_accounts where page_id in (${MEMBERS_PAGE_CHROMIUM}, ${MEMBERS_PAGE_WEBKIT}, ${SIGNUP_PAGE_CHROMIUM}, ${SIGNUP_PAGE_WEBKIT})
     on conflict do nothing`;
-  await sql`delete from public.guest_accounts where page_id in (${MEMBERS_PAGE_CHROMIUM}, ${MEMBERS_PAGE_WEBKIT})`;
+  await sql`delete from public.guest_accounts where page_id in (${MEMBERS_PAGE_CHROMIUM}, ${MEMBERS_PAGE_WEBKIT}, ${SIGNUP_PAGE_CHROMIUM}, ${SIGNUP_PAGE_WEBKIT})`;
+  // T3.6b: Members made by e2e/member-signup.spec.ts in an earlier run that stopped before its own cleanup.
+  for (const { id } of await sql`select id from auth.users where email like 'signup-%@example.test'`) {
+    await sql`delete from public.auth_deletion_outbox where user_id = ${id}`;
+    await admin.deleteUser(id);
+  }
   await sql`delete from public.auth_deletion_outbox where user_id in (select id from auth.users where email like 'member-%@example.test')`;
   // Page creation needs the admin-set mark (security gate, Phase 2), also on accounts left from an earlier run.
   await sql`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"page_creator": true}'::jsonb
@@ -104,6 +111,8 @@ export default async function globalSetup() {
     [EMAIL_PAGE_WEBKIT, "email-webkit"],
     [MEMBERS_PAGE_CHROMIUM, "members-chromium"],
     [MEMBERS_PAGE_WEBKIT, "members-webkit"],
+    [SIGNUP_PAGE_CHROMIUM, "signup-chromium"],
+    [SIGNUP_PAGE_WEBKIT, "signup-webkit"],
   ]) {
     await sql`delete from public.pages where id = ${id}`;
     await sql`insert into public.pages (id, theme, default_lang, visibility, timezone, copy_published_at, setup_completed_at, label_a, label_b)
@@ -111,6 +120,15 @@ export default async function globalSetup() {
     await sql`update public.page_sections set enabled = true where page_id = ${id} and section = 'home'`;
     await sql`insert into public.memberships (page_id, user_id, role)
       select ${id}, u.id, 'owner' from auth.users u where u.email = ${`owner-${name}@example.test`}`;
+  }
+  // T3.6b: e2e/member-signup.spec.ts signs a guest up on its page by the in-page sheets, so that page also has Wishes
+  // and a guest token for this run (only its hash is stored).
+  for (const [id, env] of [[SIGNUP_PAGE_CHROMIUM, "E2E_SIGNUP_TOKEN_CHROMIUM"], [SIGNUP_PAGE_WEBKIT, "E2E_SIGNUP_TOKEN_WEBKIT"]]) {
+    const token = randomBytes(32).toString("base64url");
+    process.env[env] = token;
+    await sql`update public.page_sections set enabled = true where page_id = ${id} and section = 'guestbook'`;
+    await sql`insert into public.guest_tokens (page_id, version, token_hash, request_id)
+      values (${id}, 1, sha256(convert_to(${token}, 'UTF8')), gen_random_uuid())`;
   }
   // Each run deletes and recreates its pages, which retires their addresses forever (retired_vanity_names); on this
   // local test database only, start each run with none, so the specs can publish their fixed addresses again.

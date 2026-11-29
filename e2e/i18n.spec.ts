@@ -1,6 +1,7 @@
 import { expect, request as api, test, type Browser } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
+import { PRIVACY } from "../src/lib/privacy";
 import { checkSizes } from "./owner-checks";
 
 // T3.3 English and Vietnamese against the local stack (E12, E13, E54; editable copy §4 "Language availability"; Q67).
@@ -32,7 +33,7 @@ test.beforeAll(async ({ baseURL }) => {
   // The wish goes in decomposed (NFD), as some keyboards send it, then is approved.
   const ctx = await api.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL!).origin, "x-vegenus-guest": "1", "x-forwarded-for": ip() } });
   const sent = await ctx.post("/api/guest/wish", {
-    data: { submission_id: randomUUID(), display_name: WISH_NAME.normalize("NFD"), body: WISH_BODY.normalize("NFD"), lang: "vi", page: vanity, consent: 1 },
+    data: { submission_id: randomUUID(), display_name: WISH_NAME.normalize("NFD"), body: WISH_BODY.normalize("NFD"), lang: "vi", page: vanity, consent: PRIVACY.version },
   });
   expect(sent.status()).toBe(200);
   await ctx.dispose();

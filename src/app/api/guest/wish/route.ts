@@ -11,7 +11,8 @@ const text = (value: unknown, max: number): value is string => typeof value === 
 // Leave a wish, G6 (T3.2a; design 3 §3.9; E11, E46, E47). {submission_id, display_name, body, lang, consent,
 // token? | page?} -> {status: "sent"} | 409 {error: "needs_consent"} (an older notice, T3.2c) | 429 {error:
 // "rate_limited", retry_after, shared}. A token guest or a visitor on a Published
-// page; the device cookie is issued or renewed here (Q103) and only its HMAC reaches the database.
+// page, or a signed-in Member (T3.6b); for a guest the device cookie is issued or renewed here (Q103) and only its HMAC
+// reaches the database.
 export async function POST(request: NextRequest) {
   const req = await guestRequest(request);
   if (!req) return answer(null, 403);
@@ -21,10 +22,20 @@ export async function POST(request: NextRequest) {
     return answer(null, 400);
   }
   if (!req.cred) return answer({ error: "not_available" }, 404);
+  const wish = { submission_id: b.submission_id, display_name: b.display_name, body: b.body, lang: b.lang, consent: b.consent };
   const device = deviceId(request);
-  let result;
+  const cred = req.cred;
+  const byAccount = typeof cred === "object" && "account" in cred;
+  let result: Awaited<ReturnType<typeof postWish>>;
   try {
-    result = await postWish(req.cred, { submission_id: b.submission_id, display_name: b.display_name, body: b.body, lang: b.lang, consent: b.consent }, device, request);
+    if (typeof cred === "object" && "account" in cred) {
+      // T3.6b (design 3 §3.9): a Member posts with its own session; the account's bucket, account_id stored, no device.
+      const { data, error } = await cred.account.rpc("account_guestbook_post", wish);
+      if (error) throw error;
+      result = data;
+    } else {
+      result = await postWish(cred, wish, device, request);
+    }
   } catch (error) {
     return (error as { code?: string }).code === "22023" ? answer({ error: "invalid" }, 400) : answer({ error: "unavailable" }, 503);
   }
@@ -33,6 +44,6 @@ export async function POST(request: NextRequest) {
   const res =
     result.status === "sent" ? answer({ status: "sent" }, 200)
     : answer({ error: "rate_limited", retry_after: result.retry_after, shared: result.shared }, 429);
-  setDevice(res, device, request); // only for a post the page took or limited (privacy table)
+  if (!byAccount) setDevice(res, device, request); // only for a guest post the page took or limited (privacy table)
   return res;
 }

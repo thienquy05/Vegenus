@@ -1,8 +1,9 @@
 // The only connection as vegenus_server (design 3 §3.9): writes made without a verified identity. Its
 // credentials are server-only; src/lib/server-db.test.ts fails if a module outside the routes that need it imports this.
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import postgres from "postgres";
 import type { Cred, Lang } from "./guest";
+import { inviteCodeHash, normaliseInviteCode } from "./invites";
 
 // prepare: false because the Supabase pooler runs in transaction mode.
 const sql = postgres(process.env.VEGENUS_SERVER_DB_URL!, { max: 1, prepare: false });
@@ -90,7 +91,7 @@ export async function healthOk(): Promise<boolean> {
 // T3.10 owner email (data model §3.7). The address reaches the database only as a keyed hash, trimmed and lowercased,
 // so a send and a provider's bounce report agree on it.
 const recipient = (address: string) => hmac(`recipient:${address.trim().toLowerCase()}`);
-export type EmailTemplate = "reminder" | "wish_digest" | "test";
+export type EmailTemplate = "reminder" | "wish_digest" | "test" | "join" | "reset";
 export type EmailTarget = { page_id: string; address: string; lang: Lang };
 export type EmailPage = EmailTarget & { pending: number; reminders: { key: string; date: string }[]; digest: string | null };
 export type EmailClaim =
@@ -136,4 +137,78 @@ export async function dueAuthDeletions(max: number): Promise<{ id: string; user_
 export async function authDeletionDone(id: string, error: string | null): Promise<boolean | null> {
   const [row] = await sql`select public.worker_auth_deletion_done(${id}::uuid, ${error}) as ok`;
   return row.ok;
+}
+
+// T3.6b Member sign-up (token flow §10.3; design 3 §3.6, §3.8). A code reaches the database as inviteCodeHash (T3.6a);
+// text that is no code at all still costs a wrong try, under a random hash nothing matches. The address goes as its
+// recipient hash (so suppression and the reservation agree) and once in clear, for the mail. Link secrets go as SHA-256.
+const codeKey = (code: string) => (normaliseInviteCode(code) ? Buffer.from(inviteCodeHash(code), "hex") : randomBytes(32));
+
+export async function joinCode(request: Request, code: string, device: string): Promise<"ok" | "invalid" | "rate_limited"> {
+  const [row] = await sql`select public.join_code(${codeKey(code)}, ${hmac(`ip:${clientIp(request)}`)}, ${hmac(`device:${device}`)}) as r`;
+  return row.r;
+}
+
+export type JoinSend = { registration_id: string; resend: number; expires_at: string; email: string; lang: Lang; page_id: string; timezone: string };
+export type JoinRegistered =
+  | ({ status: "send" } & JoinSend)
+  | { status: "quiet"; expires_at: string }
+  | { status: "invalid" }
+  | { status: "rate_limited" };
+export async function joinRegister(request: Request, code: string, email: string, displayName: string | null, lang: Lang, secretHash: Buffer): Promise<JoinRegistered> {
+  const [row] = await sql`select public.join_register(${codeKey(code)}, ${recipient(email)}, ${email}, ${displayName}, ${lang}::public.lang, ${secretHash}, ${hmac(`ip:${clientIp(request)}`)}) as r`;
+  return row.r;
+}
+
+export async function joinVerifyOpen(secretHash: Buffer): Promise<{ display_name: string | null; expires_at: string; theme: string | null; lang: Lang; consent_recorded: boolean } | null> {
+  const [row] = await sql`select public.join_verify_open(${secretHash}) as r`;
+  return row.r;
+}
+
+export type JoinStart =
+  | { status: "go"; auth_user_id: string; email: string; display_name: string | null }
+  | { status: "done"; auth_user_id: string; email: string }
+  | { status: "gone" }
+  | { status: "needs_consent" }
+  | { status: "in_progress" };
+export async function joinVerifyStart(secretHash: Buffer, accountConsent: boolean, updates: boolean, consentVersion: number | null): Promise<JoinStart> {
+  const [row] = await sql`select public.join_verify_start(${secretHash}, ${accountConsent}, ${updates}, ${consentVersion}::int) as r`;
+  return row.r;
+}
+
+export async function joinVerifyRelease(secretHash: Buffer): Promise<void> {
+  await sql`select public.join_verify_release(${secretHash})`;
+}
+
+export async function joinVerifyFinish(secretHash: Buffer, authUserId: string): Promise<"done" | "failed"> {
+  const [row] = await sql`select public.join_verify_finish(${secretHash}, ${authUserId}::uuid) as r`;
+  return row.r;
+}
+
+// The one Auth user phase b may delete inline: a removed Member's, waiting for cleanup, holding the address (T3.6a carry).
+export async function joinStaleUser(secretHash: Buffer): Promise<{ outbox_id: string; user_id: string } | null> {
+  const [row] = await sql`select outbox_id::text, user_id::text from public.join_stale_user(${secretHash})`;
+  return row ? { outbox_id: row.outbox_id, user_id: row.user_id } : null;
+}
+
+// Q169: the page and zone of a Member's address, or null for anyone else (owner, unknown, removed).
+export async function memberResetTarget(email: string): Promise<{ page_id: string; timezone: string } | null> {
+  const [row] = await sql`select public.member_reset_target(${email}) as r`;
+  return row.r;
+}
+
+// "Keep me signed in" (privacy design §7): the row for a session Auth just issued, 30 days from now.
+export async function sessionKeepAdd(sessionId: string, userId: string): Promise<void> {
+  await sql`select public.session_keep_add(${sessionId}::uuid, ${userId}::uuid)`;
+}
+
+// A password reset (Q169): every other kept session of the Member ends; the new one stays.
+export async function sessionKeepReset(sessionId: string, userId: string): Promise<void> {
+  await sql`select public.session_keep_reset(${sessionId}::uuid, ${userId}::uuid)`;
+}
+
+// The daily step: stuck confirmations finished or cleaned up, lapsed registrations, old codes and kept sessions purged.
+export async function memberSweep(): Promise<{ finished: number; cleaned: number; expired: number; invites: number; sessions: number }> {
+  const [row] = await sql`select public.worker_member_sweep() as r`;
+  return row.r;
 }

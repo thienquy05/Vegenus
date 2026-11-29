@@ -5,6 +5,12 @@ import { beforeEach, expect, test, vi } from "vitest";
 // Published page's name, keys the device by the vegenus_d cookie (24 h from its last use, Q103) and leaves every rule
 // to the database: pending, idempotent per submission_id (Q73), limited per device, IP and page (Q75, Q78).
 vi.mock("@/lib/server-db", () => ({ postWish: vi.fn() }));
+const accountRpc = vi.fn();
+const getUser = vi.fn();
+vi.mock("@/lib/auth", async (original) => ({
+  ...(await original<typeof import("@/lib/auth")>()),
+  requestAuth: vi.fn(async () => ({ auth: { getUser }, rpc: accountRpc })),
+}));
 const { postWish } = await import("@/lib/server-db");
 const { POST } = await import("./route");
 
@@ -24,6 +30,8 @@ const deviceCookie = (res: Response) => res.headers.getSetCookie().find((c) => c
 
 beforeEach(() => {
   vi.mocked(postWish).mockReset().mockResolvedValue({ status: "sent" });
+  accountRpc.mockReset().mockResolvedValue({ data: { status: "sent" }, error: null });
+  getUser.mockReset().mockResolvedValue({ data: { user: { id: "u", app_metadata: { member: true } } }, error: null });
 });
 
 test("another origin or a missing guest header is refused, with no device cookie", async () => {
@@ -129,4 +137,20 @@ test("T3.2c: consent to an older notice is a 409 needs_consent, with no device c
   expect(res.status).toBe(409);
   expect(await res.json()).toEqual({ error: "needs_consent" });
   expect(deviceCookie(res)).toBeUndefined();
+});
+
+// T3.6b (design 3 §3.9): a signed-in Member with no token posts through account_guestbook_post with its own session (the
+// account's bucket, account_id stored); no device cookie is needed or set.
+test("a Member's wish goes through account_guestbook_post with its own session", async () => {
+  const res = await ask(WISH, { cookie: "sb-x-auth-token=v" });
+  expect([res.status, await res.json()]).toEqual([200, { status: "sent" }]);
+  expect(accountRpc).toHaveBeenCalledExactlyOnceWith("account_guestbook_post", WISH);
+  expect(postWish).not.toHaveBeenCalled();
+  expect(deviceCookie(res)).toBeUndefined();
+  accountRpc.mockResolvedValue({ data: { status: "rate_limited", retry_after: 60, shared: false }, error: null });
+  expect([(await ask(WISH, { cookie: "sb-x-auth-token=v" })).status]).toEqual([429]);
+  accountRpc.mockResolvedValue({ data: null, error: null });
+  expect((await ask(WISH, { cookie: "sb-x-auth-token=v" })).status).toBe(404);
+  accountRpc.mockResolvedValue({ data: null, error: { code: "22023" } });
+  expect((await ask(WISH, { cookie: "sb-x-auth-token=v" })).status).toBe(400);
 });

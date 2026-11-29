@@ -45,8 +45,25 @@
   border-radius: var(--radius-sm);
 }
 
+/* T3.6b: Show password is a pressed button; the help under Keep me signed in. */
+.show {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-sm);
+}
+.help {
+  margin: 0;
+  color: var(--text-muted);
+}
+
 .input:focus-visible,
 .check input:focus-visible,
+.show:focus-visible,
 .button:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;

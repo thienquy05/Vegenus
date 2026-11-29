@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GuestSummary } from "@/lib/guest";
 import { NOTICE } from "@/lib/privacy";
+import { takeSaid } from "./account";
 import { inAppBrowser, phoneOf } from "./browser";
 import { chooseLang, say, type CopyKey } from "./copy";
 import { GuestApp, readPrefs } from "./guest-app";
@@ -94,6 +95,23 @@ export function GuestEntry() {
     return () => removeEventListener("hashchange", start);
   }, [exchange]);
 
+  // A Member with no token who signs out lands on G-E1 or G-E2 (T3.6b): "You’re signed out." is said here, in a region
+  // mounted empty first and then filled, so it is announced; any other line, or one reaching the retry screen, is dropped
+  // so a later page does not say it.
+  const [saying, setSaying] = useState<CopyKey | null>(null);
+  const [said, setSaid] = useState<CopyKey | null>(null);
+  useEffect(() => {
+    if (state !== "tap" && state !== "retry") return;
+    const word = takeSaid();
+    (async () => {
+      if (word === "out" && state === "tap") setSaying("account.signedOut");
+    })();
+  }, [state]);
+  useEffect(() => {
+    if (!saying) return;
+    (async () => setSaid(saying))();
+  }, [saying]);
+
   // Focus left with the button while it read; it comes back (and into view) unless the guest put it elsewhere.
   useEffect(() => {
     if (state === "loading") return;
@@ -116,6 +134,11 @@ export function GuestEntry() {
           <div>
             {state === "tap" && <h1 key="h">{t(inApp ? "entry.inAppHeading" : "entry.tapHeading")}</h1>}
             {state === "retry" && <h1 key="h">{t("entry.retryHeading")}</h1>}
+            {state === "tap" && saying && (
+              <p key="said" id="guest-said" role="status">
+                {said ? t(said) : ""}
+              </p>
+            )}
             {state === "tap" ? (
               <p key="text">{t(inApp ? "entry.inApp" : "entry.tap")}</p>
             ) : (

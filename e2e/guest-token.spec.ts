@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 // T1.5a token exchange (design 1 §4; E27, E30) against the local Supabase stack. e2e/global-setup.ts
@@ -204,10 +204,17 @@ test("guest responses carry noindex, no-referrer and no-store", async ({ page, r
   await expect(page).toHaveURL("/g/home");
   const home = await page.request.get("/g/home", { maxRedirects: 0 });
   expect(home.status()).toBe(200);
-  for (const [name, res] of Object.entries({ shell, exchange, home })) {
+  // T3.6b review 4: the Member pages too (a link's secret sits in their fragment), each with its page CSP.
+  const member: Record<string, APIResponse> = {};
+  for (const path of ["/signin", "/signin/reset", "/join/verify"]) member[path] = await request.get(path);
+  for (const [name, res] of Object.entries({ shell, exchange, home, ...member })) {
     expect(res.headers()["referrer-policy"], name).toBe("no-referrer");
     expect(res.headers()["x-robots-tag"], name).toBe("noindex");
     expect(res.headers()["cache-control"], name).toContain("no-store");
+  }
+  for (const [name, res] of Object.entries(member)) {
+    expect(res.status(), name).toBe(200);
+    expect(res.headers()["content-security-policy"], name).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
   }
 });
 

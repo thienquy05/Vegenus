@@ -11,6 +11,7 @@
   grid-template-rows: 1fr auto;
   gap: var(--space-5);
   background: var(--bg);
+  background-image: var(--bg-image); /* G24 once its page theme is known (T3.6b); none in the neutral set */
   color: var(--text);
   font: 100%/1.6 var(--font-body);
 }
@@ -62,8 +63,10 @@
   border-block-start: 1px solid var(--text-muted);
   padding-block-start: var(--space-2);
 }
+/* The entry screens' own buttons have no class; the T3.6b forms use the guest sheet's classes (guest.module.css). */
 .footer a,
-.main button {
+.main button:not([class]),
+.main a {
   min-inline-size: 44px;
   min-block-size: 44px;
   max-inline-size: 100%;
@@ -75,7 +78,13 @@
   color: var(--text-muted);
   text-underline-offset: 0.17em;
 }
-.main button {
+.main a {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-underline-offset: 0.17em;
+}
+.main button:not([class]) {
   display: block;
   margin-block-start: var(--space-4);
   padding: var(--space-2) var(--space-4);
@@ -84,8 +93,11 @@
   border: 0;
   cursor: pointer;
 }
+.main h1:focus {
+  outline: none;
+}
 .footer a:focus-visible,
-.main button:focus-visible {
+.main :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
@@ -102,7 +114,7 @@
   .main h1 {
     font-size: 2.625em;
   }
-  .main button {
+  .main button:not([class]) {
     display: inline-block;
   }
 }

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const getUser = vi.fn();
-vi.mock("./lib/auth", () => ({ supabaseAuth: vi.fn(() => ({ auth: { getUser } })) }));
+vi.mock("./lib/auth", async (original) => ({ ...(await original<typeof import("./lib/auth")>()), supabaseAuth: vi.fn(() => ({ auth: { getUser } })) }));
 
 const { supabaseAuth } = await import("./lib/auth");
 const { proxy } = await import("./proxy");
@@ -39,12 +39,32 @@ test("insecure requests are upgraded only on https", async () => {
   expect((await proxy(new NextRequest("https://vegenus.example/g"))).headers.get("content-security-policy")).toContain("upgrade-insecure-requests");
 });
 
-test("only owner routes refresh the session", async () => {
+test("owner routes refresh the session; guest pages only when a session cookie is there", async () => {
   await proxy(new NextRequest("http://localhost:3000/g/home"));
-  await proxy(new NextRequest("http://localhost:3000/login"));
+  const session = { headers: { cookie: "sb-x-auth-token=v" } };
+  await proxy(new NextRequest("http://localhost:3000/login", session));
+  await proxy(new NextRequest("http://localhost:3000/", session));
   expect(supabaseAuth).not.toHaveBeenCalled();
   await proxy(new NextRequest("http://localhost:3000/app"));
   expect(getUser).toHaveBeenCalledOnce();
+  // T3.6b review: a Member reads the guest pages with its session, which a server component cannot refresh.
+  for (const path of ["/g", "/g/home"]) await proxy(new NextRequest(`http://localhost:3000${path}`, session));
+  await proxy(new NextRequest("http://localhost:3000/g/home", { headers: { cookie: "sb-x-auth-token.0=v" } }));
+  expect(getUser).toHaveBeenCalledTimes(4);
+  // Visitor pages never read a session (requireVisitor), so they cost no Auth call.
+  await proxy(new NextRequest("http://localhost:3000/p/our-page/memories", session));
+  expect(getUser).toHaveBeenCalledTimes(4);
+});
+
+test("a refreshed guest page forwards the new cookies to rendering and sets them on the answer", async () => {
+  vi.mocked(supabaseAuth).mockImplementationOnce((methods) => ({
+    auth: { getUser: async () => methods.setAll?.([{ name: "sb-x-auth-token", value: "new", options: { path: "/" } }], { "Cache-Control": "private, no-store" }) },
+  }) as never);
+  const res = await proxy(new NextRequest("http://localhost:3000/g/home", { headers: { cookie: "sb-x-auth-token=old" } }));
+  expect(res.cookies.get("sb-x-auth-token")?.value).toBe("new");
+  expect(res.headers.get("x-middleware-request-cookie")).toContain("sb-x-auth-token=new");
+  expect(res.headers.get("cache-control")).toBe("private, no-store");
+  expect(res.headers.get("content-security-policy")).toContain("'nonce-");
 });
 
 afterEach(() => vi.unstubAllEnvs()); // also after a failed assertion

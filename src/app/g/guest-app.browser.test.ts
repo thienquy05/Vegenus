@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { GuestSummary } from "@/lib/guest";
+import { PRIVACY } from "@/lib/privacy";
 import { daysTogether } from "@/lib/counter";
 import { GuestApp } from "./guest-app";
 import { hasWebgl2 } from "./mode";
@@ -211,7 +212,7 @@ test("the menu: enabled sections and Settings, focus on the first item, the page
   expect(menu().getAttribute("aria-expanded")).toBe("true");
   expect(menu().getAttribute("aria-label")).toBe("Close menu");
   const labels = [...host.querySelectorAll("#guest-nav li")].map((li) => li.textContent);
-  expect(labels).toEqual(["Home", "Wishes", "Settings"]);
+  expect(labels).toEqual(["Home", "Wishes", "Sign in", "Settings"]); // T3.6b: the G20 entry sits before Settings
   expect(document.activeElement).toBe(item("Home"));
   expect(host.querySelector("main")?.closest("[inert]")).toBeTruthy();
   await userEvent.keyboard("{Escape}");
@@ -562,13 +563,13 @@ test("Home photos are signed again when a shown URL has expired (5 minutes, Q29)
   await expect.poll(() => img()?.getAttribute("src")).toBe("/one-b.webp");
 });
 
-test("the open menu never overlaps two items: four items fan out at 390 px, the list at 320 px", async () => {
+test("the open menu never overlaps two items: five items (with Sign in, T3.6b) fan out at 390 px, the list at 320 px", async () => {
   await page.viewport(390, 844);
   serve();
   mount();
   await expect.poll(() => menu()).toBeTruthy();
   await userEvent.click(menu());
-  await expect.poll(() => host.querySelectorAll("#guest-nav li").length).toBe(4);
+  await expect.poll(() => host.querySelectorAll("#guest-nav li").length).toBe(5);
   const parts = [...host.querySelectorAll("#guest-nav li")].map((li) => [...li.querySelectorAll("span")].map((x) => x.getBoundingClientRect()));
   const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   const overlaps = parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => a.some((x) => b.some((y) => hit(x, y)))));
@@ -767,7 +768,7 @@ test("G4: Together in the menu and shortcuts between Memories and Wishes, its ow
   await expect.poll(() => host.querySelector('nav[aria-label="Sections"]')).toBeTruthy();
   expect([...host.querySelectorAll('nav[aria-label="Sections"] a')].map((a) => a.textContent)).toEqual(["Memories", "Together", "Wishes"]);
   await userEvent.click(menu());
-  expect([...host.querySelectorAll("#guest-nav li")].map((li) => li.textContent)).toEqual(["Home", "Memories", "Together", "Wishes", "Settings"]);
+  expect([...host.querySelectorAll("#guest-nav li")].map((li) => li.textContent)).toEqual(["Home", "Memories", "Together", "Wishes", "Sign in", "Settings"]); // T3.6b: Sign in before Settings
   await userEvent.click(item("Together"));
   await expect.poll(() => heading()?.textContent).toBe("Together");
   expect(location.pathname).toBe("/g/together");
@@ -1084,7 +1085,7 @@ test("G6: Send checks the fields and focuses the first problem; a sent wish show
   await send();
   await expect.poll(() => sheet()?.querySelector("h2")?.textContent).toBe("Wish sent!");
   const [post] = to("/api/guest/wish");
-  expect(post.body).toEqual({ submission_id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: "  [GUEST]  ", body: "[WISH_TEXT]", lang: "en", consent: 1 });
+  expect(post.body).toEqual({ submission_id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: "  [GUEST]  ", body: "[WISH_TEXT]", lang: "en", consent: PRIVACY.version });
   await expect.poll(() => document.activeElement).toBe(sheet()!.querySelector("h2")); // focus follows the render
   expect(sheet()!.textContent).toContain("Thank you! [PARTNER_A] & [PARTNER_B] will read it soon.");
   expect(sheet()!.textContent).not.toContain("[WISH_TEXT]");
@@ -1396,7 +1397,7 @@ test("G6 consent: unticked by default; Send says so after the field errors and f
   expect(sheet()!.textContent).not.toContain("Tick the box to send your wish.");
   await userEvent.click(inSheet("Send wish"));
   await expect.poll(() => to("/api/guest/wish").length).toBe(1);
-  expect(to("/api/guest/wish")[0].body.consent).toBe(1);
+  expect(to("/api/guest/wish")[0].body.consent).toBe(PRIVACY.version);
   await expect.poll(() => sheet()?.querySelector("h2")?.textContent).toBe("Wish sent!");
   await userEvent.click(inSheet("Back to the wishes"));
   await userEvent.click(wishButton());
@@ -1424,7 +1425,7 @@ test("P1 from G6: the link opens the notice over the form without ticking; Back 
   await expect.poll(() => privacy()).not.toBeNull();
   expect(consent().checked).toBe(true); // the link inside the label does not toggle the box
   expect(privacy()!.querySelector("#privacy-title")?.textContent).toBe("Privacy & cookies");
-  expect(privacy()!.textContent).toContain("Last updated 2026-11-27");
+  expect(privacy()!.textContent).toContain(`Last updated ${PRIVACY.updated}`);
   expect(privacy()!.textContent).not.toMatch(/PARTNER/); // never says whose page it is (§3.3)
   expect(privacy()!.querySelector("table caption")?.textContent).toBe("Cookies and browser storage");
   expect(privacy()!.querySelectorAll("tbody th[scope=row]").length).toBeGreaterThan(0);

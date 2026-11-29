@@ -1,10 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { COPY, type CopyKey } from "../app/copy";
 import styles from "./login.module.css";
 
 // O1 (owner UI): a plain form post to /api/owner/login, so it also works before scripts load.
 // Offline, the submit is held so the typed fields stay and nothing claims success.
+// T3.6b (privacy design §4.3): "Keep me signed in", unticked, between the password controls and Sign in, posted as keep.
+const both = (key: CopyKey) => COPY[key].join(" / ");
+
 export function LoginForm({ next, failed }: { next: string; failed: boolean }) {
   const [show, setShow] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -34,12 +38,20 @@ export function LoginForm({ next, failed }: { next: string; failed: boolean }) {
       </label>
       <label className={styles.field}>
         Password
-        <input name="password" type={show ? "text" : "password"} autoComplete="current-password" required className={styles.input} />
+        <input id="password" name="password" type={show ? "text" : "password"} autoComplete="current-password" required className={styles.input} />
       </label>
-      <label className={styles.check}>
-        <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-        Show password / Hiện mật khẩu
-      </label>
+      <button type="button" className={styles.show} aria-pressed={show} aria-controls="password" onClick={() => setShow(!show)}>
+        {both("login.show")}
+      </button>
+      <div>
+        <label className={styles.check}>
+          <input type="checkbox" name="keep" aria-describedby="keep-help" />
+          {both("login.keep")}
+        </label>
+        <p id="keep-help" className={styles.help}>
+          {both("login.keepHelp")}
+        </p>
+      </div>
       <button type="submit" className={styles.button}>
         Sign in / Đăng nhập
       </button>

@@ -46,3 +46,29 @@ test("the link is escaped in the HTML part", () => {
   expect(mail.html).toContain("&amp;x=&quot;&lt;b&gt;&quot;");
   expect(mail.html).not.toContain("<b>");
 });
+
+// T3.6b (token flow §11, Q169): the verification and reset mails carry only their own link (the secret in its fragment)
+// and when it stops working, in the page's zone; no page name, memory text or other token; plain greeting.
+const JOIN = "https://vegenus.example.test/join/verify#" + "S".repeat(43);
+test("the verification mail: its link, the expiry in the page's zone, both languages", () => {
+  const en = renderMail("join", { lang: "en", until: "2026-11-28T10:30:00.000Z", timezone: "Asia/Ho_Chi_Minh" }, JOIN);
+  expect(en.subject).toBe("Confirm your email");
+  expect(en.text.startsWith("Hi,\n\n")).toBe(true);
+  expect(en.text).toContain(JOIN);
+  expect(en.text).toMatch(/November 28, 2026.*5:30/);
+  expect(en.text).not.toContain("own this page");
+  const vi = renderMail("join", { lang: "vi", until: "2026-11-28T10:30:00.000Z", timezone: "UTC" }, JOIN);
+  expect(vi.subject).toBe("X\u00e1c nh\u1eadn email c\u1ee7a b\u1ea1n");
+  expect(vi.text).toMatch(/10:30/);
+  for (const part of [vi.subject, vi.text, vi.html]) expect(part).toBe(part.normalize("NFC"));
+});
+
+test("the reset mail: its link and expiry, both languages", () => {
+  const link = "https://vegenus.example.test/signin/reset#" + "a".repeat(56);
+  const en = renderMail("reset", { lang: "en", until: "2026-11-28T10:30:00.000Z", timezone: "UTC" }, link);
+  expect(en.subject).toBe("Reset your password");
+  expect(en.text).toContain(link);
+  expect(en.html).toContain(`<a href="${link}">`);
+  expect(en.text).toMatch(/10:30/);
+  expect(renderMail("reset", { lang: "vi", until: "2026-11-28T10:30:00.000Z", timezone: "UTC" }, link).subject).toBe("\u0110\u1eb7t l\u1ea1i m\u1eadt kh\u1ea9u");
+});

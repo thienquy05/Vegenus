@@ -1,11 +1,12 @@
 // Guest token (design 1 §3, §4; T1.5a). The cookie carries the token itself, HttpOnly, and the database
 // re-checks it on every call through guest_open, so a rotated token or a Private page fails on the next request.
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { cookies } from "next/headers";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { NextResponse, type NextRequest } from "next/server";
-import { sameOrigin } from "./auth";
+import { hasSessionCookie as hasSession, isMember, requestAuth, sameOrigin, supabaseAuth } from "./auth";
 import { signObjects } from "./storage-admin";
 import { normalizeVanity, vanityReason } from "./vanity";
 
@@ -47,6 +48,7 @@ export type GuestSummary = {
     lang: Lang; body: string | null; lang_alt: Lang | null; body_alt: string | null; start_date: string | null;
     picks: GuestMediaRef[];
   } | null;
+  account?: { display_name: string | null } | null; // T3.6b: the signed-in Member reading this page, else null
 };
 
 // guest_open runs as anon (design 3 §3.9); rpc() sends the token in a POST body, never in a URL.
@@ -57,28 +59,47 @@ const anon = () =>
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-// Who reads (T3.1pc, Q155): a guest token (guest_* functions), or a visitor naming a Published page at /p/<name>
-// (public_* functions, same arguments after the first).
-export type Cred = string | { page: string };
-const read = (name: string, cred: Cred, args: object = {}) =>
-  typeof cred === "string"
-    ? anon().rpc(`guest_${name}`, { token: cred, ...args })
-    : anon().rpc(`public_${name}`, { page_selector: cred.page, ...args });
+// Who reads (T3.1pc, Q155): a guest token (guest_* functions), a visitor naming a Published page at /p/<name>
+// (public_* functions, same arguments after the first), or a signed-in Member (T3.6b: account_* functions through the
+// Member's own session, which name the page themselves).
+export type Cred = string | { page: string }; // what the browser sends (src/app/g/views.tsx)
+export type Reader = Cred | { account: SupabaseClient };
+const read = (name: string, cred: Reader, args: object = {}) =>
+  typeof cred === "string" ? anon().rpc(`guest_${name}`, { token: cred, ...args })
+  : "account" in cred ? cred.account.rpc(`account_${name}`, args)
+  : anon().rpc(`public_${name}`, { page_selector: cred.page, ...args });
+
+// A Member's validated session, or null (no session cookie: Auth is not asked; an owner's session is no Member's).
+async function member(client: SupabaseClient) {
+  try {
+    const { data } = await client.auth.getUser();
+    return isMember(data.user) ? client : null;
+  } catch {
+    return null; // shortcut: an Auth outage reads as no Member (the not-available answer), retried on the next request
+  }
+}
 export const isPageName = (value: unknown): value is string =>
   typeof value === "string" && vanityReason(value) === null && normalizeVanity(value) === value;
 
-export async function guestOpen(cred: Cred): Promise<GuestSummary | null> {
+export async function guestOpen(cred: Reader): Promise<GuestSummary | null> {
   const { data, error } = await read("open", cred);
   if (error) throw new Error("guest_open failed");
   return data as GuestSummary | null;
 }
 
-// Every guest page starts with this. Without a working token cookie: back to the tap notice (G-E1).
+// Every guest page starts with this. A working token cookie wins; else a signed-in Member's own page (T3.6b); else back
+// to the tap notice (G-E1). account names the Member only on the Member's own page: account_open builds the same summary,
+// so an equal one is the same page.
 export async function requireGuest(): Promise<GuestSummary> {
-  const token = (await cookies()).get(GUEST_COOKIE)?.value;
-  const summary = isToken(token) ? await guestOpen(token) : null;
+  const jar = await cookies();
+  const token = jar.get(GUEST_COOKIE)?.value;
+  const account = hasSession(jar.getAll().map((c) => c.name)) ? await member(supabaseAuth({ getAll: () => jar.getAll() }, true, false)) : null;
+  const own = account ? ((await account.rpc("account_open")).data as GuestSummary | null) : null;
+  const byToken = isToken(token) ? await guestOpen(token) : null;
+  const summary = byToken ?? own;
   if (!summary) redirect("/g");
-  return summary;
+  const { account: name = null, ...ownPage } = own ?? {};
+  return { ...summary, account: own && (!byToken || isDeepStrictEqual(ownPage, byToken)) ? name : null };
 }
 
 // Every /p/<name> page starts with this: a Published page by its exact name, else the ordinary not-found (owner UI
@@ -105,7 +126,7 @@ const MEDIA_SECONDS = 300; // Q29
 // Signed URLs by media id for the ids guest_media admits (design 1 §5, owner 2026-11-26): the database runs the
 // publication checks as anon and returns the paths; only those are signed. An id that does not qualify, or a file
 // Storage cannot sign, is absent. A database or Storage failure throws; no message holds the token.
-export async function guestMedia(cred: Cred, ids: string[], variant: GuestVariant): Promise<Record<string, string>> {
+export async function guestMedia(cred: Reader, ids: string[], variant: GuestVariant): Promise<Record<string, string>> {
   const { data, error } = await read("media", cred, { ids, variant });
   if (error || !data) throw new Error("guest_media failed");
   const rows = data as { media_id: string; bucket: string; path: string }[];
@@ -127,20 +148,33 @@ export async function guestMedia(cred: Cred, ids: string[], variant: GuestVarian
 // the visit runs from memory (cookies blocked, design 1 §4, E30), which may still send an old cookie it cannot replace,
 // else from the HttpOnly cookie. A visitor at /p/<name> sends the page's name instead (T3.1pc), which wins over any old
 // cookie; a name that is not a valid normalized one reads nothing.
-export async function guestRequest(request: NextRequest) {
-  if (!sameOrigin(request) || request.headers.get("x-vegenus-guest") !== "1") return null;
-  const body = await request.json().catch(() => null);
+// With no token, or one that no longer opens the page while a session cookie is present, a signed-in Member reads its
+// own page (T3.6b).
+export async function guestRequest(request: NextRequest): Promise<{ body: Awaited<ReturnType<typeof guestBody>>; cred: Reader | null } | null> {
+  const body = await guestBody(request);
+  if (body === undefined) return null;
   const cookie = request.cookies.get(GUEST_COOKIE)?.value;
-  const cred: Cred | null =
-    body?.page !== undefined ? (isPageName(body.page) ? { page: body.page } : null)
-    : isToken(body?.token) ? (body.token as string) : isToken(cookie) ? cookie : null;
-  return { body, cred };
+  if (body?.page !== undefined) return { body, cred: isPageName(body.page) ? { page: body.page as string } : null };
+  const token = isToken(body?.token) ? (body.token as string) : isToken(cookie) ? cookie : null;
+  if (!hasSession(request.cookies.getAll().map((c) => c.name)) || (token && (await guestOpen(token).catch(() => true)))) {
+    return { body, cred: token }; // a failed check leaves the token, so the route's own read answers retryable
+  }
+  const account = await member(await requestAuth(request.nextUrl.protocol === "https:"));
+  return { body, cred: account ? { account } : null };
+}
+
+// Every guest call (also sign-up and sign-in, T3.6b): same origin and the guest header, else undefined (403); the JSON
+// body, or null when there is none.
+export async function guestBody(request: NextRequest) {
+  if (!sameOrigin(request) || request.headers.get("x-vegenus-guest") !== "1") return undefined;
+  const body = await request.json().catch(() => null);
+  return body && typeof body === "object" && !Array.isArray(body) ? body : null;
 }
 
 // An empty answer is either nothing published or a token that no longer opens the page (rotated, Private, page gone):
 // only the second is the not-available answer, so an open visit learns that access is gone (token flow §6). A section
 // turned off is the same answer as for its address (E5).
-export async function stillOpen(cred: Cred, section?: string) {
+export async function stillOpen(cred: Reader, section?: string) {
   const summary = await guestOpen(cred);
   return summary !== null && (!section || summary.sections.includes(section as GuestSummary["sections"][number]));
 }
@@ -155,21 +189,21 @@ export function guestAnswer(body: object | null, status: number) {
 // A section's published items (design 1 §5 guest_list), 50 per page after the (sort_order, id) cursor. Empty for a
 // dead token, a page that is not live or a disabled section (E5, E6). Throws on a database failure.
 export type ListSection = "memories" | "together";
-export async function guestList(cred: Cred, section: ListSection, after: { sort: number; id: string } | null) {
+export async function guestList(cred: Reader, section: ListSection, after: { sort: number; id: string } | null) {
   const { data, error } = await read("list", cred, { section, after_sort: after?.sort ?? null, after_id: after?.id ?? null });
   if (error || !data) throw new Error("guest_list failed");
   return data as Record<string, unknown>[];
 }
 
 // Approved wishes, newest first, 50 per page before the (created_at, id) cursor (Q34d: never a pending one).
-export async function guestWishes(cred: Cred, after: { created_at: string; id: string } | null) {
+export async function guestWishes(cred: Reader, after: { created_at: string; id: string } | null) {
   const { data, error } = await read("guestbook_list", cred, { after_created_at: after?.created_at ?? null, after_id: after?.id ?? null });
   if (error || !data) throw new Error("guest_guestbook_list failed");
   return data as Record<string, unknown>[];
 }
 
 // One published item for G3 (T3.1c), or null when the token, page, section or publication does not admit it.
-export async function guestItem(cred: Cred, id: string) {
+export async function guestItem(cred: Reader, id: string) {
   const { data, error } = await read("item", cred, { item_id: id });
   if (error || !data) throw new Error("guest_item failed");
   return ((data as Record<string, unknown>[])[0] ?? null) as Record<string, unknown> | null;

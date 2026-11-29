@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { expect, test } from "vitest";
+import { KEEP_COOKIE } from "./auth";
 import { DEVICE_COOKIE, GUEST_COOKIE } from "./guest";
 import { NOTICE, PREFS_KEY, PRIVACY } from "./privacy";
 
@@ -44,10 +45,36 @@ test("the storage table names what the code sets (design §2: the final names co
   const names = NOTICE.table.rows.map((row) => row[0][0]);
   for (const name of [GUEST_COOKIE, DEVICE_COOKIE, PREFS_KEY]) expect(names.some((n) => n.startsWith(name))).toBe(true);
   expect(readFileSync("src/app/g/guest-app.tsx", "utf8")).toMatch(/localStorage\.setItem\(PREFS_KEY/); // the key the guest app writes
+  expect(readFileSync("src/app/g/account.tsx", "utf8")).toMatch(/const SAID = "vegenus_said"/); // T3.6b: the one-shot line
   expect(names.join(" ")).not.toMatch(/vegenus\.prefs|name to confirm/);
-  // Owner, 2026-11-28: the table lists only what the site sets today; planned rows return with their features.
-  expect(names).toEqual([GUEST_COOKIE, DEVICE_COOKIE, "sb-…-auth-token (owner)", "sb-…-auth-token.0, .1 …", `${PREFS_KEY} (local storage)`, "Guest link in memory", "Guest link in the address bar"]);
+  // Owner, 2026-11-28: the table lists only what the site sets today; planned rows return with their features. Q170b: the
+  // Member sign-in and "Keep me signed in" (T3.6b) set their cookies now; no PKCE code-verifier cookie is ever set (sign-in
+  // is by password, the reset link by token hash).
+  expect(names).toEqual([GUEST_COOKIE, DEVICE_COOKIE, "sb-…-auth-token (owner)", "sb-…-auth-token (Member)", "sb-…-auth-token.0, .1 …",
+    KEEP_COOKIE, `${PREFS_KEY} (local storage)`, "vegenus_said (session storage)", "Guest link in memory", "Guest link in the address bar"]);
   const table = pairs(NOTICE.table).flat().join(" ");
-  expect(table).not.toMatch(/Keep me signed in|Duy trì đăng nhập|invite|mã mời|intro|mở đầu|Settings|Cài đặt/);
+  expect(table).not.toMatch(/code-verifier|intro|mở đầu|Settings|Cài đặt/);
   expect(pairs(NOTICE).flat().join(" ")).not.toMatch(/Phase \d|Giai đoạn|proposed name|tên đề xuất|will be confirmed|sẽ được xác nhận/);
+});
+
+// Q170b (owner, 2026-11-28): the rows the Member features add, in both languages, and the version raised with its date.
+test("the table names the Member sign-in, Keep me signed in and the invite-code limit", () => {
+  const row = (name: string) => NOTICE.table.rows.find((r) => r[0][0] === name)!.flat().join(" ");
+  expect(row(KEEP_COOKIE)).toMatch(/Keep me signed in/);
+  expect(row(KEEP_COOKIE)).toMatch(/30 days from sign-in/);
+  expect(row(KEEP_COOKIE)).toMatch(/30 ngày kể từ khi đăng nhập/);
+  expect(row("sb-…-auth-token (Member)")).toMatch(/registered guest/);
+  expect(row("sb-…-auth-token (owner)")).toMatch(/30 days from sign-in/);
+  expect(row(DEVICE_COOKIE)).toMatch(/invite-code tries/);
+  expect(row(DEVICE_COOKIE)).toMatch(/mã mời/);
+  expect(PRIVACY).toEqual({ version: 2, updated: "2026-11-28" });
+});
+
+// Re-review: the sign-in rows say the session is necessary and the 30 days need consent.
+test("the sign-in rows name the consent for the 30 days", () => {
+  for (const name of ["sb-…-auth-token (owner)", "sb-…-auth-token (Member)"]) {
+    const needed = NOTICE.table.rows.find((r) => r[0][0] === name)![5];
+    expect(needed).toEqual(["Strictly necessary for the session; the 30 days only with your consent (the checkbox).",
+      "Rất cần thiết cho phiên đăng nhập; 30 ngày chỉ khi bạn đồng ý (ô “Duy trì đăng nhập”)."]);
+  }
 });

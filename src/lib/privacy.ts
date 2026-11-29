@@ -4,7 +4,7 @@ export type Pair = readonly [en: string, vi: string];
 
 // The notice version and its date. The database requires this version with each wish (privacy_notice_version());
 // a change that needs new consent bumps both, in a new migration.
-export const PRIVACY = { version: 1, updated: "2026-11-27" } as const;
+export const PRIVACY = { version: 2, updated: "2026-11-28" } as const;
 
 // The guest's saved settings on the device (the table's row; guest-app writes it, /privacy reads its language).
 export const PREFS_KEY = "vegenus_prefs";
@@ -188,12 +188,12 @@ export const NOTICE = {
           "Cookie, HttpOnly, Secure, SameSite=Lax",
         ],
         [
-          "Our server, at the token exchange or when a wish is sent or limited.",
-          "Máy chủ của chúng tôi, khi đổi mã truy cập hoặc khi một lời chúc được gửi hay bị giới hạn.",
+          "Our server, at the token exchange, when a wish is sent or limited, or when an invite code is checked.",
+          "Máy chủ của chúng tôi, khi đổi mã truy cập, khi một lời chúc được gửi hay bị giới hạn, hoặc khi kiểm tra mã mời.",
         ],
         [
-          "A random ID only for the spam limit: 3 wishes per device per 24 hours. It identifies nothing outside this site.",
-          "Mã ngẫu nhiên chỉ để giới hạn spam: 3 lời chúc mỗi thiết bị trong 24 giờ. Mã không nhận dạng gì ngoài trang này.",
+          "A random ID only for spam limits: 3 wishes per device per 24 hours, and 5 wrong invite-code tries per device per hour. It identifies nothing outside this site.",
+          "Mã ngẫu nhiên chỉ để giới hạn spam: 3 lời chúc mỗi thiết bị trong 24 giờ, và 5 lần nhập sai mã mời mỗi thiết bị trong một giờ. Mã không nhận dạng gì ngoài trang này.",
         ],
         ["24 hours from its last use.", "24 giờ kể từ lần dùng cuối."],
         ["Strictly necessary: security.", "Rất cần thiết: bảo mật."],
@@ -210,12 +210,32 @@ export const NOTICE = {
         ],
         ["Keeps the couple signed in.", "Giữ cặp đôi đăng nhập."],
         [
-          "Until the browser closes.",
-          "Đến khi đóng trình duyệt.",
+          "Until the browser closes, or 30 days from sign-in when “Keep me signed in” is ticked.",
+          "Đến khi đóng trình duyệt, hoặc 30 ngày kể từ khi đăng nhập nếu chọn “Duy trì đăng nhập”.",
         ],
         [
-          "Strictly necessary: the couple's sign-in.",
-          "Rất cần thiết: đăng nhập của cặp đôi.",
+          "Strictly necessary for the session; the 30 days only with your consent (the checkbox).",
+          "Rất cần thiết cho phiên đăng nhập; 30 ngày chỉ khi bạn đồng ý (ô “Duy trì đăng nhập”).",
+        ],
+      ],
+      [
+        ["sb-…-auth-token (Member)", "sb-…-auth-token (Thành viên)"],
+        [
+          "Cookie, HttpOnly, Secure, SameSite=Lax",
+          "Cookie, HttpOnly, Secure, SameSite=Lax",
+        ],
+        [
+          "Supabase Auth, through our server.",
+          "Supabase Auth, qua máy chủ của chúng tôi.",
+        ],
+        ["Keeps a registered guest (Member) signed in.", "Giữ trạng thái đăng nhập cho khách đã đăng ký (Thành viên)."],
+        [
+          "Until the browser closes, or 30 days from sign-in when “Keep me signed in” is ticked.",
+          "Đến khi đóng trình duyệt, hoặc 30 ngày kể từ khi đăng nhập nếu chọn “Duy trì đăng nhập”.",
+        ],
+        [
+          "Strictly necessary for the session; the 30 days only with your consent (the checkbox).",
+          "Rất cần thiết cho phiên đăng nhập; 30 ngày chỉ khi bạn đồng ý (ô “Duy trì đăng nhập”).",
         ],
       ],
       [
@@ -237,8 +257,28 @@ export const NOTICE = {
           "Cùng thời hạn với cookie đăng nhập được chia nhỏ.",
         ],
         [
-          "Strictly necessary: the couple's sign-in.",
-          "Rất cần thiết: đăng nhập của cặp đôi.",
+          "Strictly necessary: the sign-in.",
+          "Rất cần thiết: đăng nhập.",
+        ],
+      ],
+      [
+        ["vegenus_keep", "vegenus_keep"],
+        [
+          "Cookie, HttpOnly, Secure, SameSite=Lax",
+          "Cookie, HttpOnly, Secure, SameSite=Lax",
+        ],
+        [
+          "Our server, only when “Keep me signed in” is ticked.",
+          "Máy chủ của chúng tôi, chỉ khi chọn “Duy trì đăng nhập”.",
+        ],
+        [
+          "Remembers which sign-in you asked to keep, so its cookie lasts beyond this browser session.",
+          "Nhớ lần đăng nhập bạn muốn duy trì, để cookie đăng nhập vẫn còn sau khi đóng trình duyệt.",
+        ],
+        ["30 days from sign-in; removed when you sign out.", "30 ngày kể từ khi đăng nhập; xóa khi bạn đăng xuất."],
+        [
+          "Set at your request: the sign-in you asked to keep.",
+          "Đặt theo yêu cầu của bạn: lần đăng nhập bạn muốn duy trì.",
         ],
       ],
       [
@@ -260,6 +300,17 @@ export const NOTICE = {
           "Strictly necessary: preferences the visitor sets.",
           "Rất cần thiết: lựa chọn khách cài đặt.",
         ],
+      ],
+      [
+        ["vegenus_said (session storage)", "vegenus_said (lưu trữ phiên)"],
+        ["Browser storage, never sent", "Lưu trong trình duyệt, không gửi đi"],
+        ["The page, at sign-in or sign-out.", "Trang này, khi đăng nhập hoặc đăng xuất."],
+        ["Shows “You’re signed in/out.” on the next page.", "Hiện “Bạn đã đăng nhập/đăng xuất.” ở trang tiếp theo."],
+        [
+          "Removed when that page opens, at most until the tab closes.",
+          "Xóa khi trang đó mở, chậm nhất là khi đóng thẻ.",
+        ],
+        ["Strictly necessary.", "Rất cần thiết."],
       ],
       [
         ["Guest link in memory", "Liên kết khách trong bộ nhớ"],
