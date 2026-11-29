@@ -16,6 +16,8 @@ const SHARE_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000ec";
 const SHARE_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000ed";
 const WORDING_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000ee";
 const WORDING_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000ef";
+const EMAIL_PAGE_CHROMIUM = "00000000-0000-0000-0000-0000000000f0";
+const EMAIL_PAGE_WEBKIT = "00000000-0000-0000-0000-0000000000f1";
 
 // Local Supabase only (playwright.config.ts): synthetic owner accounts, a clean login limiter, and a
 // per-run password for vegenus_server, which the migration creates without login (design 3 §3.9).
@@ -50,7 +52,7 @@ export default async function globalSetup() {
 
   // Closed registration: accounts exist only because the owner (here: this setup) creates them.
   const admin = createClient(SUPABASE_URL!, SUPABASE_SECRET_KEY!).auth.admin;
-  for (const name of ["chromium", "webkit", "chromium-limited", "webkit-limited", "visibility-chromium", "visibility-webkit", "setup-chromium", "setup-webkit", "home-chromium", "home-webkit", "usage-chromium", "usage-webkit", "share-chromium", "share-webkit", "wording-chromium", "wording-webkit"]) {
+  for (const name of ["chromium", "webkit", "chromium-limited", "webkit-limited", "visibility-chromium", "visibility-webkit", "setup-chromium", "setup-webkit", "home-chromium", "home-webkit", "usage-chromium", "usage-webkit", "share-chromium", "share-webkit", "wording-chromium", "wording-webkit", "email-chromium", "email-webkit"]) {
     const { error } = await admin.createUser({
       email: `owner-${name}@example.test`,
       password: "placeholder-password-1",
@@ -68,7 +70,8 @@ export default async function globalSetup() {
   // T2.4: a third set for e2e/owner-home.spec.ts, since a page has one Home. T2.5b: a fourth for
   // e2e/owner-usage.spec.ts, whose storage budget it changes. T2.6b: a fifth for e2e/owner-share.spec.ts, whose links,
   // visibility and sections the O8 and O9 screens change. T3.8b: a sixth for e2e/owner-wording.spec.ts, whose wording
-  // it publishes (each run recreates the page, which seeds the examples again).
+  // it publishes (each run recreates the page, which seeds the examples again). T3.10: a seventh for
+  // e2e/owner-email.spec.ts, whose email settings it saves (recreating the page drops them).
   for (const [id, name] of [
     [ROTATION_PAGE_CHROMIUM, "chromium"],
     [ROTATION_PAGE_WEBKIT, "webkit"],
@@ -82,6 +85,8 @@ export default async function globalSetup() {
     [SHARE_PAGE_WEBKIT, "share-webkit"],
     [WORDING_PAGE_CHROMIUM, "wording-chromium"],
     [WORDING_PAGE_WEBKIT, "wording-webkit"],
+    [EMAIL_PAGE_CHROMIUM, "email-chromium"],
+    [EMAIL_PAGE_WEBKIT, "email-webkit"],
   ]) {
     await sql`delete from public.pages where id = ${id}`;
     await sql`insert into public.pages (id, theme, default_lang, visibility, timezone, copy_published_at, setup_completed_at, label_a, label_b)

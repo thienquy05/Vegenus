@@ -3,7 +3,7 @@ begin;
 select plan(11);
 
 select tables_are('public', array['pages', 'page_sections', 'memberships', 'guest_tokens', 'items', 'guestbook_entries', 'rate_limit_hits',
-  'copy_keys', 'page_copy', 'item_tombstones', 'media', 'media_variants', 'upload_reservations', 'storage_deletions', 'home_picks', 'job_runs', 'settings_saves', 'page_vanity_names', 'retired_vanity_names'], 'the T1.3, T1.4, T2.7, T2.2, T2.3a, T2.4, T2.5, T2.6 and T3.1p tables exist');
+  'copy_keys', 'page_copy', 'item_tombstones', 'media', 'media_variants', 'upload_reservations', 'storage_deletions', 'home_picks', 'job_runs', 'settings_saves', 'page_vanity_names', 'retired_vanity_names', 'page_email_settings', 'email_log', 'email_suppressions'], 'the T1.3, T1.4, T2.7, T2.2, T2.3a, T2.4, T2.5, T2.6, T3.1p and T3.10 tables exist');
 
 select ok(exists (
   select 1 from pg_roles where rolname = 'vegenus_server'
@@ -19,12 +19,13 @@ select is((
 -- `pages` is the tenant itself: its `id` is the page id. `rate_limit_hits` is operational (design 3 §1).
 -- `copy_keys` is reference data shared by every page (design 3 §3.12). `job_runs` is operational: the daily job runs for
 -- every page at once (design 3 §3.9, Q145). `retired_vanity_names` outlives the page it came from (only fingerprints of
--- deleted pages' addresses, owner decision 2026-11-27).
+-- deleted pages' addresses, owner decision 2026-11-27). `email_suppressions` is keyed by an address hash: a bounce
+-- stops mail to that address from every page (design 3 §3.7, T3.10).
 select is((
   select array_agg(c.relname::text order by c.relname) from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
     and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'page_id' and not a.attisdropped)
-    and c.relname <> all (array['pages', 'rate_limit_hits', 'copy_keys', 'job_runs', 'retired_vanity_names']::name[])
+    and c.relname <> all (array['pages', 'rate_limit_hits', 'copy_keys', 'job_runs', 'retired_vanity_names', 'email_suppressions']::name[])
 ), null, 'every table has page_id or is a listed exception');
 
 select is((
@@ -50,14 +51,14 @@ select is((
 select is((
   select array_agg(p.proname::text order by p.proname) from pg_proc p
   where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
-), array['owner_copy_accept_defaults', 'owner_copy_drafts', 'owner_copy_get', 'owner_copy_publish', 'owner_copy_save', 'owner_home_get', 'owner_home_photos', 'owner_home_save', 'owner_item_delete', 'owner_item_get', 'owner_item_save', 'owner_item_set_status', 'owner_items_list', 'owner_media_delete', 'owner_media_readable', 'owner_page', 'owner_rotate_token', 'owner_save_page', 'owner_save_sections', 'owner_save_settings', 'owner_set_visibility', 'owner_token_shown', 'owner_upload_admitted', 'owner_upload_begin', 'owner_upload_cancel', 'owner_upload_complete', 'owner_upload_files', 'owner_usage', 'owner_wish_delete', 'owner_wish_moderate', 'owner_wishes'],
+), array['owner_copy_accept_defaults', 'owner_copy_drafts', 'owner_copy_get', 'owner_copy_publish', 'owner_copy_save', 'owner_email_get', 'owner_email_save', 'owner_email_target', 'owner_home_get', 'owner_home_photos', 'owner_home_save', 'owner_item_delete', 'owner_item_get', 'owner_item_save', 'owner_item_set_status', 'owner_items_list', 'owner_media_delete', 'owner_media_readable', 'owner_page', 'owner_rotate_token', 'owner_save_page', 'owner_save_sections', 'owner_save_settings', 'owner_set_visibility', 'owner_token_shown', 'owner_upload_admitted', 'owner_upload_begin', 'owner_upload_cancel', 'owner_upload_complete', 'owner_upload_files', 'owner_usage', 'owner_wish_delete', 'owner_wish_moderate', 'owner_wishes'],
   'authenticated executes only the owner functions (account_* come in T3.6)');
 
 select is((
   select array_agg(p.proname::text order by p.proname) from pg_proc p
   where p.pronamespace = 'public'::regnamespace and has_function_privilege('vegenus_server', p.oid, 'execute')
-), array['guest_exchange_attempt', 'guest_guestbook_post', 'health_ok', 'login_attempt', 'public_guestbook_post', 'worker_deletion_done', 'worker_due_deletions', 'worker_expire_uploads', 'worker_job_record', 'worker_purge_wishes', 'worker_reconcile'],
-  'vegenus_server executes only the login and exchange limiters, the wish posts (T3.2), the storage worker and wish purge, its run record and health');
+), array['guest_exchange_attempt', 'guest_guestbook_post', 'health_ok', 'login_attempt', 'public_guestbook_post', 'worker_deletion_done', 'worker_due_deletions', 'worker_email_claim', 'worker_email_pages', 'worker_email_result', 'worker_email_suppress', 'worker_email_sweep', 'worker_expire_uploads', 'worker_job_record', 'worker_purge_wishes', 'worker_reconcile'],
+  'vegenus_server executes only the login and exchange limiters, the wish posts (T3.2), the storage worker and wish purge, its run record and health, and the email job (T3.10)');
 
 select is((
   select array_agg(p.oid::regprocedure::text) from pg_proc p

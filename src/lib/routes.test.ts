@@ -117,3 +117,11 @@ test("the Published page addresses are visitor routes with crawler URLs", () => 
   expect(paths.map((path) => ROUTES[path])).toEqual(paths.map(() => "visitor"));
   for (const path of paths) expect(CRAWL_URLS[path]).toMatch(/^\/p\/no-such-page(\/|$)/);
 });
+
+// T3.10: O14's routes are owner handlers; the provider's event webhook is a machine handler (signed, design 1 §9).
+test("the email routes are classed", () => {
+  for (const path of ["/api/owner/email", "/api/owner/email/get", "/api/owner/email/test"]) {
+    expect([ROUTES[path], HANDLER_METHODS[path]], path).toEqual(["owner", ["POST"]]);
+  }
+  expect([ROUTES["/api/email/webhook"], HANDLER_METHODS["/api/email/webhook"]]).toEqual(["machine", ["POST"]]);
+});

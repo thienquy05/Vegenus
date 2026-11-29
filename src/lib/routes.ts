@@ -2,7 +2,7 @@
 // needs a class here; `npm run build` fails otherwise (scripts/check-routes.ts, E32).
 // The class names the handler check the route starts with: requireOwner(), requireMachine(), and for guest
 // pages requireGuest() (a guest route handler checks the token itself, since requireGuest() redirects);
-// `public` routes need none.
+// `public` routes need none. A `machine` route checks the cron secret (requireMachine) or a provider signature.
 // `visitor` pages (T3.1pc) start with requireVisitor(): a Published page by name, else the ordinary not-found.
 export type RouteClass = "public" | "guest" | "visitor" | "owner" | "machine";
 
@@ -67,10 +67,15 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/owner/copy": "owner",
   "/api/owner/copy/get": "owner",
   "/api/owner/copy/publish": "owner",
+  "/api/owner/email": "owner",
+  "/api/owner/email/get": "owner",
+  "/api/owner/email/test": "owner",
   // No credentials by design: 200 or 503 with an empty body for the scheduled GitHub check (Q145 6).
   "/api/health": "public",
   // Daily Vercel cron: the CRON_SECRET bearer (requireMachine: src/lib/machine.ts).
   "/api/cron/storage": "machine",
+  // The mail provider's events (T3.10): its webhook signature (Svix), checked by the handler.
+  "/api/email/webhook": "machine",
 };
 
 // The methods each route handler exports. The crawler (e2e/routes.spec.ts) checks each one without
@@ -111,8 +116,12 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/owner/copy": ["POST"],
   "/api/owner/copy/get": ["POST"],
   "/api/owner/copy/publish": ["POST"],
+  "/api/owner/email": ["POST"],
+  "/api/owner/email/get": ["POST"],
+  "/api/owner/email/test": ["POST"],
   "/api/health": ["GET"],
   "/api/cron/storage": ["GET"],
+  "/api/email/webhook": ["POST"],
 };
 
 // E35: where login may send the owner afterwards. Only an exact owner page from this table (never a

@@ -86,3 +86,41 @@ export async function healthOk(): Promise<boolean> {
   const [row] = await sql`select public.health_ok() as ok`;
   return row.ok;
 }
+
+// T3.10 owner email (data model §3.7). The address reaches the database only as a keyed hash, trimmed and lowercased,
+// so a send and a provider's bounce report agree on it.
+const recipient = (address: string) => hmac(`recipient:${address.trim().toLowerCase()}`);
+export type EmailTemplate = "reminder" | "wish_digest" | "test";
+export type EmailTarget = { page_id: string; address: string; lang: Lang };
+export type EmailPage = EmailTarget & { pending: number; reminders: { key: string; date: string }[]; digest: string | null };
+export type EmailClaim =
+  | { status: "claimed"; id: string; wish_count?: number }
+  | { status: "duplicate" | "suppressed" | "cap_reached" }
+  | { status: "rate_limited"; retry_after: number };
+
+// Each finished page with its owner's target and its due reminders and digest.
+export async function emailPages(): Promise<EmailPage[]> {
+  const [row] = await sql`select public.worker_email_pages() as r`;
+  return row.r;
+}
+
+export async function claimEmail(key: string, page: string, template: EmailTemplate, address: string): Promise<EmailClaim> {
+  const [row] = await sql`select public.worker_email_claim(${key}, ${page}::uuid, ${template}::public.email_template, ${recipient(address)}) as r`;
+  return row.r;
+}
+
+// providerId: the provider's message id, or null for a failed attempt. Answers the row's new status.
+export async function emailResult(id: string, providerId: string | null): Promise<"sent" | "queued" | "failed" | null> {
+  const [row] = await sql`select public.worker_email_result(${id}::uuid, ${providerId}) as s`;
+  return row.s;
+}
+
+// Retention, then every row an earlier run left queued is failed, never resent. Answers how many it failed.
+export async function emailSweep(): Promise<number> {
+  const [row] = await sql`select public.worker_email_sweep() as n`;
+  return row.n;
+}
+
+export async function suppressAddress(address: string, reason: "bounce" | "complaint"): Promise<void> {
+  await sql`select public.worker_email_suppress(${recipient(address)}, ${reason}::public.suppression_reason)`;
+}

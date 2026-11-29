@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { runEmailJob } from "@/lib/email-job";
 import { machineAllowed } from "@/lib/machine";
 import { deletionDone, dueDeletions, expireUploads, jobRecord, purgeWishes, reconcile } from "@/lib/server-db";
 import { removeObjects } from "@/lib/storage-admin";
@@ -6,7 +7,8 @@ import { removeObjects } from "@/lib/storage-admin";
 // The daily storage job (T2.3c; design 3 §3.4; Q134), called by Vercel cron (vercel.json). Order: expire overdue
 // uploads, reconcile the buckets (queues orphans, corrects sizes), then delete the due files through the Storage API
 // and mark each deletion done only when the database confirms the object is gone, so a failure keeps the bytes charged.
-// Last, apart from that work, the wish purge (T3.2a, Q45): its failure is logged and never stops the storage run.
+// Last, apart from that work and whatever it did, the wish purge (T3.2a, Q45) and owner email (T3.10: reminders and the
+// wish digest; nothing while mail is not set up): each failure is logged and never changes the storage run or its answer.
 // It is also the keep-alive, and each run is recorded (T2.5a; Q145 3, 4): the health route and O10 read those rows.
 const answer = (body: object | null, status: number) => {
   const res = body ? NextResponse.json(body, { status }) : new NextResponse(null, { status });
@@ -18,10 +20,13 @@ const answer = (body: object | null, status: number) => {
 const BATCH = 500;
 // shortcut: 5 s per run for the storage calls, well inside a Hobby function's limit (unverified); revisit with real timings
 const STORAGE_WAIT_MS = 5_000;
+// Vercel's limit for this function; the email step stops starting sends at about 40 s (src/lib/email-job.ts).
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   if (!machineAllowed(request)) return answer(null, 403);
   const started = new Date();
+  let counts: { expired: number; orphans: number; resized: number; deleted: number; failed: number } | null = null;
   try {
     const expired = await expireUploads();
     const { orphans, resized } = await reconcile();
@@ -50,16 +55,19 @@ export async function GET(request: Request) {
     }
     // The log line is for the Vercel cron log; O10 and the health check read the recorded run.
     if (orphans || resized || failed) console.error("storage job needs attention", { orphans, resized, failed });
-    const counts = { expired, orphans, resized, deleted, failed };
     // A success that cannot be recorded throws to the catch below: without its row the run looks missed, so say 503.
     // shortcut: a reply lost after the row committed records a 503 too (O10 shows failed while health stays 200); accept, it heals on the next run
-    await jobRecord(started, failed ? "200-deletion-failed" : "200", counts);
-    // Rejected wishes 30 days after the decision; reported in the answer, not in the storage run record.
-    const wishesPurged = await purgeWishes().catch((error) => (console.error("wish purge failed", error), null));
-    return answer({ ...counts, wishes_purged: wishesPurged }, 200);
+    await jobRecord(started, failed ? "200-deletion-failed" : "200", { expired, orphans, resized, deleted, failed });
+    counts = { expired, orphans, resized, deleted, failed };
   } catch (error) {
     console.error("storage job failed", error);
     await jobRecord(started, "503", null).catch((recordError) => console.error("storage job record failed", recordError));
-    return answer(null, 503);
   }
+  // Rejected wishes 30 days after the decision; reported in the answer, not in the storage run record.
+  const wishesPurged = await purgeWishes().catch((error) => (console.error("wish purge failed", error), null));
+  // Logged by the error's code or name only: an error's text could carry an address.
+  const emails = await runEmailJob(started).catch(
+    (error) => (console.error("email job failed", (error as { code?: string })?.code ?? (error as Error)?.name), null),
+  );
+  return counts ? answer({ ...counts, wishes_purged: wishesPurged, emails }, 200) : answer(null, 503);
 }

@@ -280,12 +280,12 @@ Guest accounts hold no Zodiac data: the Zodiac section is about the couple, not 
 
 | Table | Columns | Notes |
 |---|---|---|
-| `page_email_settings` (PK `page_id`) | `reminder_lead_days smallint` (proposal 7), `digest_enabled bool` (default true) | O14. The recipient is the owner account's own email from `auth.users`, not a copy |
+| `page_email_settings` (PK `page_id`) | `reminder_lead_days smallint` 1-30 (default 7, owner 2026-11-28), `digest_enabled bool` (default true), `version` (moves only when the owner changes a setting), `last_wish_digest_at` (T3.10) | O14. The recipient is the owner account's own email from `auth.users`, not a copy |
 | `email_prefs` (PK `user_id`, FK `guest_accounts`) | `thank_you bool`, `updates bool` (default false, Q81), `consent_version smallint null`, `consent_at tstz null`, `unsubscribed_at tstz null` | phase B only |
 | `email_subscriptions` (Q81, S19a) | `id`, `page_id`, `email` (readable; needed to send), `address_hash` unique per page, `state` (`pending`, `active`, `unsubscribed`), `confirm_secret_hash`, `confirm_expires_at` (24 h), `unsubscribe_secret_hash`, `locale`, `source` (`wish`, `interaction`, `settings`), `consent_version smallint`, `consent_at`, `confirmed_at`, `created_at` | no account; the address is personal data: RLS with no anon access, never in logs, analytics or Git. Cap 50 active per page, checked at confirmation under the page row lock. Pending rows purge after 24 h |
 | `page_email_settings` addition | `notify_subscribers bool` (default false), `last_digest_at tstz null` | owner switch in O14; the digest job compares newly published items to `last_digest_at` |
 | `email_suppressions` (PK `address_hash`) | `reason` (`bounce`, `complaint`, `unsubscribe`), `created_at` | `address_hash` = HMAC-SHA-256 with a server secret, so a stolen table does not list addresses (E39) |
-| `email_log` | `id`, `page_id`, `dedupe_key text unique`, `template`, `recipient_hash`, `status` (`queued`, `sent`, `failed`, `suppressed`), `attempts`, `provider_id`, `sent_at` | never stores the address, the body, a token or memory text (design 1 §11). The daily cap counts today's rows |
+| `email_log` | `id`, `page_id`, `dedupe_key text unique` (`reminder:<item>:<date>`, `wish_digest:<page>:<local date>`, `test:<uuid>`; reused as the provider's `Idempotency-Key`), `template`, `recipient_hash`, `status` (`queued`, `sent`, `failed`, `suppressed`), `attempts` (0-2: one retry), `wish_count` (digest only, so a retry sends the same message), `provider_id`, `created_at`, `sent_at` | never stores the address, the body, a token or memory text (design 1 §11). The daily cap (90, one constant, under the provider's 100 a day) counts today's `queued` and `sent` rows per UTC day across all pages (the provider quota is per account); O14 shows the same number as "Used today" (T3.10) |
 
 ### 3.8 Operational tables (no page content; no `anon` or owner access)
 

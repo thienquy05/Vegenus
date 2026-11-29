@@ -14,6 +14,7 @@ import { ShareCard, ShareView } from "./share";
 import { VisibilityView } from "./visibility";
 import { SettingsView } from "./settings";
 import { WordingView } from "./wording";
+import { EmailView } from "./email-view";
 import { AttentionLine, Spoken, UsageCard, UsageView, useUsage } from "./usage";
 import { Wizard } from "./wizard";
 import { Wishes } from "./wishes";
@@ -52,6 +53,7 @@ type View =
   | { name: "visibility"; from: View | null; back?: boolean }
   | { name: "settings"; returnFocus?: string }
   | { name: "wording"; lang?: Lang }
+  | { name: "email" }
   | { name: "wishes" };
 
 type Props = {
@@ -669,6 +671,7 @@ export default function Owner({ wording }: { wording?: { lang?: Lang } } = {}) {
         offline={!online}
         returnFocus={view.returnFocus}
         onWording={() => setView({ name: "wording" })}
+        onEmail={() => setView({ name: "email" })}
         onBack={(snap) => {
           // O19's last accepted snapshot draws O2 at once; offline it stays there as Last known (CHECKS "Build contract").
           if (snap) setData((old) => ({ ...old, page: snap }));
@@ -693,6 +696,21 @@ export default function Owner({ wording }: { wording?: { lang?: Lang } } = {}) {
         offline={!online}
         lang={view.lang}
         onBack={() => setView({ name: "settings", returnFocus: "settings-wording-open" })}
+        onSetup={() => {
+          setStatus(null);
+          setView({ name: "dashboard" });
+          setWizard(true);
+        }}
+      />
+    );
+  }
+  // O14: opened from Settings; Back returns to Settings and its Open. Send times use the page's zone.
+  if (view.name === "email") {
+    return (
+      <EmailView
+        offline={!online}
+        zone={data.page?.timezone ?? "UTC"}
+        onBack={() => setView({ name: "settings", returnFocus: "settings-email-open" })}
         onSetup={() => {
           setStatus(null);
           setView({ name: "dashboard" });

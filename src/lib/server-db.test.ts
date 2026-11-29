@@ -8,7 +8,7 @@ vi.mock("postgres", () => ({
   default: () => (_strings: TemplateStringsArray, ...values: unknown[]) => (calls.push(values), [{ ok: true }]),
 }));
 process.env.VEGENUS_HMAC_SECRET = "test-secret";
-const { loginAllowed, postWish } = await import("./server-db");
+const { claimEmail, loginAllowed, postWish, suppressAddress } = await import("./server-db");
 
 const from = (ip: string) => new Request("http://localhost/api/owner/login", { headers: { "x-forwarded-for": ip } });
 const addressKey = async (ip: string, email: string) => {
@@ -24,7 +24,8 @@ test("the address budget is kept per client IP", async () => {
 });
 
 // Design 3 §3.9: the vegenus_server connection is used only by the server routes listed here.
-const ALLOWED = ["src/app/api/cron/storage/route.ts", "src/app/api/guest/session/route.ts", "src/app/api/guest/wish/route.ts", "src/app/api/health/route.ts", "src/app/api/owner/login/route.ts"];
+// T3.10: the email job (the daily step and the test send) and the bounce webhook.
+const ALLOWED = ["src/app/api/cron/storage/route.ts", "src/app/api/email/webhook/route.ts", "src/app/api/guest/session/route.ts", "src/app/api/guest/wish/route.ts", "src/app/api/health/route.ts", "src/app/api/owner/login/route.ts", "src/lib/email-job.ts"];
 
 test("only the listed routes import server-db", () => {
   const files = readdirSync("src", { recursive: true, encoding: "utf8" })
@@ -55,4 +56,22 @@ test("a wish carries keyed device and IP values, not the raw ones", async () => 
   expect(i2).toEqual(i1);
   expect(d3).toEqual(d1);
   expect(i3).not.toEqual(i1);
+});
+
+// T3.10 (E39, data model §3.7): an address reaches the database only as a keyed hash, the same for a send and a bounce
+// report however the provider spells it.
+test("a mail claim and a suppression carry the same keyed hash of the address, never the address", async () => {
+  await claimEmail("test:00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-00000000000a", "test", "owner@example.test");
+  const claim = calls.at(-1)!;
+  expect(claim.slice(0, 3)).toEqual(["test:00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-00000000000a", "test"]);
+  expect(claim.join("|")).not.toContain("owner@example.test");
+  await suppressAddress(" Owner@Example.TEST ", "bounce");
+  const suppression = calls.at(-1)!;
+  expect(suppression.join("|").toLowerCase()).not.toContain("owner@example.test");
+  expect(suppression).toContain("bounce");
+  const hash = (values: unknown[]) => values.find((v) => Buffer.isBuffer(v)) as Buffer;
+  expect(hash(claim)).toHaveLength(32);
+  expect(hash(suppression)).toEqual(hash(claim));
+  await claimEmail("test:00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-00000000000a", "test", "other@example.test");
+  expect(hash(calls.at(-1)!)).not.toEqual(hash(claim));
 });

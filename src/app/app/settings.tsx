@@ -91,8 +91,9 @@ function accept(st: State, page: Page, req: Req | null = null): State {
   return { ...st, snap: page, screen: "ready", edits, panels };
 }
 
-// returnFocus: the control focused once the first read draws (Back from O18). onWording opens O18 in this tab.
-export function SettingsView({ offline, onBack, onSetup, onWording, returnFocus }: { offline: boolean; onBack: (snap: Page | null) => void; onSetup: () => void; onWording: () => void; returnFocus?: string }) {
+// returnFocus: the control focused once the first read draws (Back from O18 or O14). onWording and onEmail open O18
+// and O14 in this tab.
+export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, returnFocus }: { offline: boolean; onBack: (snap: Page | null) => void; onSetup: () => void; onWording: () => void; onEmail: () => void; returnFocus?: string }) {
   const [st, setSt] = useState<State>({ screen: "loading", snap: null, edits: {}, panels: { names: READY, timezone: READY, theme: READY }, auth: null, authRead: null });
   // go: where Leave goes (O18 from its Settings entry); Back otherwise.
   const [dialog, setDialog] = useState<{ opener: string; go?: () => void } | null>(null);
@@ -693,6 +694,24 @@ export function SettingsView({ offline, onBack, onSetup, onWording, returnFocus 
                 </p>
                 <button id="settings-wording-open" type="button" className={s.secondary} aria-describedby="wording-panel-help" onClick={() => leave("settings-wording-open", onWording)}>
                   <L k="review.wording" />
+                </button>
+              </section>
+              <section id="email-panel" className={s.panel} aria-labelledby="email-panel-heading">
+                <h2 id="email-panel-heading">
+                  <T k="settings.email" />
+                </h2>
+                <p id="email-panel-help" className={s.small}>
+                  <T k="settings.emailHelp" />
+                </p>
+                <button
+                  id="settings-email-open"
+                  type="button"
+                  className={s.secondary}
+                  aria-labelledby="settings-email-open email-panel-heading"
+                  aria-describedby="email-panel-help"
+                  onClick={() => leave("settings-email-open", onEmail)}
+                >
+                  <L k="content.open" />
                 </button>
               </section>
             </>

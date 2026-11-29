@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { zoneFormat } from "@/lib/zone";
 import Owner from "./owner";
 
 vi.mock("next/navigation", () => {
@@ -572,4 +573,46 @@ test("a Reload answered with no page after an accepted one is access lost", asyn
   await userEvent.click(byId("reload-names"));
   await focused("settings-logout");
   expect(text("settings-error")).toContain("Access is no longer available.");
+});
+
+// T3.10: the Email panel opens O14 as a view of /app (`.design/email/`); Back returns to Settings, to Open.
+const EMAIL = {
+  ready: false, address: "owner@example.test", reminder_lead_days: 7, digest_enabled: true, version: 1, sent_today: 0, daily_cap: 90,
+  sends: [{ template: "reminder", status: "sent", attempts: 1, created_at: "2000-01-02T23:30:00Z", sent_at: "2000-01-02T23:31:00Z" }],
+};
+
+test("the Email panel opens O14 Email; its history uses the page's zone and Back returns to Settings and to Open", async () => {
+  serve({ "/api/owner/page": [page(), page(), page()], "/api/owner/email/get": [ok({ email: EMAIL })] });
+  owner();
+  await openSettings();
+  expect(text("email-panel")).toContain("Manage reminders, wish digests, and test emails.");
+  expect(text("settings-email-open")).toContain("Open");
+  expect(byId("settings-email-open").getAttribute("aria-labelledby")).toBe("settings-email-open email-panel-heading");
+  await userEvent.click(byId("settings-email-open"));
+  await focused("email-title");
+  await shown("email-lead");
+  expect(text("email-title")).toContain("Email");
+  expect(text("email-readiness")).toContain("Email isn’t set up yet.");
+  expect(text("email-history")).toContain(zoneFormat("2000-01-02T23:31:00Z", "Asia/Ho_Chi_Minh", "en", { dateStyle: "medium", timeStyle: "short" }));
+  expect(text("email-back")).toContain("Settings");
+  await userEvent.click(byId("email-back"));
+  await focused("settings-email-open");
+  expect(to("/api/owner/page")).toHaveLength(3); // Settings reads again on return
+});
+
+test("Open Email with unsaved Settings edits asks first: Stay keeps them, Discard opens O14", async () => {
+  serve({ "/api/owner/page": [page(), page()], "/api/owner/email/get": [ok({ email: EMAIL })] });
+  owner();
+  await openSettings();
+  await userEvent.click(byId("settings-theme-b_cosmic"));
+  await userEvent.click(byId("settings-email-open"));
+  await focused("dialog-cancel");
+  await userEvent.click(byId("dialog-cancel"));
+  await focused("settings-email-open");
+  expect(checked("settings-theme-b_cosmic")).toBe(true);
+  expect(to("/api/owner/email/get")).toHaveLength(0);
+  await userEvent.click(byId("settings-email-open"));
+  await userEvent.click(byId("dialog-act"));
+  await focused("email-title");
+  expect(to("/api/owner/email/get")).toHaveLength(1);
 });
