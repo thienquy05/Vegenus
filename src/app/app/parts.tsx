@@ -2,6 +2,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { SECTIONS } from "@/lib/setup";
 import { COPY, type CopyKey } from "./copy";
 import s from "./owner.module.css";
+import { requestSignal } from "@/lib/ui";
 
 // Inline text: the English part in lang="en", then the Vietnamese (the document is lang="vi"; Q118). vars fill the
 // copy's {name} slots, such as server numbers; a pair fills each language with its own (a date, a nested string).
@@ -82,10 +83,11 @@ const subscribe = (change: () => void) => {
 // navigator.onLine, kept current (design ruling R4); the server render assumes online.
 export const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
 
-// POST JSON to an owner route: its status and parsed body (null when there is none); status 0 when the network failed.
-export async function post<T>(url: string, body: object): Promise<{ status: number; body: T | null }> {
+// POST JSON to an owner route: its status and parsed body (null when there is none); status 0 when the network failed
+// or no answer came within `ms` (Q161).
+export async function post<T>(url: string, body: object, ms?: number): Promise<{ status: number; body: T | null }> {
   try {
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(url, { method: "POST", signal: requestSignal(ms), headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: res.status, body: await res.json().catch(() => null) };
   } catch {
     return { status: 0, body: null };

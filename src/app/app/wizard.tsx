@@ -14,6 +14,7 @@ import "../../../themes/a_dreamy/tokens.css";
 import "../../../themes/b_cosmic/tokens.css";
 import "../../../themes/c_cozy/tokens.css";
 import "../../../themes/d_elegant/tokens.css";
+import { requestSignal } from "@/lib/ui";
 
 // O3 setup wizard (owner UI "O2 and O3 revision for T2.1b"; Q114, Q121, Q124-Q126, Q128). Five steps: guests choose
 // the theme, so the owner never does. Each Next saves every field with the version it read (step 4 advances locally);
@@ -123,7 +124,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
   async function reread(mode: "choices" | "version" | "drafts"): Promise<Page | undefined> {
     setBusy("save.busy");
     try {
-      const res = await fetch("/api/owner/page", { method: "POST" });
+      const res = await fetch("/api/owner/page", { method: "POST", signal: requestSignal() });
       if (res.status === 401) return void signedOut();
       if (res.status === 403) return void setScreen("accessLost");
       if (!res.ok) throw new Error(String(res.status));
@@ -155,6 +156,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
     try {
       res = await fetch("/api/owner/setup", {
         method: "POST",
+        signal: requestSignal(),
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
@@ -201,6 +203,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
     try {
       const res = await fetch("/api/owner/finish", {
         method: "POST",
+        signal: requestSignal(),
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ expected_version: saved.version }),
       });

@@ -46,6 +46,10 @@ const DIALOGS = {
 
 const sizeOf = (p: Prepared) => Object.values(p).reduce((n: number, v) => n + (v instanceof Blob ? v.size : 0), 0);
 
+// Q161: confirming an upload waits longer than the shared request timeout, since the server first reads every stored
+// file of the item (up to 10 s each).
+const UPLOAD_COMPLETE_MS = 60_000;
+
 // XMLHttpRequest, not fetch: only it reports upload progress. A plain PUT with the file's type; the cache lifetime is
 // explicit so a replaced file is not served stale for long.
 function put(url: string, blob: Blob, onProgress: (loaded: number) => void, hold: (xhr: XMLHttpRequest) => void) {
@@ -262,7 +266,7 @@ export function Upload({ id, onBack, onSignedOut }: Props) {
       width: p.width,
       height: p.height,
       duration_ms: "duration_ms" in p ? p.duration_ms : null,
-    });
+    }, UPLOAD_COMPLETE_MS);
     if (!live()) return;
     if (r.status === 200) return saved(row);
     if (r.status === 404) {

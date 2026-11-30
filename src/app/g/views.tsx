@@ -6,6 +6,7 @@ import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
 import p from "../privacy/privacy.module.css";
 import { pickLang, type CopyKey, type Lang } from "./copy";
 import s from "./guest.module.css";
+import { requestSignal } from "@/lib/ui";
 
 type T = (key: CopyKey, vars?: Record<string, string | number>) => string;
 type Props = { summary: GuestSummary; lang: Lang; cred?: Cred; t: T; onGone: () => void };
@@ -19,6 +20,7 @@ export class NotFound extends Error {} // the item is gone while the page and se
 const send = (path: string, body: object, cred?: Cred) =>
   fetch(path, {
     method: "POST",
+    signal: requestSignal(),
     headers: { "content-type": "application/json", "x-vegenus-guest": "1" },
     body: JSON.stringify(cred === undefined ? body : typeof cred === "string" ? { ...body, token: cred } : { ...body, page: cred.page }),
   });
@@ -88,6 +90,7 @@ export async function post(path: string, body: object): Promise<Answer> {
   try {
     const res = await fetch(path, {
       method: "POST",
+      signal: requestSignal(),
       credentials: "same-origin",
       cache: "no-store",
       headers: { "content-type": "application/json", "x-vegenus-guest": "1" },
