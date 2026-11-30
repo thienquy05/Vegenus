@@ -1415,7 +1415,7 @@ test("G6 consent: an updated notice (409) unticks the box, asks again, keeps the
   await send();
   await expect.poll(() => sheet()!.textContent).toContain("We've updated the privacy notice. Please tick again.");
   expect(consent().checked).toBe(false);
-  expect(document.activeElement).toBe(consent());
+  await expect.poll(() => document.activeElement).toBe(consent()); // focus moves after the notice draws
   expect(field("wish-body").value).toBe("[WISH_TEXT]");
   expect(host.querySelector("#wish-gate-status")?.textContent).toBe("Load the current privacy notice before sending your wish.");
   await userEvent.click(consent());
