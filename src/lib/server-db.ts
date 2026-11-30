@@ -1,6 +1,7 @@
 // The only connection as vegenus_server (design 3 §3.9): writes made without a verified identity. Its
 // credentials are server-only; src/lib/server-db.test.ts fails if a module outside the routes that need it imports this.
 import { createHmac, randomBytes } from "node:crypto";
+import { isIPv6 } from "node:net";
 import postgres from "postgres";
 import type { Cred, Lang } from "./guest";
 import { inviteCodeHash, normaliseInviteCode } from "./invites";
@@ -12,8 +13,16 @@ const sql = postgres(process.env.VEGENUS_SERVER_DB_URL!, { max: 1, prepare: fals
 const hmac = (value: string) => createHmac("sha256", process.env.VEGENUS_HMAC_SECRET!).update(value).digest();
 
 // ponytail: the client IP is the first x-forwarded-for entry, which Vercel sets (unverified until the
-// first deploy); on another host this must change
-const clientIp = (request: Request) => request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+// first deploy); on another host this must change. Q163: an IPv6 address is keyed by its /64 (one home or phone
+// network), so every limit keyed on it counts that network once; an IPv4 address stays whole.
+const clientIp = (request: Request) => {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  if (!isIPv6(ip)) return ip;
+  const groups = (s = "") => s.split(":").filter(Boolean).flatMap((g) => (g.includes(".") ? ["0", "0"] : [g])); // a.b.c.d is 2 groups
+  const [head, tail] = ip.split("::").map(groups);
+  const all = tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
+  return all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
+};
 
 export async function exchangeAllowed(request: Request): Promise<boolean> {
   const [row] = await sql`select public.guest_exchange_attempt(${hmac(`ip:${clientIp(request)}`)}) as ok`;
