@@ -24,6 +24,28 @@ test("the address budget is kept per client IP", async () => {
   expect(await addressKey("192.0.2.1", "owner@vegenus.example")).toEqual(owner);
 });
 
+// Q163 (Phase 3 security gate): an IPv6 client is keyed by its /64, the block one home or phone network holds, so a
+// caller cannot get a fresh IP budget from every address of its own network; an IPv4 address stays whole.
+test("an IPv6 client is keyed by its /64, an IPv4 client by its whole address", async () => {
+  const ipKey = async (ip: string) => {
+    await loginAllowed(from(ip), "owner@vegenus.example");
+    return calls.at(-1)![0] as Buffer;
+  };
+  const net = await ipKey("2001:db8:0:1::5");
+  expect(await ipKey("2001:0db8:0000:0001:aaaa:bbbb:cccc:dddd")).toEqual(net);
+  expect(await ipKey("2001:DB8:0:1:ffff::1, 198.51.100.7")).toEqual(net);
+  expect(await ipKey("2001:db8:0:2::5")).not.toEqual(net);
+  expect(await ipKey("2001::db8:0:1:2:3:4")).toEqual(await ipKey("2001:0:db8:0:5:6:7:8")); // "::" early: the gap is one group
+  expect(await ipKey("2001::db8:1:1:2:3:4")).not.toEqual(await ipKey("2001:0:db8:0:5:6:7:8"));
+  expect(await ipKey("::ffff:192.0.2.1")).toEqual(await ipKey("192.0.2.1")); // an IPv4 client written the IPv6 way stays whole
+  expect(await ipKey("::ffff:192.0.2.1")).not.toEqual(await ipKey("::ffff:192.0.2.200"));
+  expect(await ipKey("fe80::1:2:3:4%a:b:c:d:e:f:g:h")).toEqual(await ipKey("fe80::9")); // a zone id is not part of the network
+  expect(await ipKey("::ffff:192.0.2.1%eth0")).not.toEqual(await ipKey("::ffff:192.0.2.200%eth0"));
+  expect(await ipKey("::192.0.2.1")).toEqual(await ipKey("192.0.2.1")); // the old IPv4-compatible form, too
+  expect(await ipKey("192.0.2.1")).not.toEqual(await ipKey("192.0.2.2"));
+  expect(await ipKey("not-an-address")).not.toEqual(await ipKey("not-an-address-2"));
+});
+
 // Design 3 §3.9: the vegenus_server connection is used only by the server routes listed here.
 // T3.10: the email job (the daily step and the test send) and the bounce webhook.
 // T3.6b: the sign-up, sign-in and reset routes and the Member mail. T3.7: subscribe, confirm and unsubscribe.
