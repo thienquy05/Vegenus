@@ -174,7 +174,7 @@ test("G24: account consent alone is posted with updates off and the shown notice
   expect(theme()).toBe("c_cozy");
   // Re-review 4: focus on the done line itself (the heading did not change), so it is read.
   await expect.poll(() => document.activeElement?.textContent).toContain("You’re in. Welcome.");
-  expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+  await expect.poll(() => document.activeElement?.getAttribute("tabindex")).toBe("-1");
 });
 
 test("G24: in progress, earlier account being removed and a server error keep the password and both choices for a retry", async () => {

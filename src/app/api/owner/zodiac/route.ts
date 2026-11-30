@@ -1,20 +1,22 @@
 import type { NextRequest } from "next/server";
 import { answer, dbFailure, isUuid, isVersion, ownerAuth } from "@/lib/owner-api";
 import { checkName } from "@/lib/setup";
-import { CALC_VERSION, chart, validBirth } from "@/lib/zodiac/chart";
+import { CALC_VERSION, chart, narrowing, validBirth } from "@/lib/zodiac/chart";
 import { seal } from "@/lib/zodiac/crypto";
-import { forOwner } from "@/lib/zodiac/owner";
+import { zodiacAnswer } from "@/lib/zodiac/owner";
 
 // Z1's save for one partner (data model §3.10 "Encryption"; PRD E40). The birth field picks the mode: absent keeps the
 // stored record, null clears it with every computed value (withdrawal), an object sets it. A set is validated, sealed
 // for the owner's page and slot and its chart computed here, so the database stores only ciphertext and values. A
-// missing key stores nothing (503). Nothing here logs the request or the record.
+// missing key stores nothing (503). show_details and hide_animal are the guest choices (T3.9b); the narrowing count is
+// stored for Publish's 14-day check. Nothing here logs the request or the record.
 export async function POST(request: NextRequest) {
   const auth = await ownerAuth(request);
   if (auth instanceof Response) return auth;
   const body = (await request.json().catch(() => null)) ?? {};
-  const { slot, base_version, label, request_id } = body;
-  if ((slot !== 1 && slot !== 2) || !(base_version === null || isVersion(base_version)) || !isUuid(request_id) || typeof label !== "string") {
+  const { slot, base_version, label, show_details, hide_animal, request_id } = body;
+  if ((slot !== 1 && slot !== 2) || !(base_version === null || isVersion(base_version)) || !isUuid(request_id) || typeof label !== "string"
+    || typeof show_details !== "boolean" || typeof hide_animal !== "boolean") {
     return answer(null, 400);
   }
   const name = checkName(label);
@@ -38,13 +40,12 @@ export async function POST(request: NextRequest) {
       has_time: birth.time !== undefined,
       has_place: birth.place !== undefined,
       calc_version: CALC_VERSION,
+      narrowing: narrowing(birth, false),
       ...chart(birth),
     };
   }
 
-  const { data, error } = await auth.rpc("owner_save_partner", { page, slot, base_version, label: name.value, mode, birth: record, request_id });
-  if (error?.code === "55000") return answer({ error: "setup_not_finished" }, 409);
-  if (error) return dbFailure(error);
-  if (data === null) return answer({ error: "conflict" }, 409);
-  return answer({ zodiac: forOwner(data) }, 200);
+  return zodiacAnswer(
+    await auth.rpc("owner_save_partner", { page, slot, base_version, label: name.value, mode, birth: record, show_details, hide_animal, request_id }),
+  );
 }

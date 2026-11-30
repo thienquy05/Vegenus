@@ -114,7 +114,7 @@ select is(public.owner_save_sections('{home,memories}', '{home,together}', '0000
 update public.page_sections set enabled = section in ('home', 'memories') where page_id = '00000000-0000-0000-0000-00000000000a';
 select throws_ok($$ select public.owner_set_visibility('private', null, pg_temp.cur(), null) $$, '22023', null, 'a visibility save needs a request id');
 
--- owner_save_sections: base flags as the precondition, home always on, zodiac untouched (Q146 20, 21, 35).
+-- owner_save_sections: base flags as the precondition, home always on (Q146 20, 21, 35); zodiac switchable from T3.9.
 create temp table s1 as select public.owner_save_sections('{memories,home}', '{home,together,guestbook}', '00000000-0000-0000-0000-0000000000d1') as snap;
 select is((select snap from s1), public.owner_page(), 'a sections save answers the owner_page() snapshot');
 select is(pg_temp.sections('00000000-0000-0000-0000-00000000000a'), array['home', 'together', 'guestbook'], 'the new sections are saved');
@@ -130,9 +130,9 @@ select is(public.owner_save_sections('{memories,home}', '{home,memories}', '0000
 select is(pg_temp.sections('00000000-0000-0000-0000-00000000000a'), array['home', 'guestbook'], 'the retry applies nothing');
 update public.page_sections set enabled = true where page_id = '00000000-0000-0000-0000-00000000000a' and section = 'zodiac';
 select is(public.owner_save_sections('{home,guestbook,zodiac}', '{home,memories}', gen_random_uuid()) -> 'sections',
-  '["home", "memories", "zodiac"]'::jsonb, 'zodiac keeps its saved flag (hidden until T3.9)');
-select throws_ok($$ select public.owner_save_sections('{home,memories,zodiac}', '{home,zodiac}', gen_random_uuid()) $$,
-  '22023', null, 'zodiac cannot be switched from O9 yet');
+  '["home", "memories"]'::jsonb, 'O9 switches zodiac off (T3.9)');
+select is(public.owner_save_sections('{home,memories}', '{home,zodiac}', gen_random_uuid()) -> 'sections',
+  '["home", "zodiac"]'::jsonb, 'O9 switches zodiac on (T3.9)');
 select is(pg_temp.sections('00000000-0000-0000-0000-00000000000b'), array['home', 'memories'], 'another page''s sections are untouched (E6)');
 
 -- Before Finish the wizard owns the sections (owner_save_page); O9 shows "Finish setup first."

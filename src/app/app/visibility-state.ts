@@ -53,9 +53,9 @@ export type Event =
 
 const AREAS: Area[] = ["visibility", "sections"];
 const READY: Panel = { phase: "ready", note: null, payload: null };
-const EDITABLE = ["memories", "together", "guestbook"];
+const EDITABLE = ["memories", "together", "guestbook", "zodiac"]; // Zodiac since T3.9b
 export const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
-export const editable = (sections: readonly string[]) => sections.filter((x) => x !== "zodiac");
+export const editable = (sections: readonly string[]) => [...sections]; // every section, Zodiac too since T3.9b
 export const baseOf = (page: Page): Base => ({ visibility: page.visibility, vanity_name: page.vanity_name ?? null, has_link: !!page.link });
 const sameVis = (page: Page, base: Base | null) => !!base && page.visibility === base.visibility && (page.vanity_name ?? null) === base.vanity_name;
 const sameBase = (page: Page, base: Base | null) => sameVis(page, base) && !!page.link === base!.has_link;

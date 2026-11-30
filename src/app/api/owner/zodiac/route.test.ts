@@ -5,6 +5,7 @@ import { seal } from "@/lib/zodiac/crypto";
 // T3.9a: the Zodiac birth-data save and read (data model §3.10 "Encryption"; PRD E40, E33). The route validates the
 // record, seals it for the owner's page and slot, computes the chart and stores only ciphertext and values; reading
 // opens the record for the owner alone, or says "unavailable". The date never reaches the database, a log or a guest.
+// T3.9b: the two guest choices on save, the narrowing count, the system setting, Publish and Unpublish.
 const getUser = vi.fn();
 const rpc = vi.fn();
 vi.mock("@/lib/auth", async (original) => ({
@@ -13,6 +14,9 @@ vi.mock("@/lib/auth", async (original) => ({
 }));
 const { POST: save } = await import("./route");
 const { POST: read } = await import("./get/route");
+const { POST: system } = await import("./system/route");
+const { POST: publish } = await import("./publish/route");
+const { POST: unpublish } = await import("./unpublish/route");
 
 const PAGE = "00000000-0000-4000-8000-00000000000a";
 const REQUEST_ID = "00000000-0000-4000-8000-000000000001";
@@ -41,7 +45,7 @@ const post = (handler: typeof save, body: unknown, origin = "http://localhost:30
       body: JSON.stringify(body),
     }),
   );
-const SET = { slot: 1, base_version: null, label: "Partner A", birth: { date: "1990-07-15" }, request_id: REQUEST_ID };
+const SET = { slot: 1, base_version: null, label: "Partner A", birth: { date: "1990-07-15" }, show_details: false, hide_animal: false, request_id: REQUEST_ID };
 const savedArgs = () => rpc.mock.calls.find(([name]) => name === "owner_save_partner")?.[1];
 
 beforeEach(() => {
@@ -63,8 +67,8 @@ test("set: sealed for the owner's page and slot, the chart computed, no plain va
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-store");
   const args = savedArgs();
-  expect(args).toMatchObject({ page: PAGE, slot: 1, base_version: null, label: "Partner A", mode: "set", request_id: REQUEST_ID });
-  expect(args.birth).toMatchObject({ key_id: "k1", calc_version: 1, western_sign: 3, has_time: false, has_place: false, rising_sign: null, vn_hour: null, notes: [] });
+  expect(args).toMatchObject({ page: PAGE, slot: 1, base_version: null, label: "Partner A", mode: "set", show_details: false, hide_animal: false, request_id: REQUEST_ID });
+  expect(args.birth).toMatchObject({ key_id: "k1", calc_version: 1, western_sign: 3, has_time: false, has_place: false, rising_sign: null, vn_hour: null, notes: [], narrowing: expect.any(Number) });
   expect(args.birth.enc).toMatch(/^\\x[0-9a-f]+$/);
   expect(JSON.stringify(rpc.mock.calls)).not.toContain("1990");
   const body = await res.json();
@@ -80,8 +84,8 @@ test("time and place: the record keeps them, the chart has the rising sign and h
 });
 
 test("keep (no birth field) saves the label alone; null clears (withdrawal); neither seals anything", async () => {
-  await post(save, { slot: 2, base_version: 4, label: "Partner B", request_id: REQUEST_ID });
-  expect(savedArgs()).toMatchObject({ slot: 2, base_version: 4, mode: "keep", birth: null });
+  await post(save, { slot: 2, base_version: 4, label: "Partner B", show_details: true, hide_animal: true, request_id: REQUEST_ID });
+  expect(savedArgs()).toMatchObject({ slot: 2, base_version: 4, mode: "keep", birth: null, show_details: true, hide_animal: true });
   rpc.mockClear();
   vi.stubEnv("VEGENUS_BIRTH_KEYS", "");
   const res = await post(save, { ...SET, base_version: 5, birth: null });
@@ -107,6 +111,8 @@ test("invalid input is refused before the database", async () => {
     [{ ...SET, base_version: 0 }, null],
     [{ ...SET, request_id: "x" }, null],
     [{ ...SET, label: 5 }, null],
+    [{ ...SET, show_details: undefined }, null],
+    [{ ...SET, hide_animal: "yes" }, null],
   ] as const) {
     const res = await post(save, body);
     expect(res.status).toBe(400);
@@ -146,8 +152,8 @@ test("read: opens each record for the owner; never forwards the ciphertext or ke
   const body = await res.json();
   expect(body.zodiac.page_id).toBeUndefined();
   expect(body.zodiac.partners).toEqual([
-    { slot: 1, label: "Partner A", version: 1, birth: { date: "1990-07-15" }, unavailable: false, has_time: false, has_place: false, calc_version: 1, western_sign: 3, notes: [] },
-    { slot: 2, label: "Partner 2", version: null, birth: null, unavailable: false },
+    { slot: 1, label: "Partner A", version: 1, birth: { date: "1990-07-15" }, unavailable: false, has_time: false, has_place: false, calc_version: 1, western_sign: 3, notes: [], lunar: expect.any(Object) },
+    { slot: 2, label: "Partner 2", version: null, birth: null, unavailable: false, lunar: null },
   ]);
 });
 
@@ -159,4 +165,67 @@ test("read: a missing key or a record that does not open shows 'unavailable', th
   expect((await (await post(read, {})).json()).zodiac.partners[0]).toMatchObject({ birth: null, unavailable: true });
   rpc.mockResolvedValue({ data: null, error: { code: "55000" } });
   expect((await post(read, {})).status).toBe(409);
+});
+
+test("set: the narrowing count is the disclosure count for the birth (2024-02-12: 10 dates)", async () => {
+  await post(save, { ...SET, birth: { date: "2024-02-12" } });
+  expect(savedArgs().birth.narrowing).toBe(10);
+});
+
+test("read: the owner sees the lunar date of an opened record (Tết 2024 is 1/1)", async () => {
+  const sealed = seal({ date: "2024-02-10" }, PAGE, 1)!;
+  rpc.mockResolvedValue({ data: snapshot([stored(`\\x${sealed.data.toString("hex")}`), empty(2)]), error: null });
+  const body = await (await post(read, {})).json();
+  expect(body.zodiac.partners[0].lunar).toEqual({ year: 2024, month: 1, day: 1, leap: false });
+  expect(body.zodiac.partners[1].lunar).toBeNull();
+});
+
+test("system: western or vietnamese with a request id", async () => {
+  rpc.mockResolvedValue({ data: snapshot([empty(1), empty(2)]), error: null });
+  const res = await post(system, { default_system: "vietnamese", request_id: REQUEST_ID });
+  expect(res.status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith("owner_zodiac_system", { system: "vietnamese", request_id: REQUEST_ID });
+  expect((await res.json()).zodiac.default_system).toBe("western");
+  rpc.mockClear();
+  expect((await post(system, { default_system: "chinese", request_id: REQUEST_ID })).status).toBe(400);
+  expect((await post(system, { default_system: "western" })).status).toBe(400);
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+test("publish: the versions and consented slots go to the database; its refusals become 409 answers", async () => {
+  const PUBLISH = { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID };
+  rpc.mockResolvedValue({ data: snapshot([empty(1), empty(2)]), error: null });
+  expect((await post(publish, PUBLISH)).status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith("owner_zodiac_publish", { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID });
+  for (const [data, body] of [
+    [null, { error: "conflict" }],
+    [{ error: "narrowing", partners: [{ slot: 2, days: 9 }] }, { error: "narrowing", partners: [{ slot: 2, days: 9 }] }],
+    [{ error: "nothing_to_publish" }, { error: "nothing_to_publish" }],
+  ] as const) {
+    rpc.mockResolvedValue({ data, error: null });
+    const res = await post(publish, PUBLISH);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(body);
+  }
+  rpc.mockClear();
+  for (const body of [
+    { ...PUBLISH, versions: { 1: 4 } },
+    { ...PUBLISH, versions: { 1: 0, 2: null } },
+    { ...PUBLISH, consent: [3] },
+    { ...PUBLISH, consent: [2, 2] },
+    { ...PUBLISH, consent: undefined },
+    { ...PUBLISH, request_id: undefined },
+  ]) {
+    expect((await post(publish, body)).status).toBe(400);
+  }
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+test("unpublish: a request id; setup not finished is 409", async () => {
+  rpc.mockResolvedValue({ data: snapshot([empty(1), empty(2)]), error: null });
+  expect((await post(unpublish, { request_id: REQUEST_ID })).status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith("owner_zodiac_unpublish", { request_id: REQUEST_ID });
+  expect((await post(unpublish, {})).status).toBe(400);
+  rpc.mockResolvedValue({ data: null, error: { code: "55000" } });
+  expect((await post(unpublish, { request_id: REQUEST_ID })).status).toBe(409);
 });

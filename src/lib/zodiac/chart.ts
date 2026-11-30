@@ -52,6 +52,9 @@ function base(b: Birth) {
   return { p, y, m, d, offset, lunar: lunarDate(y, m, d, offset) };
 }
 
+// The lunar date Z1 shows the owner.
+export const lunarOf = (b: Birth) => base(b).lunar;
+
 export function chart(b: Birth): Chart {
   const { p, y, m, d, offset, lunar } = base(b);
   const notes: Note[] = [];

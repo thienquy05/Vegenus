@@ -27,7 +27,7 @@ const site = () => (typeof window === "undefined" ? { origin: "", host: "" } : w
 const shown = (name: string) => `${site().host}/p/${name}`;
 const savedUrl = (name: string) => `${site().origin}/p/${name}`;
 const labels = (sections: readonly string[]) =>
-  [0, 1].map((i) => ["home", ...SECTIONS].filter((x) => sections.includes(x)).map((x) => COPY[`sections.${x}` as CopyKey][i]).join(", ")) as [string, string];
+  [0, 1].map((i) => ["home", ...SECTIONS, "zodiac"].filter((x) => sections.includes(x)).map((x) => COPY[`sections.${x}` as CopyKey][i]).join(", ")) as [string, string];
 
 // A copy pair whose {address} or {name} is drawn as wrapping address text.
 function Filled({ k, value }: { k: CopyKey; value?: string }) {
@@ -562,20 +562,23 @@ export function VisibilityView({
                       <T k="visibility.homeHelp" />
                     </p>
                   </div>
-                  {SECTIONS.map((section) => (
+                  {[...SECTIONS, "zodiac"].map((section) => (
                     <label key={section} className={s.check} htmlFor={`section-${section}`}>
                       <input
                         id={`section-${section}`}
                         type="checkbox"
                         checked={st.draftSections.includes(section)}
                         aria-disabled={reloadingSections || undefined}
-                        aria-describedby={reloadingSections ? "sections-help sections-reloading" : "sections-help"}
+                        aria-describedby={[section === "zodiac" && "section-zodiac-help", "sections-help", reloadingSections && "sections-reloading"].filter(Boolean).join(" ")}
                         onClick={(event) => reloadingSections && event.preventDefault()}
                         onChange={() => dispatch({ type: "section", value: section })}
                       />
                       <L k={`sections.${section}` as CopyKey} />
                     </label>
                   ))}
+                  <p id="section-zodiac-help" className={s.help}>
+                    <T k="zodiac.visibilityEmpty" />
+                  </p>
                 </fieldset>
                 {saveArea("sections", dirtySections(st))}
               </section>

@@ -3,10 +3,8 @@
 // solar term (a multiple of 30° of solar longitude) is the leap month. New moons and solar longitudes come from
 // Astronomy Engine, offline. Day numbers count days since 1970-01-01 in the calendar's zone (UTC+7 or UTC+8).
 import { SearchMoonPhase, SearchSunLongitude, SunPosition } from "astronomy-engine";
+export { CAN, CHI, menh, type Menh } from "./names"; // the tables the browser also needs, without the astronomy library
 
-export const CAN = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý"] as const;
-export const CHI = ["Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi"] as const;
-export type Menh = "kim" | "moc" | "thuy" | "hoa" | "tho";
 export type Offset = 7 | 8;
 export type Lunar = { year: number; month: number; day: number; leap: boolean };
 
@@ -99,5 +97,4 @@ export const hourPillar = (dayIndex: number, hour: number) => {
 };
 
 // Nạp âm: one element for each pair of the sixty (research §2).
-const NAP_AM = "kim hoa moc tho kim hoa thuy tho kim moc thuy tho hoa moc thuy kim hoa moc tho kim hoa thuy tho kim moc thuy tho hoa moc thuy".split(" ") as Menh[];
-export const menh = (index: number) => NAP_AM[Math.floor(index / 2)];
+
