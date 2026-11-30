@@ -504,6 +504,11 @@
   font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
+/* The empty-field note: the theme fonts have no italic body face, so muted instead of a faked slant (design 4 §8). */
+.preview i {
+  font-style: normal;
+  color: var(--text-muted);
+}
 .preview h3 {
   font-family: var(--font-display);
   font-style: var(--display-style);
