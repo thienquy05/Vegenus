@@ -35,6 +35,8 @@ test("an IPv6 client is keyed by its /64, an IPv4 client by its whole address", 
   expect(await ipKey("2001:0db8:0000:0001:aaaa:bbbb:cccc:dddd")).toEqual(net);
   expect(await ipKey("2001:DB8:0:1:ffff::1, 198.51.100.7")).toEqual(net);
   expect(await ipKey("2001:db8:0:2::5")).not.toEqual(net);
+  expect(await ipKey("2001:db8:0:1::")).toEqual(net); // ending in "::" (Codex, Phase 3 gate)
+  expect(await ipKey("2001:db8::")).toEqual(await ipKey("2001:db8:0:0:ffff::1"));
   expect(await ipKey("2001::db8:0:1:2:3:4")).toEqual(await ipKey("2001:0:db8:0:5:6:7:8")); // "::" early: the gap is one group
   expect(await ipKey("2001::db8:1:1:2:3:4")).not.toEqual(await ipKey("2001:0:db8:0:5:6:7:8"));
   expect(await ipKey("::ffff:192.0.2.1")).toEqual(await ipKey("192.0.2.1")); // an IPv4 client written the IPv6 way stays whole
