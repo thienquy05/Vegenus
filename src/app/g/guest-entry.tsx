@@ -7,6 +7,7 @@ import { inAppBrowser, phoneOf } from "./browser";
 import { chooseLang, say, type CopyKey } from "./copy";
 import { GuestApp, readPrefs } from "./guest-app";
 import s from "./entry.module.css";
+import { requestSignal } from "@/lib/ui";
 
 // No page is known yet (screens §"standalone route"): the language saved in G8 on this device, else the phone's,
 // else English. Called only after the first render, in the browser.
@@ -22,6 +23,7 @@ const dropFragment = () => history.replaceState(null, "", "/g");
 async function exchangeOnce(token: string, stale: () => boolean, show: (state: State) => void) {
   const res = await fetch("/api/guest/session", {
     method: "POST",
+    signal: requestSignal(),
     headers: { "content-type": "application/json", "x-vegenus-guest": "1" },
     body: JSON.stringify({ token }),
   }).catch(() => null);
@@ -38,7 +40,7 @@ async function exchangeOnce(token: string, stale: () => boolean, show: (state: S
   }
   // Did the cookie come back? Only a redirect from the guest home says no; any other probe failure
   // leaves the cookie in place, so the fragment still goes.
-  const home = await fetch("/g/home", { redirect: "manual" }).catch(() => null);
+  const home = await fetch("/g/home", { redirect: "manual", signal: requestSignal() }).catch(() => null);
   if (stale()) return;
   if (home?.type === "opaqueredirect") {
     // Cookies blocked: the fragment is the only way back after a reload, also after a retry (Codex, round 2).

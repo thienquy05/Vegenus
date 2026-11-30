@@ -22,6 +22,7 @@ import { Wizard } from "./wizard";
 import { Wishes } from "./wishes";
 import { ZodiacOwnerView } from "./zodiac-view";
 import s from "./owner.module.css";
+import { requestSignal } from "@/lib/ui";
 
 // O2 dashboard (owner UI "O2 and O3 revision for T2.1b"; E55). It reads the saved page in the browser, so loading,
 // offline, access lost and a failed read are states of this screen; a read that never succeeded is never "empty".
@@ -31,7 +32,7 @@ type Read = { state: State | "signedOut"; page?: Page | null; drafts?: Drafts | 
 async function fetchPage(): Promise<Read> {
   if (!navigator.onLine) return { state: "error" };
   try {
-    const res = await fetch("/api/owner/page", { method: "POST" });
+    const res = await fetch("/api/owner/page", { method: "POST", signal: requestSignal() });
     if (res.status === 401) return { state: "signedOut" };
     if (res.status === 403) return { state: "accessLost" };
     if (!res.ok) return { state: "error" };
