@@ -1,3 +1,5 @@
+// Next's static image types: next-env.d.ts has them too, but it is git-ignored, so CI's typecheck needs this line.
+/// <reference types="next/image-types/global" />
 // Z2 sign art (Q91): the traced SVG stand-ins from assets/zodiac-sign until the approved WebP renders return (design 6
 // §8). Static imports, so Next serves them as hashed static files; Vite (the browser tests) gives a plain URL.
 import w_aries from "../../../assets/zodiac-sign/western/aries.svg";
