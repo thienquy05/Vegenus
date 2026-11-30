@@ -355,7 +355,7 @@ Acceptance rows due: free-tier usage within limits with alerts configured; the o
 
 ### Phase 3: Guest experience, Static and Page (weeks 8-10)
 
-Content: token exchange, `public_open`, guest views, EN and VI, guestbook with limits and moderation, NFC and QR flow, mode selector. After the core of the phase (priority P1): invite codes and Members, email subscribers, editable wording, Zodiac, email. Exit criterion: a real tag and QR tested on both phone types. Gate: owner review. Status: In progress (started 2026-11-26).
+Content: token exchange, `public_open`, guest views, EN and VI, guestbook with limits and moderation, NFC and QR flow, mode selector. After the core of the phase (priority P1): invite codes and Members, email subscribers, editable wording, Zodiac, email. Exit criterion: a real tag and QR tested on both phone types. Gate: owner review. Status: every unit merged (2026-11-29, `master` `722cdba`); the security gate is next, then the owner review (started 2026-11-26).
 
 Security gate (design 7 §6, Q85): Not started. Pass criteria: no open critical or high finding, mediums fixed or accepted, every `needs_validation` resolved or explicitly accepted in PRD §12, Codex security review clean, audit run complete (`run_status` not incomplete, validators pass), all on one recorded `master` SHA.
 
@@ -370,9 +370,9 @@ Security gate (design 7 §6, Q85): Not started. Pass criteria: no open critical 
 | T3.5 NFC write and QR (Q167: G-E2 design stage, then the build; real-phone E1/E2 moves to Phase 6; writing the tag waits for Q16) | E30 (G-E2) | Done: PR #95 merged 2026-11-28 (`c597392`): G-E1, G-E2 and the retry screen; see the T3.5 evidence. Writing the tag waits for Q16; real phones in Phase 6 |
 | T3.6a P1: invite codes (O16) and Members (O15), owner side | E38, Q38, Q79 | Done: PR #98 merged 2026-11-28 (`9512943`); see the T3.6a evidence |
 | T3.6b P1: guest sign-up G20-G25, sign-in, password reset, Members reading the page; retry contract | E38, E44, E45 | Done: PR #99 merged 2026-11-28 (`2e1b4c2`); see the T3.6b evidence. Open low items carried to T3.7 (section 5) |
-| T3.7 P1: subscribers, digest | E48, E50, E58 | In review as one PR on `feature/subscribers` (2026-11-29): design approved, back end and screens built test-first, review rounds done; see the T3.7 evidence |
+| T3.7 P1: subscribers, digest | E48, E50, E58 | Done: PR #100 merged 2026-11-29 (`722cdba`, owner: "merge T3.7 when green") after merging `master` (T3.9) into it: four conflicts kept both units, the T3.9 question renumbered Q172, one flaky G6 test now polls; see the T3.7 evidence |
 | T3.8b P1: wording editor O18 and `owner_copy_*` functions (Q168: next after T3.5; a short O18 design stage) | Q82 validation, publish, language tests (D3 §9) | Done: PR #96 merged 2026-11-28 (`04230fc`); see the T3.8b evidence |
-| T3.9 P1: Zodiac with encrypted birth data (owner, 2026-11-29: one branch `feature/zodiac`, one PR, three steps: T3.9a crypto, database and calculators; T3.9b Z1 design stage, then the Z1 screen and Publish; T3.9c Z2 guest view and reference texts. The sky at birth (Q50) moves to Phase 4 with the Zodiac scene; Z2 uses the traced SVGs until the 24 renders are restored) | E40, E41, E57 | T3.9a, T3.9b and T3.9c GREEN locally (2026-11-29); see the T3.9a and T3.9b/c evidence |
+| T3.9 P1: Zodiac with encrypted birth data (owner, 2026-11-29: one branch `feature/zodiac`, one PR, three steps: T3.9a crypto, database and calculators; T3.9b Z1 design stage, then the Z1 screen and Publish; T3.9c Z2 guest view and reference texts. The sky at birth (Q50) moves to Phase 4 with the Zodiac scene; Z2 uses the traced SVGs until the 24 renders are restored) | E40, E41, E57 | Done: PR #101 merged 2026-11-29 (`7c2e050`, owner: "merge when green"); see the T3.9a and T3.9b/c evidence |
 | T3.10 P1: email (Resend; Q37: built ready, domain later) | E39 | Done: PR #97, merged 2026-11-28 as `51b0a01` (owner: "yes merge when green"); sends once the domain and key exist (§5 open items) |
 
 | ID | Case | Expected | Level | Spec | Status |
