@@ -85,7 +85,8 @@ Normal scrolling layout. One `<Canvas>` fixed behind the DOM (`pointer-events: n
 | Section | View | Content |
 |---|---|---|
 | G1 Home | Hero box, about 45 % of the viewport height | The theme motif (§4.4), large, with its idle motion |
-| G2 Memories, G4 Together, G5 Guestbook | Header band, about 160 px | The same motif family in a small arrangement (A: two drifting orbs; B: a planet arc; C: a block row; D: a wire ring) |
+| G2 Memories, G5 Guestbook | Header band, about 160 px | The same motif family in a small arrangement (A: two drifting orbs; B: a planet arc; C: a block row; D: a wire ring) |
+| G4 Together | Map box (Q175, owner 2026-11-30; replaces its header band) | The approved v5.2 illustrated map as a tilted slab with standing photo pins. Turning (45° steps) and picking a place stay DOM controls (the two buttons, the place list); a pin tap through `eventSource` is a shortcut to the same sheet, and a scroll or pinch that starts on a pin never opens it. The box and its ancestors are transparent (layer rule); the 2D art inside the box is hidden only while the scene is live, and the buttons and list sit outside the box. Static and any downgrade: the 2D map and the list. Budget measured with design 5 test 11 |
 | Z2 Zodiac | Inside the night panel | The Zodiac scene (§5) |
 | G3, G6-G11, errors | none | DOM only |
 
