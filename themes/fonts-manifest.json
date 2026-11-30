@@ -1,0 +1,173 @@
+{
+  "about": "Self-hosted OFL theme fonts (design 4 §8, T4.1): WOFF2 files from the @fontsource packages 5.3.0 on registry.npmjs.org, unmodified. Paths relative to this file.",
+  "fonts": [
+    {
+      "file": "a_dreamy/fonts/cormorant-garamond/cormorant-garamond-latin-500-italic.woff2",
+      "sha256": "4fb55a7a6d564d428061fe12c82c896264bcc8b7f0b52840bf88e0db5b91256f"
+    },
+    {
+      "file": "a_dreamy/fonts/cormorant-garamond/cormorant-garamond-latin-ext-500-italic.woff2",
+      "sha256": "e4078de1cff9d0f515515d83cc4ecb8a1ddbaaa86b580bfbcee403d17980b1ed"
+    },
+    {
+      "file": "a_dreamy/fonts/cormorant-garamond/cormorant-garamond-vietnamese-500-italic.woff2",
+      "sha256": "ad2e5588e0fddf08cdf133cc1ee72afb84a9b75a246ef1665797497a5f1b14c7"
+    },
+    {
+      "file": "a_dreamy/fonts/nunito-sans/nunito-sans-latin-400-normal.woff2",
+      "sha256": "d9976dd1dc9c0d65046b52810e7cc69cfc229ee9939628ffe637e17efe4ef1ed"
+    },
+    {
+      "file": "a_dreamy/fonts/nunito-sans/nunito-sans-latin-600-normal.woff2",
+      "sha256": "e03e312b8b7abd8b69ecef4060ded626f80e45723becd13676ad8273cf568a6e"
+    },
+    {
+      "file": "a_dreamy/fonts/nunito-sans/nunito-sans-latin-ext-400-normal.woff2",
+      "sha256": "0eb529364e9d9b7220cd296d80b2bae4df772d156e30f7c56c2975602c48fbe7"
+    },
+    {
+      "file": "a_dreamy/fonts/nunito-sans/nunito-sans-latin-ext-600-normal.woff2",
+      "sha256": "dbdebff032a168f84b2deab4a6665d01f2622628e9fdf2086f0caa62dff8cfdd"
+    },
+    {
+      "file": "a_dreamy/fonts/nunito-sans/nunito-sans-vietnamese-400-normal.woff2",
+      "sha256": "219284096be45b812a70e54556c7d0848e68a0ba60938ccb7c2429c6d2b0e6c0"
+    },
+    {
+      "file": "a_dreamy/fonts/nunito-sans/nunito-sans-vietnamese-600-normal.woff2",
+      "sha256": "1f81b594f11e61f30e1f30f86adece7f238269b12c6d0dcb5066b4f76ce9b4e1"
+    },
+    {
+      "file": "b_cosmic/fonts/be-vietnam-pro/be-vietnam-pro-latin-400-normal.woff2",
+      "sha256": "03d1b589cff172e1a670b3573e731d3380bc326f80cf83b0d3504e3188e2e074"
+    },
+    {
+      "file": "b_cosmic/fonts/be-vietnam-pro/be-vietnam-pro-latin-600-normal.woff2",
+      "sha256": "9503dec2a7c532c8331e9600bcafea287a4fd208573b8668d85ab8d8de1863c7"
+    },
+    {
+      "file": "b_cosmic/fonts/be-vietnam-pro/be-vietnam-pro-latin-ext-400-normal.woff2",
+      "sha256": "f7a2811e471c2973a1179ce39da3ad6bb8082381aa8d1535ccfcbc3d6d78a052"
+    },
+    {
+      "file": "b_cosmic/fonts/be-vietnam-pro/be-vietnam-pro-latin-ext-600-normal.woff2",
+      "sha256": "20cc75daeaaaa0fa8af2b616b2de2b2900f0ce14ae8e9faa47d272cedd93827f"
+    },
+    {
+      "file": "b_cosmic/fonts/be-vietnam-pro/be-vietnam-pro-vietnamese-400-normal.woff2",
+      "sha256": "dc085e2fba3414e5c5bf1e6172f921a9f81c5859946a4ed3d63c1e470d96a9e2"
+    },
+    {
+      "file": "b_cosmic/fonts/be-vietnam-pro/be-vietnam-pro-vietnamese-600-normal.woff2",
+      "sha256": "97658c6f9a384f29a3005c3d96e2a0d1c810192cf68979071c290f5a377a9f99"
+    },
+    {
+      "file": "b_cosmic/fonts/fraunces/fraunces-latin-400-normal.woff2",
+      "sha256": "e558f39453a9c611908be04294b50dea5f21ae6c49b41c6e47f4115e91f90209"
+    },
+    {
+      "file": "b_cosmic/fonts/fraunces/fraunces-latin-ext-400-normal.woff2",
+      "sha256": "06e8dc8c2543a472414c40b585f0e87abf09e1e6ec7e17daec215e234822a76c"
+    },
+    {
+      "file": "b_cosmic/fonts/fraunces/fraunces-vietnamese-400-normal.woff2",
+      "sha256": "333c800d6e9eb9d08285b99f56029eb2e779176331ada8fe4b5ded32d73785cc"
+    },
+    {
+      "file": "c_cozy/fonts/baloo-2/baloo-2-latin-400-normal.woff2",
+      "sha256": "18ebcf63cd353f8472583e8261755fd527cddf0fdb5caa89dd2e60b4a9e4ba1c"
+    },
+    {
+      "file": "c_cozy/fonts/baloo-2/baloo-2-latin-600-normal.woff2",
+      "sha256": "ffc22b431dcb01372be1986bc472bd400bbcb56b712a863c3abec7f8302e1bdd"
+    },
+    {
+      "file": "c_cozy/fonts/baloo-2/baloo-2-latin-ext-400-normal.woff2",
+      "sha256": "5d48a624eacfeae18274ef93558f06d48d3455ac03c06168e9ce51372c0da2c7"
+    },
+    {
+      "file": "c_cozy/fonts/baloo-2/baloo-2-latin-ext-600-normal.woff2",
+      "sha256": "1a4100568582c032adae7c27ca2096557a0d381277d1efad7874721ec22ad397"
+    },
+    {
+      "file": "c_cozy/fonts/baloo-2/baloo-2-vietnamese-400-normal.woff2",
+      "sha256": "5da13e881d82d54e7bfa441b920005e298260718dcbe8f43b0cf2ebe51c9a2c9"
+    },
+    {
+      "file": "c_cozy/fonts/baloo-2/baloo-2-vietnamese-600-normal.woff2",
+      "sha256": "52b23f6b65d0fb8f756f954d5a5e735eb1b9971e1cf5bb6711f4b15a550def07"
+    },
+    {
+      "file": "c_cozy/fonts/grandstander/grandstander-latin-600-normal.woff2",
+      "sha256": "1260f5595655349714d832337bacaea7ecd20bd1e58f67a8108e633b4ddf0162"
+    },
+    {
+      "file": "c_cozy/fonts/grandstander/grandstander-latin-ext-600-normal.woff2",
+      "sha256": "c23c704fdfc5939d9bb0677ab0fa642601a74253d19fa2358f01b6976108b7ec"
+    },
+    {
+      "file": "c_cozy/fonts/grandstander/grandstander-vietnamese-600-normal.woff2",
+      "sha256": "e4062d35c1b9ed4c5ae4a5b60b095b1d6c4c137b0b024176cad99d695dd381c7"
+    },
+    {
+      "file": "c_cozy/fonts/patrick-hand/patrick-hand-latin-400-normal.woff2",
+      "sha256": "ac5bc9033b2572bf84d39f7150c1634e37ed16e8dbee632d6d0bceac0bbf0199"
+    },
+    {
+      "file": "c_cozy/fonts/patrick-hand/patrick-hand-latin-ext-400-normal.woff2",
+      "sha256": "c16846bad9501534b8402172c18f87e927146c4e63af2942f1fa8ad8ba7e6e70"
+    },
+    {
+      "file": "c_cozy/fonts/patrick-hand/patrick-hand-vietnamese-400-normal.woff2",
+      "sha256": "7813e19e2d80efee8ace1de69517c99a0eb3059917336c4c8fccddbd8c838a9e"
+    },
+    {
+      "file": "d_elegant/fonts/inter/inter-latin-400-normal.woff2",
+      "sha256": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc"
+    },
+    {
+      "file": "d_elegant/fonts/inter/inter-latin-600-normal.woff2",
+      "sha256": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a"
+    },
+    {
+      "file": "d_elegant/fonts/inter/inter-latin-ext-400-normal.woff2",
+      "sha256": "6744a7f509ebc6ab220a6cd4ea77e898adf014f03d88dcda5d45d8a9feefb4e9"
+    },
+    {
+      "file": "d_elegant/fonts/inter/inter-latin-ext-600-normal.woff2",
+      "sha256": "e4bdf67b0cd15ca9e184509275be95db942195d3cc2b17f6a0452f2adf75d0bf"
+    },
+    {
+      "file": "d_elegant/fonts/inter/inter-vietnamese-400-normal.woff2",
+      "sha256": "547ad9fdaeb0ae43487f4b8a02e47c36553c0c0cb73c8aa98f93b7b615f6b55d"
+    },
+    {
+      "file": "d_elegant/fonts/inter/inter-vietnamese-600-normal.woff2",
+      "sha256": "1aeb94ae9db052a4a2fe6f3046f928cff1fdbd7abdf870a9a01c13cae6faeba5"
+    },
+    {
+      "file": "d_elegant/fonts/playfair-display/playfair-display-latin-400-italic.woff2",
+      "sha256": "eabce94d4a69e439cd050755c31f9894ac8a78f93e58b063c6c01f370474e1de"
+    },
+    {
+      "file": "d_elegant/fonts/playfair-display/playfair-display-latin-400-normal.woff2",
+      "sha256": "1fe9ad5d8b2ebd8ecb8fbd05bed1e3fdfa52dae3f1a04e1c219918442fe9394d"
+    },
+    {
+      "file": "d_elegant/fonts/playfair-display/playfair-display-latin-ext-400-italic.woff2",
+      "sha256": "b02fdf18a2d7b09f409b01a1ab4afe7b5f7d08926b3c867187398765ea0fb3f1"
+    },
+    {
+      "file": "d_elegant/fonts/playfair-display/playfair-display-latin-ext-400-normal.woff2",
+      "sha256": "b13dce34203d893eb00980383bc5abf8b75c9eb1f59c3a630e9fc8baf2e9984f"
+    },
+    {
+      "file": "d_elegant/fonts/playfair-display/playfair-display-vietnamese-400-italic.woff2",
+      "sha256": "9a08f3c0730f6311b18adadf42797a91900c4bbc32602785ec1e329db5354685"
+    },
+    {
+      "file": "d_elegant/fonts/playfair-display/playfair-display-vietnamese-400-normal.woff2",
+      "sha256": "8e05ed367ad11305be595bd17e48eea6ada9303a6414924563ceb72534342f76"
+    }
+  ]
+}
