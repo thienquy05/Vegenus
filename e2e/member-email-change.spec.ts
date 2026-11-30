@@ -6,8 +6,8 @@ import postgres from "postgres";
 // the join address check, reset mail), so the Auth API must not move that email to an address nobody confirmed. A
 // signed-in Member asks Auth itself for the change, with the public key, as any browser could. Observed on the local
 // Auth (enable_confirmations = false, double_confirm_changes = true): the change waits for a confirmation link and the
-// address stays. Hosted Auth must keep "Secure email change" on (checked at Phase 6). Placeholder data only; the Member
-// is made here and removed again.
+// address stays (the local stack has no mail server, so the send of that link fails). Hosted Auth must keep "Secure
+// email change" on (checked at Phase 6). Placeholder data only; the Member is made here and removed again.
 const PAGE = "00000000-0000-0000-0000-0000000000e2";
 const PASSWORD = "placeholder-password-1";
 const sql = postgres(process.env.SUPABASE_DB_URL ?? "", { max: 1 });
@@ -38,7 +38,10 @@ test("a Member cannot move its Auth email to an unconfirmed address", async ({},
   try {
     const auth = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } }).auth;
     expect((await auth.signInWithPassword({ email, password: PASSWORD })).error).toBeNull();
-    await auth.updateUser({ email: other }); // Auth answers by mailing a confirmation link (here the send fails); either way nothing moves yet
+    // Auth must take its confirmation path: a pending change, or (no mail server in the local stack) the failed send of
+    // the confirmation mail. Any other answer (an expired session, a refusal) would make this test pass by accident.
+    const asked = await auth.updateUser({ email: other });
+    expect(asked.data.user?.new_email === other || /sending email change email/i.test(asked.error?.message ?? "")).toBe(true);
     const [row] = await sql`select email from auth.users where id = ${id}`;
     expect(row.email).toBe(email);
   } finally {
