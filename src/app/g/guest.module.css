@@ -679,3 +679,69 @@
   margin: 0;
   color: var(--danger);
 }
+
+/* Z2 Zodiac (T3.9c, .design/zodiac boards): the partners' signs above six message tiles; one column on a phone at
+   large text, two from 360 px, three tiles a row from tablet width. */
+.zodiac h2 {
+  font-size: var(--fs-lg);
+}
+.zodiacPartners,
+.zodiacTiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3, 12px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+}
+.zodiacPartner {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2, 8px);
+  text-align: center;
+  padding: var(--space-3, 12px);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.zodiacPartner img {
+  width: min(100%, 10rem);
+  height: auto;
+}
+.zodiacPartner dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.zodiacPartner dt {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.zodiacPartner dd {
+  margin: 0;
+}
+.zodiacTile {
+  width: 100%;
+  min-height: 44px;
+  height: 100%;
+  padding: var(--space-3, 12px);
+  text-align: start;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+/* Two tones so the ring shows over any part of the sky (design review 1). */
+.zodiacTile:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--bg);
+}
+@media (min-width: 760px) {
+  .zodiacTiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

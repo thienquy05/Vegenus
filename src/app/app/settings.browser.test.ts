@@ -670,3 +670,16 @@ test("the Registered guests panel opens O15; Remove account in O16 removes in O1
   expect(to("/api/owner/invites/get")).toHaveLength(2);
   expect(to("/api/owner/members/get")).toHaveLength(3);
 });
+
+test("T3.9b: the O2 Zodiac card opens Z1; Back returns focus to Manage Zodiac", async () => {
+  const empty = (slot: number) => ({ slot, label: `[PARTNER_${slot === 1 ? "A" : "B"}]`, version: null, birth: null, unavailable: false, lunar: null, changed: false });
+  serve({ "/api/owner/page": [page(), page()], "/api/owner/zodiac/get": [ok({ zodiac: { default_system: "western", published_at: null, partners: [empty(1), empty(2)] } })] });
+  owner();
+  await shown("zodiac-open");
+  expect(text("zodiac-card")).toContain("Zodiac");
+  await userEvent.click(byId("zodiac-open"));
+  await focused("zodiac-title");
+  await shown("zodiac-1-date");
+  await userEvent.click(byId("zodiac-back"));
+  await focused("zodiac-open");
+});

@@ -6,6 +6,7 @@ import { Auth, leave, post, ReceiptCards, shortName, takeSaid, UpdatesSheet, typ
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
 import { chooseMode, hasWebgl2, type Mode } from "./mode";
 import { AlbumView, baseOf, HomeView, ListView, type Shortcut, useOnline } from "./views";
+import { ZodiacView } from "./zodiac";
 import s from "./guest.module.css";
 import "../../../themes/a_dreamy/tokens.css";
 import "../../../themes/b_cosmic/tokens.css";
@@ -17,10 +18,10 @@ import "../../../themes/d_elegant/tokens.css";
 // (`vegenus_prefs`).
 // shortcut: the theme changes without the boards' cross-fade (--dur-fast); it comes with the motion work.
 // ponytail: one icon set for all four themes; the per-theme icon families (theme system §2) come with the scene work.
-export type Section = "home" | "memories" | "together" | "guestbook";
-const BUILT: Section[] = ["home", "memories", "together", "guestbook"]; // menu order; Zodiac (T3.9) later
+export type Section = "home" | "memories" | "together" | "guestbook" | "zodiac";
+const BUILT: Section[] = ["home", "memories", "together", "guestbook", "zodiac"]; // menu order
 // Under /g (Home at /g/home) or /p/<name> (Home at the name itself, T3.1pc).
-const SUFFIX: Record<Section, string> = { home: "/home", memories: "/memories", together: "/together", guestbook: "/wishes" };
+const SUFFIX: Record<Section, string> = { home: "/home", memories: "/memories", together: "/together", guestbook: "/wishes", zodiac: "/zodiac" };
 const pathOf = (base: string, x: Section) => (x === "home" && base !== "/g" ? base : base + SUFFIX[x]);
 export const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"];
 
@@ -64,6 +65,7 @@ const ICONS: Record<Entry, ReactNode> = {
   memories: <path d="M4 6h16v13H4zM4 15l5-5 4 4 3-3 4 4" />,
   together: <path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
   guestbook: <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />,
+  zodiac: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z" />,
   auth: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />,
   settings: <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />,
 };
@@ -410,6 +412,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             />
           ) : section === "memories" && detail ? (
             <AlbumView key={detail} id={detail} summary={summary} lang={lang} cred={cred} t={t} onGone={onGone} onBack={() => (history.state?.album ? history.back() : go("memories"))} />
+          ) : section === "zodiac" ? (
+            <ZodiacView zodiac={summary.zodiac} lang={lang} t={t} />
           ) : (
             <ListView
               key={section}

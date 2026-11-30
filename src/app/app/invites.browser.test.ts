@@ -347,7 +347,7 @@ test("an unconfirmed create keeps the dialog with Try again and reads the list, 
   expect(text("invites-submit")).toContain("Try again");
   await focused("invites-submit");
   await expect.poll(() => to(READ)).toHaveLength(2);
-  expect(text(`invites-name-${uuid(101)}`)).toContain("[LABEL_LOST]");
+  await expect.poll(() => text(`invites-name-${uuid(101)}`)).toContain("[LABEL_LOST]"); // the list draws after the read
   expect(text("invites-capacity")).toContain("2/50 places used");
   await userEvent.click(byId("invites-submit"));
   await shown("invites-code");

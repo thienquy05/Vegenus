@@ -21,6 +21,7 @@ export const ROUTES: Record<string, RouteClass> = {
   "/g/memories/[id]": "guest",
   "/g/together": "guest",
   "/g/wishes": "guest",
+  "/g/zodiac": "guest",
   // Member sign-in, its password reset and G24 (T3.6b): no credential; a link's secret stays in the fragment and only
   // a button posts it to its route.
   "/signin": "public",
@@ -36,6 +37,7 @@ export const ROUTES: Record<string, RouteClass> = {
   "/p/[name]/memories/[id]": "visitor",
   "/p/[name]/together": "visitor",
   "/p/[name]/wishes": "visitor",
+  "/p/[name]/zodiac": "visitor",
   // Login, logout and the token exchange check Origin themselves; logout without a session only clears cookies.
   "/api/owner/login": "public",
   "/api/owner/logout": "public",
@@ -104,6 +106,11 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/owner/members/get": "owner",
   "/api/owner/members/remove": "owner",
   "/api/owner/subscribers/remove": "owner",
+  "/api/owner/zodiac": "owner",
+  "/api/owner/zodiac/get": "owner",
+  "/api/owner/zodiac/publish": "owner",
+  "/api/owner/zodiac/system": "owner",
+  "/api/owner/zodiac/unpublish": "owner",
   // No credentials by design: 200 or 503 with an empty body for the scheduled GitHub check (Q145 6).
   "/api/health": "public",
   // Daily Vercel cron: the CRON_SECRET bearer (requireMachine: src/lib/machine.ts).
@@ -172,6 +179,11 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/owner/members/get": ["POST"],
   "/api/owner/members/remove": ["POST"],
   "/api/owner/subscribers/remove": ["POST"],
+  "/api/owner/zodiac": ["POST"],
+  "/api/owner/zodiac/get": ["POST"],
+  "/api/owner/zodiac/publish": ["POST"],
+  "/api/owner/zodiac/system": ["POST"],
+  "/api/owner/zodiac/unpublish": ["POST"],
   "/api/health": ["GET"],
   "/api/cron/storage": ["GET"],
   "/api/email/webhook": ["POST"],
@@ -193,6 +205,7 @@ export const CRAWL_URLS: Record<string, string> = {
   "/p/[name]/memories/[id]": "/p/no-such-page/memories/00000000-0000-0000-0000-000000000000",
   "/p/[name]/together": "/p/no-such-page/together",
   "/p/[name]/wishes": "/p/no-such-page/wishes",
+  "/p/[name]/zodiac": "/p/no-such-page/zodiac",
 };
 
 // Every request entry point the build emits, read from the .next manifests. The proxy is not listed:

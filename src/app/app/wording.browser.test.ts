@@ -289,7 +289,7 @@ test("Use example and Clear save at once; Use all examples sends one call for th
   await expect.poll(() => srv.draft[CUE_VI]).toBe(null);
   expect(saves()).toEqual([[{ key: "home.scrollCue", lang: "vi", text: "", version: 1 }]]);
   expect(value(CUE_VI)).toBe("");
-  expect(text("wording-progress-vi")).toContain("6 of 7 saved");
+  await expect.poll(() => text("wording-progress-vi")).toContain("6 of 7 saved");
   await userEvent.click(byId("home.days-vi-clear"));
   await expect.poll(() => srv.draft["home.days-vi"]).toBe(null);
   await userEvent.click(byId("wording-examples-home-vi"));
@@ -299,7 +299,7 @@ test("Use example and Clear save at once; Use all examples sends one call for th
     { key: "home.scrollCue", lang: "vi", text: example(CUE_VI), version: 2 },
   ]);
   await expect.poll(() => srv.draft[CUE_VI]).toBe(example(CUE_VI));
-  expect(text("wording-progress-vi")).toContain("7 of 7 saved");
+  await expect.poll(() => text("wording-progress-vi")).toContain("7 of 7 saved");
   await userEvent.click(byId(`${CUE_VI}-clear`));
   await userEvent.click(byId(`${CUE_VI}-example`));
   await expect.poll(() => srv.draft[CUE_VI]).toBe(example(CUE_VI));
@@ -517,7 +517,7 @@ test("a default_incomplete refusal reads again and focuses the first empty field
   expect(byId("wording-filter").getAttribute("aria-pressed")).toBe("true");
   expect(byId<HTMLDetailsElement>("wording-group-together").open).toBe(true);
   expect(text("wording-progress-vi")).toContain("Default language");
-  expect(described("wording-publish")).toContain("Fill every field in the default language before publishing.");
+  await expect.poll(() => described("wording-publish")).toContain("Fill every field in the default language before publishing.");
 });
 
 test("Publish waits while the default language has an empty field", async () => {
@@ -526,7 +526,7 @@ test("Publish waits while the default language has an empty field", async () => 
   await userEvent.click(byId(`${GREETING}-clear`));
   await expect.poll(() => srv.draft[GREETING]).toBe(null);
   expect(disabled("wording-publish")).toBe(true);
-  expect(described("wording-publish")).toContain("Fill every field in the default language before publishing.");
+  await expect.poll(() => described("wording-publish")).toContain("Fill every field in the default language before publishing.");
   byId("wording-publish").click(); // aria-disabled: Playwright would refuse to click it
   expect(to("/api/owner/copy/publish")).toEqual([]);
 });

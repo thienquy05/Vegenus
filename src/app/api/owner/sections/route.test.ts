@@ -59,7 +59,6 @@ test("malformed bodies are refused before the database", async () => {
     { ...BODY, request_id: undefined },
     { ...BODY, base_sections: undefined },
     { ...BODY, sections: "home" },
-    { ...BODY, sections: ["home", "zodiac"] },
     { ...BODY, base_sections: ["home", "unknown"] },
     { ...BODY, sections: [1] },
   ]) {
@@ -68,8 +67,9 @@ test("malformed bodies are refused before the database", async () => {
   expect(rpc).not.toHaveBeenCalled();
 });
 
-test("zodiac may be in the base: it keeps its saved flag", async () => {
+test("O9 switches zodiac (T3.9; Q118 hid it until then)", async () => {
   expect((await save({ ...BODY, base_sections: ["home", "zodiac"] })).status).toBe(200);
+  expect((await save({ ...BODY, sections: ["home", "zodiac"] })).status).toBe(200);
 });
 
 test("a foreign origin or no session is refused without calling the database", async () => {

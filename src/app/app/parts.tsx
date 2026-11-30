@@ -52,7 +52,7 @@ export function Announcers({ status, alert, vars, children }: { status?: CopyKey
 export function SectionList({ sections }: { sections: readonly string[] }) {
   return (
     <ul className={s.list}>
-      {["home", ...SECTIONS.filter((section) => sections.includes(section))].map((section) => (
+      {["home", ...[...SECTIONS, "zodiac"].filter((section) => sections.includes(section))].map((section) => (
         <li key={section}>
           <T k={`sections.${section}` as CopyKey} />
         </li>
