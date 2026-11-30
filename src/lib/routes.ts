@@ -27,6 +27,10 @@ export const ROUTES: Record<string, RouteClass> = {
   "/signin": "public",
   "/signin/reset": "public",
   "/join/verify": "public",
+  // The subscription confirmation and unsubscribe landings (T3.7): no credential; the mail link's secret stays in the
+  // fragment and only the button posts it.
+  "/subscribe/confirm": "public",
+  "/unsubscribe": "public",
   // A Published page at its name (Q155): no credential; anything else is the ordinary not-found.
   "/p/[name]": "visitor",
   "/p/[name]/memories": "visitor",
@@ -56,6 +60,14 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/account/logout": "public",
   "/api/account/reset": "public",
   "/api/account/reset/confirm": "public",
+  // Email updates (T3.7): Origin and the guest header, then the wish's credential (subscribe) or the Member's session
+  // (account/updates); the confirm and unsubscribe buttons post the mail link's secret, checked before the database.
+  "/api/subscribe": "guest",
+  "/api/subscribe/confirm": "public",
+  "/api/unsubscribe": "public",
+  "/api/account/updates": "guest",
+  // The current privacy notice (T3.7): fixed text, Origin and the guest header only.
+  "/api/privacy/notice": "public",
   // Checks Origin, then the owner session; the database checks the page owner.
   "/api/owner/wishes": "owner",
   "/api/owner/wishes/moderate": "owner",
@@ -93,6 +105,7 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/owner/invites/revoke": "owner",
   "/api/owner/members/get": "owner",
   "/api/owner/members/remove": "owner",
+  "/api/owner/subscribers/remove": "owner",
   "/api/owner/zodiac": "owner",
   "/api/owner/zodiac/get": "owner",
   "/api/owner/zodiac/publish": "owner",
@@ -125,6 +138,11 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/account/logout": ["POST"],
   "/api/account/reset": ["POST"],
   "/api/account/reset/confirm": ["POST"],
+  "/api/subscribe": ["POST"],
+  "/api/subscribe/confirm": ["POST"],
+  "/api/unsubscribe": ["POST"],
+  "/api/account/updates": ["POST"],
+  "/api/privacy/notice": ["POST"],
   "/api/owner/wishes": ["POST"],
   "/api/owner/wishes/moderate": ["POST"],
   "/api/owner/wishes/delete": ["POST"],
@@ -160,6 +178,7 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/owner/invites/revoke": ["POST"],
   "/api/owner/members/get": ["POST"],
   "/api/owner/members/remove": ["POST"],
+  "/api/owner/subscribers/remove": ["POST"],
   "/api/owner/zodiac": ["POST"],
   "/api/owner/zodiac/get": ["POST"],
   "/api/owner/zodiac/publish": ["POST"],

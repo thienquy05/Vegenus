@@ -29,8 +29,8 @@ const config: NextConfig = {
     return [
       { source: "/:path*", headers: BASELINE },
       { source: "/api/:path*", headers: API_CSP },
-      // The Member pages (T3.6b) too: a link's secret sits in their fragment.
-      ...["/g", "/g/:path*", "/api/guest/:path*", "/signin", "/signin/:path*", "/join/:path*"].map((source) => ({ source, headers: GUEST_HEADERS })),
+      // The Member pages (T3.6b) and the mail landings (T3.7) too: a link's secret sits in their fragment.
+      ...["/g", "/g/:path*", "/api/guest/:path*", "/signin", "/signin/:path*", "/join/:path*", "/subscribe/:path*", "/unsubscribe"].map((source) => ({ source, headers: GUEST_HEADERS })),
       { source: "/p/:path*", headers: VISITOR_HEADERS },
     ];
   },

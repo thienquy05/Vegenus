@@ -87,6 +87,8 @@ const ALLOWED = [
   "src/app/api/owner/invites/route.ts",
   "src/app/api/owner/members/get/route.ts",
   "src/app/api/owner/members/remove/route.ts",
+  // T3.7: subscribe refuses before storing anything while mail is not set up.
+  "src/app/api/subscribe/route.ts",
   "src/lib/email-job.ts",
 ];
 

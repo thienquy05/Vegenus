@@ -26,13 +26,14 @@ Cookie and storage names are the planned ones; the final names come from the cod
 | Name | Kind | Set by | Why | How long | Needed? |
 |---|---|---|---|---|---|
 | `vegenus_g` | Cookie, HttpOnly, Secure, SameSite=Lax | Our server, after a tap on the tag or a QR scan | Remembers the guest link so the page opens again without a new tap | 30 days (Q34b) | Strictly necessary (the service the guest asked for) |
-| `vegenus_d` | Cookie, HttpOnly, Secure, SameSite=Lax | Our server, at token exchange, at the first Wishes load or post by a visitor with no token on a Published page (data model §3.9), or at the first invite-code check (G21, token flow §10.3) | A random ID used only for spam and guessing limits: 3 wishes per device per 24 hours and the per-device invite-code limit; identifies nothing outside this site | 24 hours from its last use (Q103) | Strictly necessary (security) |
+| `vegenus_d` | Cookie, HttpOnly, Secure, SameSite=Lax | Our server, at token exchange, at the first Wishes load or post by a visitor with no token on a Published page (data model §3.9), at the first invite-code check (G21, token flow §10.3), or at an email-updates sign-up (G26, T3.7) | A random ID used only for spam and guessing limits: 3 wishes per device per 24 hours, 3 email-updates sign-ups per device per 24 hours and the per-device invite-code limit; identifies nothing outside this site | 24 hours from its last use (Q103) | Strictly necessary (security) |
 | `sb-…-auth-token` (owner) | Cookie, HttpOnly, Secure, SameSite=Lax | Supabase Auth, through our server | Keeps the couple signed in | Until the browser closes (Q99); 30 days only if "Keep me signed in" is ticked (Q100) | Session: necessary. 30 days: by consent (the checkbox) |
 | `sb-…-auth-token` (Member, G25) | Same | Same | Keeps a registered guest signed in | Same rule as the owner | Same |
 | `sb-…-auth-token.0`, `.1` … | Same | Supabase Auth, when the session is too large for one cookie | Parts of the same sign-in cookie | Same as the cookie they split | Same |
 | `sb-…-auth-token-code-verifier`, `sb-…-auth-token-flow-[FLOW_ID]-code-verifier`, `sb-…-auth-token-flows-code-verifier` | Same | Supabase Auth (the three key patterns in the installed `@supabase/auth-js`), during Google sign-in (O1) and password reset (O1, G25) | Proves the sign-in or reset was started on this browser | Until the flow finishes; an abandoned flow's lifetime is confirmed in Phase 2 and written here | Strictly necessary (security) |
 | `vegenus_prefs` (local storage) | Browser storage, never sent to a server | The page | Language, view mode, reduce motion, intro animations, menu corner | Until cleared in the browser or reset in Settings | Strictly necessary (preferences the visitor sets) |
-| `vegenus.seen` (local storage) | Same | The page | Tour seen, invite card and updates card dismissed (so they are not shown again) | Same | Strictly necessary (preferences) |
+| `vegenus.seen` (local storage) | Same | The page | Tour seen (so it is not shown again) | Same | Strictly necessary (preferences) |
+| `vegenus_updates_dismissed`, `vegenus_invite_dismissed` (local storage, T3.7) | Same | The page, when the visitor chooses "Not now" after a wish | The email-updates card and the sign-in card stop showing after each wish (each on its own; a visit-only fallback when storage is blocked) | Until cleared in the browser | Strictly necessary (preferences); added to the notice without a version bump, since it needs no new consent |
 | `vegenus:intro:[PAGE_ID]:v1` (local storage) | Same | The page (guest motion §10.1.4) | Which section intros were already played, and the intro preference | Same | Strictly necessary (preferences) |
 | `vegenus_keep` (proposed name) | Cookie, HttpOnly, Secure, SameSite=Lax | Our server, only when "Keep me signed in" is ticked | Tells the server, on each session refresh, to keep the 30-day lifetime (§4.3) | 30 days, removed at logout | By consent (the checkbox) |
 | `vegenus_said` (session storage, T3.6b) | Browser storage, never sent to a server | The page, at sign-in or sign-out | Shows "You're signed in." or "You're signed out." once on the next page | Removed when that page opens, at the latest when the tab closes | Strictly necessary |
@@ -138,7 +139,7 @@ Unchecked checkbox between the password field and the Sign in button, with help 
 
 ### 4.4 G8 Settings: new row and a reset
 
-- Last group, "Privacy / Quyền riêng tư": row "Privacy & cookies / Quyền riêng tư & cookie" (opens P1) and button "Clear saved settings on this device / Xóa cài đặt đã lưu trên thiết bị này" (removes `vegenus_prefs`, `vegenus.seen` and the `vegenus:intro:` keys; the guest link cookie stays, because removing it would lock the guest out until the next tap). Confirmation inline: "Cleared. / Đã xóa." The device note keeps its existing wording.
+- Last group, "Privacy / Quyền riêng tư": row "Privacy & cookies / Quyền riêng tư & cookie" (opens P1) and button "Clear saved settings on this device / Xóa cài đặt đã lưu trên thiết bị này" (removes `vegenus_prefs`, `vegenus.seen`, the `vegenus:intro:` keys and the two "Not now" flags `vegenus_updates_dismissed` and `vegenus_invite_dismissed` (T3.7); the guest link cookie stays, because removing it would lock the guest out until the next tap). Confirmation inline: "Cleared. / Đã xóa." The device note keeps its existing wording.
 - States: clear failed (storage blocked) shows the existing persistence-failure line.
 
 ## 5. Requests from guests (no new guest screen)
@@ -176,7 +177,7 @@ Guests ask the couple directly (Q105); no request form and no contact address (a
 4. P1: reachable at `/privacy` with no token, shows no partner name, no contact address and no page content, and is the same text as the in-page sheet; no language switch; opened from G6 and closed returns to G6 with the draft and checkbox kept; Esc, focus return, contents links, 320 px and 200 % without horizontal scroll; the storage table becomes records on phone.
 5. (Removed with O19, Q105.)
 6. Every P1, consent and Keep-me-signed-in string exists in EN and VI (fixed-text check), and the notice `[DATE]` matches `privacy_notice_version`.
-7. G8 "Clear saved settings" removes `vegenus_prefs`, `vegenus.seen` and every `vegenus:intro:` key and keeps `vegenus_g`.
+7. G8 "Clear saved settings" removes `vegenus_prefs`, `vegenus.seen`, every `vegenus:intro:` key, `vegenus_updates_dismissed` and `vegenus_invite_dismissed`, and keeps `vegenus_g`.
 8. G24: Confirm with the account box unticked is refused by the server and keeps the password; ticking only the account box creates the account with updates off; both consents are recorded separately. G24 and G26 with an older notice version get "needs consent" and store nothing; a retry of a `confirming` registration keeps its first consent.
 9. O7: Delete on a pending, an approved and a rejected wish removes the row at once.
 

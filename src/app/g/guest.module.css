@@ -634,7 +634,8 @@
 .consent span {
   flex: 1 1 12rem;
 }
-.consent a {
+.consent a,
+.noticeLine a {
   display: inline-block;
   min-height: 44px;
   padding-block: 10px;

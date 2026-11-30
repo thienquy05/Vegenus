@@ -14,6 +14,7 @@ type Send = { template: "reminder" | "wish_digest" | "test"; status: "queued" | 
 type Srv = {
   ready: boolean; address: string; reminder_lead_days: number; digest_enabled: boolean; version: number; sent_today: number; daily_cap: number;
   sends: Send[]; tests: number; outcome: Send["status"]; lose: boolean;
+  notify: boolean; active: number; last_digest_at: string | null; // T3.7: the subscriber part of the snapshot
 };
 const ZONE = "Asia/Ho_Chi_Minh";
 const DAY = Date.UTC(2000, 0, 3);
@@ -29,16 +30,18 @@ const HISTORY: Send[] = [
 
 let srv: Srv;
 function readEmail() {
-  const { ready, address, reminder_lead_days, digest_enabled, version, sent_today, daily_cap, sends } = srv;
-  return { status: 200, body: { email: { ready, address, reminder_lead_days, digest_enabled, version, sent_today, daily_cap, sends: sends.slice(0, 20) } } };
+  const { ready, address, reminder_lead_days, digest_enabled, version, sent_today, daily_cap, sends, notify, active, last_digest_at } = srv;
+  const subscribers = { notify, active, cap: 50, last_digest_at };
+  return { status: 200, body: { email: { ready, address, reminder_lead_days, digest_enabled, version, sent_today, daily_cap, sends: sends.slice(0, 20), subscribers } } };
 }
 // A stale version whose saved values already equal the sent ones is a retry of a committed save (owner_email_save).
-function saveEmail(body: { reminder_lead_days: number; digest_enabled: boolean; version: number }) {
+function saveEmail(body: { reminder_lead_days: number; digest_enabled: boolean; version: number; notify_subscribers?: boolean }) {
   const lead = body.reminder_lead_days;
   if (!Number.isInteger(lead) || lead < 1 || lead > 30 || typeof body.digest_enabled !== "boolean") return { status: 400, body: null };
-  const same = srv.reminder_lead_days === lead && srv.digest_enabled === body.digest_enabled;
+  const notify = body.notify_subscribers ?? srv.notify;
+  const same = srv.reminder_lead_days === lead && srv.digest_enabled === body.digest_enabled && srv.notify === notify;
   if (body.version !== srv.version && !same) return { status: 409, body: { error: "conflict" } };
-  if (!same) Object.assign(srv, { reminder_lead_days: lead, digest_enabled: body.digest_enabled, version: srv.version + 1 });
+  if (!same) Object.assign(srv, { reminder_lead_days: lead, digest_enabled: body.digest_enabled, notify, version: srv.version + 1 });
   if (srv.lose) {
     srv.lose = false;
     return { status: 503, body: null };
@@ -66,7 +69,7 @@ let sent: { url: string; body: Record<string, unknown> }[] = [];
 let overrides: Record<string, Reply[]> = {};
 let gates: Record<string, Promise<void>[]> = {};
 function serve(more: Partial<Srv> = {}) {
-  srv = { ready: true, address: "owner@example.test", reminder_lead_days: 7, digest_enabled: true, version: 1, sent_today: 2, daily_cap: 90, sends: HISTORY.map((r) => ({ ...r })), tests: 0, outcome: "sent", lose: false, ...more };
+  srv = { ready: true, address: "owner@example.test", reminder_lead_days: 7, digest_enabled: true, version: 1, sent_today: 2, daily_cap: 90, sends: HISTORY.map((r) => ({ ...r })), tests: 0, outcome: "sent", lose: false, notify: false, active: 2, last_digest_at: null, ...more };
   sent = [];
   overrides = {};
   gates = {};
@@ -220,7 +223,7 @@ test("Save sends both settings with the base version while mail is not set up; s
   byId("email-save").click();
   release();
   await expect.poll(() => text("email-save-status")).toContain("Saved / Đã lưu");
-  expect(to(SAVE).map((c) => c.body)).toEqual([{ reminder_lead_days: 10, digest_enabled: false, version: 1 }]);
+  expect(to(SAVE).map((c) => c.body)).toEqual([{ reminder_lead_days: 10, digest_enabled: false, notify_subscribers: false, version: 1 }]);
   expect(srv.version).toBe(2);
   expect(text("email-save-status")).not.toContain("Changes not saved");
   expect(disabled("email-save")).toBe(true);
@@ -302,7 +305,7 @@ test("Send test racing another session's save: the draft keeps base version 1, t
   await edit("12");
   await userEvent.click(byId("email-save"));
   await expect.poll(() => to(SAVE)).toHaveLength(1);
-  expect(to(SAVE)[0].body).toEqual({ reminder_lead_days: 12, digest_enabled: false, version: 2 });
+  expect(to(SAVE)[0].body).toEqual({ reminder_lead_days: 12, digest_enabled: false, notify_subscribers: false, version: 2 });
 });
 
 test("a save conflict keeps the draft; a failed Reload keeps it with Try again; a Reload that works shows the saved values", async () => {
@@ -603,4 +606,74 @@ test("a long address and Vietnamese copy at 320 px with 200 % text: nothing scro
     expect(box.right, el.id).toBeLessThanOrEqual(320.5);
   }
   expect(byId("email-digest").closest("label, div")!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+// --- T3.7: Notify subscribers about new memories (.design/subscribers Owner boards, CHECKS "Carried to build")
+
+test("O14 subscribers: the switch beside the digest inside the one Save, the active count against 50, Never for no digest and the owner-first line", async () => {
+  serve({ notify: false, active: 3 });
+  await ready();
+  const box = byId<HTMLInputElement>("email-notify");
+  expect(box.checked).toBe(false);
+  expect(box.closest("form")!.id).toBe("email-preferences");
+  expect(byId("email-digest").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(text("email-notify-label")).toBe("Notify subscribers about new memories / Thông báo cho người đăng ký khi có kỷ niệm mới");
+  expect(text("email-priority")).toBe("Owner emails go first when there’s little room left in the daily limit. / Khi hạn mức gửi trong ngày sắp hết, email của chủ trang được ưu tiên.");
+  expect(text("email-active")).toBe("3/50");
+  expect(text("email-last-digest")).toBe("Never / Chưa từng gửi");
+  expect(byId("email-subscribers").closest("#email-history")).toBeNull(); // apart from the owner's send history
+  await userEvent.click(box);
+  expect(text("email-save-status")).toContain("Changes not saved");
+  await userEvent.click(byId("email-save"));
+  await expect.poll(() => text("email-save-status")).toContain("Saved");
+  expect(to(SAVE)[0].body).toEqual({ reminder_lead_days: 7, digest_enabled: true, notify_subscribers: true, version: 1 });
+  expect(byId<HTMLInputElement>("email-notify").checked).toBe(true);
+});
+
+test("O14 subscribers while mail is not set up: the switch is disabled with its reason and the stored value is still sent", async () => {
+  serve({ ready: false, notify: true, last_digest_at: iso(DAY) });
+  await ready();
+  const box = byId<HTMLInputElement>("email-notify");
+  expect([box.checked, box.disabled]).toEqual([true, true]);
+  expect(described("email-notify")).toContain("Updates are paused until email is set up. / Tạm dừng gửi tin cập nhật cho đến khi email được thiết lập.");
+  expect(text("email-last-digest")).toBe(`${usageDate(iso(DAY), ZONE, "en")} / ${usageDate(iso(DAY), ZONE, "vi")}`);
+  await edit("9");
+  await userEvent.click(byId("email-save"));
+  await expect.poll(() => to(SAVE)).toHaveLength(1);
+  expect(to(SAVE)[0].body).toEqual({ reminder_lead_days: 9, digest_enabled: true, notify_subscribers: true, version: 1 });
+});
+
+test("O14 Save and conflict Reload adopt the server's subscribers snapshot; the next Save sends the adopted version and switch", async () => {
+  serve({ notify: false, active: 2 });
+  await ready();
+  answer(SAVE, { status: 200, body: { email: { ...readEmail().body.email, version: 5, subscribers: { notify: true, active: 4, cap: 40, last_digest_at: iso(DAY) } } } });
+  await edit("8");
+  await userEvent.click(byId("email-save"));
+  await expect.poll(() => text("email-active")).toBe("4/40");
+  expect(byId<HTMLInputElement>("email-notify").checked).toBe(true);
+  expect(text("email-last-digest")).toContain(usageDate(iso(DAY), ZONE, "en"));
+  // Another session turns it off: the next Save conflicts, Reload adopts the read.
+  answer(SAVE, { status: 409, body: { error: "conflict" } });
+  answer(READ, { status: 200, body: { email: { ...readEmail().body.email, version: 7, subscribers: { notify: false, active: 1, cap: 50, last_digest_at: null } } } });
+  await edit("6");
+  await userEvent.click(byId("email-save"));
+  await shown("email-reload");
+  expect(to(SAVE)[1].body).toEqual({ reminder_lead_days: 6, digest_enabled: true, notify_subscribers: true, version: 5 });
+  await userEvent.click(byId("email-reload"));
+  await expect.poll(() => text("email-active")).toBe("1/50");
+  expect(byId<HTMLInputElement>("email-notify").checked).toBe(false);
+  expect(text("email-last-digest")).toBe("Never / Chưa từng gửi");
+  answer(SAVE, { status: 200, body: { email: { ...readEmail().body.email, version: 8, subscribers: { notify: true, active: 1, cap: 50, last_digest_at: null } } } });
+  await userEvent.click(byId("email-notify"));
+  await userEvent.click(byId("email-save"));
+  await expect.poll(() => to(SAVE)).toHaveLength(3);
+  expect(to(SAVE)[2].body).toMatchObject({ notify_subscribers: true, version: 7 });
+});
+
+test("O14 Send test: an HTTP 200 with status failed says the test failed", async () => {
+  serve();
+  await ready();
+  answer(TEST, { status: 200, body: { status: "failed" } });
+  await userEvent.click(byId("email-test"));
+  await expect.poll(() => result()).toContain("Test failed. The email service didn’t confirm acceptance.");
 });

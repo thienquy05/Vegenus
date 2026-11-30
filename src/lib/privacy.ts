@@ -107,8 +107,8 @@ export const NOTICE = {
           "Nhật ký lưu trữ trang và cơ sở dữ liệu được giữ tối đa 30 ngày khi dịch vụ cho phép cài đặt, và không bao giờ quá 90 ngày.",
         ],
         [
-          "When the page is deleted, its content and accounts are removed at once. Files and sign-in records follow as soon as the cleanup job confirms them. The scrambled codes for unsubscribed addresses stay so those addresses are never emailed again.",
-          "Khi trang bị xóa, nội dung và tài khoản của trang được xóa ngay. Tệp và bản ghi đăng nhập được xóa tiếp khi tác vụ dọn dẹp xác nhận. Mã đã mã hóa của địa chỉ hủy đăng ký được giữ lại để không gửi email đến các địa chỉ đó nữa.",
+          "When the page is deleted, its content and accounts are removed at once. Files and sign-in records follow as soon as the cleanup job confirms them. Email updates for the page stop, and its subscriber list, including the scrambled codes of unsubscribed addresses, is deleted with it.",
+          "Khi trang bị xóa, nội dung và tài khoản của trang được xóa ngay. Tệp và bản ghi đăng nhập được xóa tiếp khi tác vụ dọn dẹp xác nhận. Tin cập nhật qua email của trang dừng lại, và danh sách người đăng ký, kể cả mã đã mã hóa của địa chỉ đã hủy đăng ký, được xóa cùng trang.",
         ],
       ],
     },
@@ -188,12 +188,12 @@ export const NOTICE = {
           "Cookie, HttpOnly, Secure, SameSite=Lax",
         ],
         [
-          "Our server, at the token exchange, when a wish is sent or limited, or when an invite code is checked.",
-          "Máy chủ của chúng tôi, khi đổi mã truy cập, khi một lời chúc được gửi hay bị giới hạn, hoặc khi kiểm tra mã mời.",
+          "Our server, at the token exchange, when a wish is sent or limited, when an invite code is checked, or when someone signs up for email updates.",
+          "Máy chủ của chúng tôi, khi đổi mã truy cập, khi một lời chúc được gửi hay bị giới hạn, khi kiểm tra mã mời, hoặc khi đăng ký nhận tin cập nhật qua email.",
         ],
         [
-          "A random ID only for spam limits: 3 wishes per device per 24 hours, and 5 wrong invite-code tries per device per hour. It identifies nothing outside this site.",
-          "Mã ngẫu nhiên chỉ để giới hạn spam: 3 lời chúc mỗi thiết bị trong 24 giờ, và 5 lần nhập sai mã mời mỗi thiết bị trong một giờ. Mã không nhận dạng gì ngoài trang này.",
+          "A random ID only for spam limits: 3 wishes per device per 24 hours, 3 email-updates sign-ups per device per 24 hours, and 5 wrong invite-code tries per device per hour. It identifies nothing outside this site.",
+          "Mã ngẫu nhiên chỉ để giới hạn spam: 3 lời chúc mỗi thiết bị trong 24 giờ, 3 lần đăng ký nhận tin qua email mỗi thiết bị trong 24 giờ, và 5 lần nhập sai mã mời mỗi thiết bị trong một giờ. Mã không nhận dạng gì ngoài trang này.",
         ],
         ["24 hours from its last use.", "24 giờ kể từ lần dùng cuối."],
         ["Strictly necessary: security.", "Rất cần thiết: bảo mật."],
@@ -300,6 +300,20 @@ export const NOTICE = {
           "Strictly necessary: preferences the visitor sets.",
           "Rất cần thiết: lựa chọn khách cài đặt.",
         ],
+      ],
+      [
+        [
+          "vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)",
+          "vegenus_updates_dismissed, vegenus_invite_dismissed (lưu trữ cục bộ)",
+        ],
+        ["Browser storage, never sent", "Lưu trong trình duyệt, không gửi đi"],
+        ["The page, when you choose it after a wish.", "Trang này, khi bạn chọn sau khi gửi lời chúc."],
+        [
+          "Remembers Not now, so the email updates or sign-in card stops showing after each wish.",
+          "Nhớ lựa chọn Để sau, nên thẻ nhận tin qua email hoặc thẻ đăng nhập không hiện lại sau mỗi lời chúc.",
+        ],
+        ["Until cleared in the browser.", "Đến khi xóa trong trình duyệt."],
+        ["Strictly necessary: preferences the visitor sets.", "Rất cần thiết: lựa chọn khách cài đặt."],
       ],
       [
         ["vegenus_said (session storage)", "vegenus_said (lưu trữ phiên)"],

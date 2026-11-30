@@ -11,8 +11,11 @@ import s from "./owner.module.css";
 // version it was edited against: any read showing a newer one is a conflict, and only Reload adopts it. Named
 // email-view because src/lib/email.test.ts keeps every "/email" import to the server modules.
 type Send = { template: "reminder" | "wish_digest" | "test"; status: "queued" | "sent" | "failed" | "suppressed"; attempts: number; created_at: string; sent_at: string | null };
-type Snap = { ready: boolean; address: string | null; reminder_lead_days: number; digest_enabled: boolean; version: number; sent_today: number; daily_cap: number; sends: Send[] };
-type Draft = { lead: string; digest: boolean };
+// subscribers (T3.7): Notify subscribers about new memories, saved with the rest; active confirmed subscribers against
+// the cap, and when the last updates digest went (null: never).
+type Subs = { notify: boolean; active: number; cap: number; last_digest_at: string | null };
+type Snap = { ready: boolean; address: string | null; reminder_lead_days: number; digest_enabled: boolean; version: number; sent_today: number; daily_cap: number; sends: Send[]; subscribers: Subs };
+type Draft = { lead: string; digest: boolean; notify: boolean };
 type Screen = "loading" | "ready" | "error" | "401" | "403" | "setup";
 type Save = "" | "saving" | "saved" | "conflict" | "reloadFailed" | "unconfirmed" | "invalid";
 type Result = "" | "busy" | "sent" | "failed" | "suppressed" | "not_ready" | "cap_reached" | "rate_limited" | "unconfirmed";
@@ -35,11 +38,14 @@ const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 const isSnap = (x: unknown): x is Snap => {
   const e = x as Snap | null;
   return !!e && typeof e.ready === "boolean" && (typeof e.address === "string" || e.address === null) && Number.isInteger(e.reminder_lead_days)
-    && typeof e.digest_enabled === "boolean" && num(e.version) && num(e.sent_today) && num(e.daily_cap) && Array.isArray(e.sends);
+    && typeof e.digest_enabled === "boolean" && num(e.version) && num(e.sent_today) && num(e.daily_cap) && Array.isArray(e.sends)
+    && typeof e.subscribers?.notify === "boolean" && num(e.subscribers.active) && num(e.subscribers.cap)
+    && (typeof e.subscribers.last_digest_at === "string" || e.subscribers.last_digest_at === null);
 };
 const known = (r: Send) => !!r && TEMPLATES.includes(r.template) && STATUSES.includes(r.status) && typeof r.created_at === "string";
-const toDraft = (e: Snap): Draft => ({ lead: String(e.reminder_lead_days), digest: e.digest_enabled });
-const dirty = (st: St) => !!st.base && !!st.draft && (Number(st.draft.lead) !== st.base.reminder_lead_days || st.draft.digest !== st.base.digest_enabled);
+const toDraft = (e: Snap): Draft => ({ lead: String(e.reminder_lead_days), digest: e.digest_enabled, notify: e.subscribers.notify });
+const dirty = (st: St) => !!st.base && !!st.draft
+  && (Number(st.draft.lead) !== st.base.reminder_lead_days || st.draft.digest !== st.base.digest_enabled || st.draft.notify !== st.base.subscribers.notify);
 const validLead = (v: string) => v.trim() !== "" && Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30;
 const blockedBy = (status: number, body: { error?: string } | null): keyof typeof RECOVERY | null =>
   status === 401 ? "401" : status === 403 ? "403" : status === 409 && body?.error === "setup_not_finished" ? "setup" : null;
@@ -161,7 +167,8 @@ export function EmailView({ offline, zone, onBack, onSetup }: { offline: boolean
       change({ leadError: true });
       return focus("email-lead");
     }
-    const body = { reminder_lead_days: Number(e.draft!.lead), digest_enabled: e.draft!.digest, version: e.base!.version };
+    // While mail is not set up the switch is disabled, and its stored value is still sent (CHECKS "O14").
+    const body = { reminder_lead_days: Number(e.draft!.lead), digest_enabled: e.draft!.digest, notify_subscribers: e.draft!.notify, version: e.base!.version };
     reads.current++; // a save makes every outstanding read stale
     change({ save: "saving", leadError: false });
     focus("email-save");
@@ -324,6 +331,44 @@ export function EmailView({ offline, zone, onBack, onSetup }: { offline: boolean
                   </div>
                   <p id="email-digest-help" className={s.small}>
                     <T k="email.digestHelp" />
+                  </p>
+                </div>
+                <div id="email-subscribers">
+                  <div className={s.check}>
+                    <input
+                      id="email-notify"
+                      type="checkbox"
+                      checked={draft.notify}
+                      disabled={saving || !email.ready}
+                      aria-describedby={ids(email.ready ? null : "email-notify-paused", "email-priority")}
+                      onChange={(event) => edit({ notify: event.target.checked })}
+                    />
+                    <label htmlFor="email-notify" id="email-notify-label">
+                      <T k="email.notify" />
+                    </label>
+                  </div>
+                  {!email.ready && (
+                    <p id="email-notify-paused" className={s.small}>
+                      <T k="email.notifyPaused" />
+                    </p>
+                  )}
+                  <p id="email-priority" className={s.small}>
+                    <T k="email.priority" />
+                  </p>
+                  <p>
+                    <T k="email.active" />: <strong id="email-active">{email.subscribers.active}/{email.subscribers.cap}</strong>
+                  </p>
+                  <p>
+                    <T k="email.lastDigest" />:{" "}
+                    <span id="email-last-digest">
+                      {email.subscribers.last_digest_at ? (
+                        <time dateTime={email.subscribers.last_digest_at}>
+                          <span lang="en">{usageDate(email.subscribers.last_digest_at, zone, "en")}</span> / {usageDate(email.subscribers.last_digest_at, zone, "vi")}
+                        </time>
+                      ) : (
+                        <T k="email.never" />
+                      )}
+                    </span>
                   </p>
                 </div>
                 <p id="email-save-status" role="status" aria-atomic="true" className={saveNote && st.save !== "saving" && st.save !== "saved" ? s.error : s.small}>

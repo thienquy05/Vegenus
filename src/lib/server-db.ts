@@ -91,12 +91,12 @@ export async function healthOk(): Promise<boolean> {
 // T3.10 owner email (data model §3.7). The address reaches the database only as a keyed hash, trimmed and lowercased,
 // so a send and a provider's bounce report agree on it.
 const recipient = (address: string) => hmac(`recipient:${address.trim().toLowerCase()}`);
-export type EmailTemplate = "reminder" | "wish_digest" | "test" | "join" | "reset";
+export type EmailTemplate = "reminder" | "wish_digest" | "test" | "join" | "reset" | "subscribe" | "updates";
 export type EmailTarget = { page_id: string; address: string; lang: Lang };
 export type EmailPage = EmailTarget & { pending: number; reminders: { key: string; date: string }[]; digest: string | null };
 export type EmailClaim =
-  | { status: "claimed"; id: string; wish_count?: number }
-  | { status: "duplicate" | "suppressed" | "cap_reached" }
+  | { status: "claimed"; id: string; wish_count?: number; key?: string; count?: number }
+  | { status: "duplicate" | "suppressed" | "cap_reached" | "ineligible" | "held" }
   | { status: "rate_limited"; retry_after: number };
 
 // Each finished page with its owner's target and its due reminders and digest.
@@ -210,5 +210,55 @@ export async function sessionKeepReset(sessionId: string, userId: string): Promi
 // The daily step: stuck confirmations finished or cleaned up, lapsed registrations, old codes and kept sessions purged.
 export async function memberSweep(): Promise<{ finished: number; cleaned: number; expired: number; invites: number; sessions: number }> {
   const [row] = await sql`select public.worker_member_sweep() as r`;
+  return row.r;
+}
+
+// T3.7 subscribers (token flow §10.5; data model §3.7). The address goes as its recipient hash (so suppression, the row
+// and the digest's dedupe key agree) and once in clear, for the mail; the confirm secret as SHA-256; device and IP keyed.
+export type SubscribeSend = { subscription_id: string; n: number; email: string; lang: Lang; page_id: string; timezone: string; expires_at: string };
+export type Subscribed = ({ status: "send" } & SubscribeSend) | { status: "quiet" | "needs_consent" | "rate_limited" } | null;
+export type Subscription = { email: string; lang: Lang; source: "wish" | "settings"; consent: number };
+export async function subscribeRequest(from: Cred | { member: string }, s: Subscription, secretHash: Buffer, device: string, request: Request): Promise<Subscribed> {
+  const token = typeof from === "string" ? from : null;
+  const page = typeof from === "object" && "page" in from ? from.page : null;
+  const member = typeof from === "object" && "member" in from ? from.member : null;
+  const [row] = await sql`select public.subscribe_request(${token}, ${page}, ${member}::uuid, ${recipient(s.email)}, ${s.email}, ${s.lang}::public.lang, ${s.source}, ${s.consent}::int, ${secretHash}, ${hmac(`device:${device}`)}, ${hmac(`ip:${clientIp(request)}`)}) as r`;
+  return row.r;
+}
+
+export async function subscribeConfirm(secretHash: Buffer): Promise<"ok" | "full" | "gone"> {
+  const [row] = await sql`select public.subscribe_confirm(${secretHash}) as r`;
+  return row.r;
+}
+
+// kind s: a subscription (with its confirmation time), m: a Member; from a link the app verified (src/lib/join.ts).
+export async function unsubscribe(kind: "s" | "m", id: string, confirmed: number | null): Promise<void> {
+  await sql`select public.email_unsubscribe(${kind}, ${id}::uuid, ${confirmed}::bigint)`;
+}
+
+export type UpdatesRecipient = { address: string; lang: Lang; subscription: string | null; confirmed: number | null; member: string | null };
+export type UpdatesPage = { page_id: string; count: number; vanity_name: string | null; recipients: UpdatesRecipient[] };
+export async function updatesPages(): Promise<UpdatesPage[]> {
+  const [row] = await sql`select public.worker_updates_pages() as r`;
+  return row.r;
+}
+
+// The dispatch gate (E50): claimed only while the address is still a recipient of the page.
+export async function claimUpdates(page: string, address: string): Promise<EmailClaim> {
+  const [row] = await sql`select public.worker_updates_claim(${page}::uuid, ${recipient(address)}, ${address}) as r`;
+  return row.r;
+}
+
+export async function updatesRetry(id: string, address: string): Promise<boolean> {
+  const [row] = await sql`select public.worker_updates_retry(${id}::uuid, ${address}) as ok`;
+  return row.ok;
+}
+
+export async function updatesDone(page: string): Promise<void> {
+  await sql`select public.worker_updates_done(${page}::uuid)`;
+}
+
+export async function subscriberSweep(): Promise<{ expired: number; cleared: number }> {
+  const [row] = await sql`select public.worker_subscriber_sweep() as r`;
   return row.r;
 }

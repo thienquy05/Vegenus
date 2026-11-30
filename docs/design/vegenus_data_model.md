@@ -557,7 +557,7 @@ Pagination is keyset (cursor = last `(sort_order, id)` or `(created_at, id)`), n
 | Rejected wishes | 30 days, then deleted (minimum data) | Daily job (Q45) |
 | `pending_registrations` | `pending` until the earlier of its 30-minute window and invite deadline; `confirming` or `cancelled` until the account is finished or cleanup is durable (§3.8) | Daily job and a check at consumption or re-registration |
 | `invite_codes` | `open` / `reserved` until used, revoked or the page is deleted; `redeemed` and `revoked` rows for 90 days (owner audit), then deleted | Daily job |
-| `email_subscriptions` | `pending`: 24 hours; `active` until unsubscribed; `unsubscribed`: address deleted after 30 days, its hash stays in `email_suppressions` so it is not re-added by mistake | Daily job; page deletion cascades |
+| `email_subscriptions` | `pending`: 24 hours; `active` until unsubscribed; `unsubscribed`: address deleted after 30 days, the row keeps its `address_hash` so this page does not add it again by mistake (per page, owner 2026-11-29: no global `email_suppressions` row, which would also block the address's account mail on other pages); a later subscribe needs a new double opt-in | Daily job; page deletion cascades (the hashes go with the page) |
 | `retired_vanity_names` | Forever: a SHA-256 fingerprint of each address of a deleted page, no readable name and no page link, so an old link never opens someone else's page (Q159). Unkeyed, unlike the HMACs above: the cascade that writes it cannot reach the server secret, and every name was public while Published; a fingerprint confirms a guessed address but lists none | Never (the readable names go with the page) |
 | `rate_limit_hits` | 24 hours | Daily job |
 | `email_log` | 90 days | Daily job (Q45) |

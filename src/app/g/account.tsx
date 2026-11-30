@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SyntheticEvent } from "react";
 import type { Cred } from "@/lib/guest";
 import { NOTICE } from "@/lib/privacy";
+import { noticeNow } from "../privacy/notice";
 import type { CopyKey, Lang } from "./copy";
-import { useOnline } from "./views";
+import { NoticeGate, NoticeSheet, post, useNoticeGate, useOnline, type Answer } from "./views";
 import e from "./entry.module.css";
 import s from "./guest.module.css";
 
@@ -35,22 +36,9 @@ export function takeSaid() {
   }
 }
 
-// Every Member call (BRIEF "Server contract"): same origin, the guest header, never cached. No answer is status 0.
-export type Answer = { status: number; body: Record<string, unknown> | null };
-export async function post(path: string, body: object): Promise<Answer> {
-  try {
-    const res = await fetch(path, {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: { "content-type": "application/json", "x-vegenus-guest": "1" },
-      body: JSON.stringify(body),
-    });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  } catch {
-    return { status: 0, body: null };
-  }
-}
+// post and Answer live in views.tsx (the notice gate there needs them); kept exported here for the other screens.
+export { post };
+export type { Answer };
 
 // The display name in G8 and the Account sheet: the first 24 characters, then an ellipsis; "No name" when empty.
 export const shortName = (name: string | null | undefined, t: T) => {
@@ -215,8 +203,15 @@ type Fields = typeof EMPTY;
 const COOL_MS = 60_000; // the server ignores a resend within 60 s; the screen says so in words only
 const RESENDS = 3; // the server's cap; a local count, since the answer never says whether a resend was taken
 
-export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t: T; name?: string | null; timezone?: string; cred?: Cred; onClose?: () => void }) {
-  const { mode, first, lang, t, name, timezone, cred, onClose } = props;
+// updates: the signed-in Member's saved Email me updates (T3.7), kept by the page across openings via onUpdates.
+export function Auth(props: {
+  mode: "sheet" | "page"; first: Step; lang: Lang; t: T; name?: string | null; timezone?: string; cred?: Cred; onClose?: () => void;
+  updates?: boolean; onUpdates?: (on: boolean) => void;
+}) {
+  const { mode, first, lang, t, name, timezone, cred, onClose, updates, onUpdates } = props;
+  // A visit run from memory (cookies blocked, E30) could not keep the sign-in cookie: said before the form, which waits.
+  const memory = typeof cred === "string";
+  const [saving, setSaving] = useState(false); // the Member's updates Save: Close and Sign out wait
   const online = useOnline();
   const [step, setStep] = useState(first);
   const [f, setF] = useState(EMPTY);
@@ -232,7 +227,8 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
   const busyRef = useRef(false);
   const run = useRef(0); // a newer step or request makes an older answer stale
   const coolTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const focusTo = useRef<string | null>(FIRST[first]);
+  // A memory-only visit starts on the reason, so a screen reader hears why the form waits.
+  const focusTo = useRef<string | null>(memory && first === "signin" ? "#auth-blocked" : FIRST[first]);
   const dialog = useRef<HTMLDialogElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null); // where the guest was in the sheet, for a reopen after a native close
   const dirty = ["signin", "forgot", "code", "create"].includes(step) && [f.email, f.password, f.forgot, f.code, f.regEmail, f.regName].some((v) => v.trim());
@@ -262,7 +258,8 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
     const id = run.current;
     (async () => {
       const r = await post("/api/join/code", { code: f.code });
-      if (id !== run.current) return;
+      // An older check answering after a newer clear one (offline, then back) changes nothing (T3.6b final check).
+      if (id !== run.current || codeKnown.current) return;
       codeKnown.current = r.status === 200 || r.status === 400;
       setCodeOk(r.status === 200);
     })();
@@ -327,11 +324,9 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
   };
 
   const signIn = async () => {
+    if (memory) return; // send nothing, so no session or session_keep row is made that nothing could use
     if (!validEmail(f.email)) return refuse("email", "account.emailInvalid");
     if (!f.password) return refuse("password", "account.passwordRequired");
-    // A visit run from memory (cookies blocked, E30) could not keep the sign-in cookie: send nothing, so no session or
-    // session_keep row is made that nothing could use.
-    if (typeof cred === "string") return setStatus("account.cookiesNeeded");
     const r = await call("/api/account/login", { email: f.email.trim(), password: f.password, keep: f.keep });
     if (!r) return;
     // Standalone, or from a Published page: the Member's own page; in a token or Member visit, read access again.
@@ -380,7 +375,7 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
     fail(r, "join.mailOff");
   };
   const signOut = async () => {
-    if (busyRef.current || !online) return;
+    if (busyRef.current || saving || !online) return;
     const r = await call("/api/account/logout", {});
     if (r?.status === 200) leave("out");
     else if (r) setStatus("account.error");
@@ -389,16 +384,16 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
     event.preventDefault();
     if (!waits()) void action();
   };
-  const close = () => (dirty ? discard.ask(() => onClose?.()) : onClose?.());
+  const close = () => (saving ? undefined : dirty ? discard.ask(() => onClose?.()) : onClose?.());
 
   const hold = busy || blocked || !online || undefined;
-  const send = (key: CopyKey) => (
-    <button type="submit" className={s.primary} aria-disabled={hold}>
+  const send = (key: CopyKey, held?: boolean) => (
+    <button type="submit" className={s.primary} aria-disabled={hold || held || undefined} aria-describedby={held ? "auth-blocked" : undefined}>
       {t(busy ? "account.sending" : key)}
     </button>
   );
   const email = (id: string, key: "email" | "forgot" | "regEmail") => (
-    <Field id={id} type="email" label={t("account.email")} autoComplete="email" value={f[key]} onChange={set(key)} error={errors[key]} readOnly={busy} t={t} input={{ autoCapitalize: "off", spellCheck: false }} />
+    <Field id={id} type="email" label={t("account.email")} autoComplete="email" value={f[key]} onChange={set(key)} error={errors[key]} readOnly={busy || (key === "email" && memory)} t={t} input={{ autoCapitalize: "off", spellCheck: false }} />
   );
   const time = until ? clock(until, lang, timezone) : "";
   const limited = resends >= RESENDS;
@@ -407,14 +402,21 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
     step === "account" ? (
       <>
         <p id="auth-name">{shortName(name, t)}</p>
-        <button type="button" className={s.primary} aria-disabled={busy || !online || undefined} onClick={signOut}>
-          {t(busy ? "account.sending" : "account.signOut")}
-        </button>
+        <MemberUpdates lang={lang} t={t} saved={!!updates} onSaved={(on) => onUpdates?.(on)} say={setStatus} onSaving={setSaving}>
+          <button type="button" className={s.secondary} aria-disabled={busy || saving || !online || undefined} onClick={signOut}>
+            {t(busy ? "account.sending" : "account.signOut")}
+          </button>
+        </MemberUpdates>
       </>
     ) : step === "signin" ? (
       <form className={s.wishForm} noValidate onSubmit={(event) => submit(event, signIn)}>
+        {memory && (
+          <p id="auth-blocked" tabIndex={-1}>
+            {t("account.cookiesNeeded")}
+          </p>
+        )}
         {email("auth-email", "email")}
-        <Field id="auth-password" password label={t("account.password")} autoComplete="current-password" value={f.password} onChange={set("password")} error={errors.password} readOnly={busy} t={t} />
+        <Field id="auth-password" password label={t("account.password")} autoComplete="current-password" value={f.password} onChange={set("password")} error={errors.password} readOnly={busy || memory} t={t} />
         <div>
           <label className={s.consent}>
             <input type="checkbox" id="auth-keep" checked={f.keep} aria-describedby="auth-keep-help" onChange={(event) => set("keep")(event.target.checked)} />
@@ -424,7 +426,7 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
             {t("account.keepHelp")}
           </p>
         </div>
-        {send("account.signIn")}
+        {send("account.signIn", memory)}
         <button type="button" id="auth-forgot" className={s.secondary} onClick={() => goStep("forgot", "#auth-forgot-email")}>
           {t("account.forgot")}
         </button>
@@ -549,5 +551,488 @@ export function Auth(props: { mode: "sheet" | "page"; first: Step; lang: Lang; t
       </dialog>
       {discard.element}
     </>
+  );
+}
+
+// --- T3.7 email updates (.design/subscribers, approved 2026-11-29; CHECKS "Approved-board deltas", "Carried to build")
+
+// A guest call carries the visit's credential like a wish (views.tsx): a token run from memory, or a Published page's name.
+const withCred = (body: object, cred?: Cred) => (cred === undefined ? body : typeof cred === "string" ? { ...body, token: cred } : { ...body, page: cred.page });
+// React passes cancel and close up its own tree: a sheet stacked inside another stops them, so one Esc closes only it.
+// (React types onCancel/onClose only on <dialog>; its tree still passes them through any element.)
+const stop = (event: SyntheticEvent) => event.stopPropagation();
+const STOP = { onCancel: stop, onClose: stop } as HTMLAttributes<HTMLSpanElement>;
+const Over = ({ children }: { children: ReactNode }) => <span {...STOP}>{children}</span>;
+// "See the privacy notice.": the link is its own 44 px target beside the box, so reading never ticks it.
+function NoticeLink({ id, t, onOpen }: { id: string; t: T; onOpen: () => void }) {
+  const [before, after] = t("updates.seePrivacy").split("[NOTICE]");
+  return (
+    <p className={`${s.small} ${s.noticeLine}`}>
+      {before}
+      <a
+        id={id}
+        href="/privacy"
+        onClick={(event) => {
+          event.preventDefault();
+          onOpen();
+        }}
+      >
+        {t("updates.privacy")}
+      </a>
+      {after}
+    </p>
+  );
+}
+
+// G26 (guest UI §11; BRIEF "Server contract"): {email, consent: true, consent_version, lang, source} with the wish's
+// credential; one generic answer for every address, so the address is never shown back. Nothing is resent by itself.
+type Phase = "" | "sending" | "pending" | "rate" | "paused" | "offline" | "online" | "error";
+const PHASE_SAYS: Partial<Record<Phase, CopyKey>> = { rate: "updates.rate", paused: "updates.paused", online: "updates.online", error: "updates.error" };
+function Updates(props: {
+  lang: Lang; t: T; cred?: Cred; source: "wish" | "settings"; onDismiss?: () => void; onState: (state: { busy: boolean; dirty: boolean }) => void; onGone?: () => void;
+}) {
+  const { lang, t, cred, source, onDismiss, onState, onGone } = props;
+  const online = useOnline();
+  const [email, setEmail] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [errors, setErrors] = useState<{ email?: CopyKey; consent?: CopyKey }>({});
+  const [phase, setPhase] = useState<Phase>("");
+  const [reading, setReading] = useState(false);
+  const gate = useNoticeGate();
+  const now = useRef<Phase>("");
+  const busy = useRef(false);
+  const dropped = useRef(false); // the connection went while the request was on its way
+  const live = useRef(true);
+  const focusTo = useRef<string | null>(null);
+  const go = (next: Phase) => setPhase((now.current = next));
+  useLayoutEffect(() => {
+    if (!focusTo.current) return;
+    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    focusTo.current = null;
+  });
+  useEffect(() => {
+    live.current = true;
+    const off = () => (dropped.current = true);
+    // Back online after an offline answer: said once, focus on Send; the guest sends again.
+    const back = () => {
+      if (now.current !== "offline") return;
+      focusTo.current = "#updates-send";
+      go("online");
+    };
+    addEventListener("offline", off);
+    addEventListener("online", back);
+    return () => {
+      live.current = false;
+      removeEventListener("offline", off);
+      removeEventListener("online", back);
+    };
+  }, []);
+  const sending = phase === "sending";
+  const dirty = phase !== "pending" && (!!email.trim() || agreed);
+  useEffect(() => void onState({ busy: sending, dirty }), [sending, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const paused = phase === "paused";
+  const held = sending || phase === "rate" || paused || !online || gate.shut;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy.current || held) return;
+    const found = { email: validEmail(email) ? undefined : ("updates.invalid" as const), consent: agreed ? undefined : ("updates.required" as const) };
+    setErrors(found);
+    if (found.email || found.consent) return void (focusTo.current = found.email ? "#updates-email" : "#updates-consent");
+    busy.current = true;
+    dropped.current = false;
+    go("sending");
+    const r = await post("/api/subscribe", withCred({ email: email.trim(), consent: true, consent_version: noticeNow().version, lang, source }, cred));
+    busy.current = false;
+    if (!live.current) return;
+    if (r.status === 200) {
+      setEmail("");
+      setAgreed(false);
+      focusTo.current = "#updates-status";
+      return go("pending");
+    }
+    go("");
+    if (r.status === 404) return onGone?.(); // access gone (not_available): the page shows the access-gone notice, as for a wish
+    if (r.status === 400 && r.body?.error === "needs_consent") {
+      // The notice changed: nothing was stored; the address stays, the box clears, and the newer notice comes first.
+      setAgreed(false);
+      setErrors({ consent: "updates.stale" });
+      gate.wait();
+      return void (focusTo.current = "#updates-consent");
+    }
+    if (r.status === 400 && r.body?.field === "email") {
+      setErrors({ email: "updates.invalid" });
+      return void (focusTo.current = "#updates-email");
+    }
+    if (r.status === 429) return go("rate");
+    if (r.status === 503 && r.body?.error === "email_unavailable") return go("paused");
+    if (r.status === 0 && !navigator.onLine) return go("offline");
+    if (r.status === 0 && dropped.current) {
+      focusTo.current = "#updates-send";
+      return go("online");
+    }
+    go("error");
+  };
+  const reloadNotice = async () => {
+    if (!(await gate.reload())) return;
+    setAgreed(false);
+    setErrors({});
+    focusTo.current = "#updates-notice";
+  };
+
+  const says = phase === "pending" ? null : sending ? "updates.sending" : !online ? "updates.offline" : PHASE_SAYS[phase];
+  return (
+    <>
+      {/* Mounted before any write, so each step is announced; focused on success, since the form goes. */}
+      <p id="updates-status" role="status" tabIndex={-1} className={s.note16}>
+        {phase === "pending" ? (
+          <>
+            <span aria-hidden="true">✓</span> {t("updates.pending")}
+          </>
+        ) : (
+          says && t(says)
+        )}
+      </p>
+      {phase !== "pending" && (
+        <form className={s.wishForm} noValidate onSubmit={submit}>
+          <Field
+            id="updates-email"
+            type="email"
+            label={t("account.email")}
+            autoComplete="email"
+            value={email}
+            onChange={(v) => {
+              if (busy.current) return;
+              setEmail(v);
+              setErrors((old) => ({ ...old, email: undefined }));
+            }}
+            error={errors.email}
+            readOnly={sending}
+            t={t}
+            input={{ autoCapitalize: "off", spellCheck: false, disabled: paused }}
+          />
+          <div className={s.field}>
+            <label className={s.consent}>
+              <input
+                type="checkbox"
+                id="updates-consent"
+                checked={agreed}
+                disabled={paused}
+                aria-invalid={errors.consent ? true : undefined}
+                aria-describedby="updates-consent-error"
+                onChange={(event) => {
+                  if (busy.current) return;
+                  setAgreed(event.target.checked);
+                  setErrors((old) => ({ ...old, consent: undefined }));
+                }}
+              />
+              <span>{t("updates.consent")}</span>
+            </label>
+            <NoticeLink id="updates-notice" t={t} onOpen={() => !busy.current && setReading(true)} />
+            {errors.consent && (
+              <p id="updates-consent-error" className={s.error}>
+                {t(errors.consent)}
+              </p>
+            )}
+          </div>
+          <NoticeGate id="updates" gate={gate.gate} t={t} onReload={() => void reloadNotice()} />
+          <div className={s.actions}>
+            <button type="submit" id="updates-send" className={s.primary} aria-disabled={held || undefined}>
+              {t(sending ? "updates.sending" : "updates.submit")}
+            </button>
+            {onDismiss && (
+              <button type="button" id="updates-dismiss" className={s.secondary} aria-label={t("updates.dismissEmail")} aria-disabled={sending || undefined} onClick={() => !busy.current && onDismiss()}>
+                {t("updates.dismiss")}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+      {reading && (
+        <Over>
+          <NoticeSheet
+            lang={lang}
+            t={t}
+            onClose={() => {
+              focusTo.current = "#updates-notice";
+              setReading(false);
+            }}
+          />
+        </Over>
+      )}
+    </>
+  );
+}
+
+// G7's optional cards (CHECKS "G7"): G26 first, since it follows from leaving a wish and asks less, then the sign-in
+// card. Each "Not now" on its own, remembered on this device, or for this visit when storage is blocked. Neither for a
+// signed-in Member. While G26 sends, the sign-in card, both Not now and the receipt's Back wait (onBusy).
+const DISMISSED = { updates: "vegenus_updates_dismissed", invite: "vegenus_invite_dismissed" } as const;
+export const visitDismissed = new Set<string>();
+const dismissedHere = (key: string) => {
+  if (visitDismissed.has(key)) return true;
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+};
+export function ReceiptCards(props: { lang: Lang; t: T; cred?: Cred; signedIn: boolean; timezone?: string; onBusy: (busy: boolean) => void; onGone: () => void }) {
+  const { lang, t, cred, signedIn, timezone, onBusy, onGone } = props;
+  const [shown, setShown] = useState(() => ({ updates: !dismissedHere(DISMISSED.updates), invite: !dismissedHere(DISMISSED.invite) }));
+  const [busy, setBusy] = useState(false);
+  const [auth, setAuth] = useState<"signin" | "code" | null>(null);
+  const focusTo = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!focusTo.current) return;
+    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    focusTo.current = null;
+  });
+  if (signedIn) return null;
+  const dismiss = (card: keyof typeof DISMISSED) => {
+    if (busy) return;
+    visitDismissed.add(DISMISSED[card]);
+    try {
+      localStorage.setItem(DISMISSED[card], "1");
+    } catch {} // storage blocked: this visit only
+    const next = { ...shown, [card]: false };
+    focusTo.current =
+      card === "updates" && next.invite ? "#receipt-signin"
+        : card === "invite" && next.updates ? (document.querySelector("#updates-email") ? "#updates-email" : "#updates-status")
+          : "[data-back]";
+    setShown(next);
+  };
+  const open = (step: "signin" | "code") => !busy && setAuth(step);
+  const wait = busy || undefined;
+  return (
+    <>
+      {shown.updates && (
+        <section id="updates-card" className={s.group} aria-labelledby="updates-question">
+          <h3 id="updates-question">{t("updates.question")}</h3>
+          <Updates
+            lang={lang}
+            t={t}
+            cred={cred}
+            source="wish"
+            onGone={onGone}
+            onDismiss={() => dismiss("updates")}
+            onState={(state) => {
+              setBusy(state.busy);
+              onBusy(state.busy);
+            }}
+          />
+        </section>
+      )}
+      {shown.invite && (
+        <section id="receipt-account" className={s.group} aria-labelledby="receipt-account-title">
+          <h3 id="receipt-account-title">{t("account.title")}</h3>
+          <div className={s.actions}>
+            <button type="button" id="receipt-signin" className={s.secondary} aria-disabled={wait} onClick={() => open("signin")}>
+              {t("account.signIn")}
+            </button>
+            <button type="button" id="receipt-invite" className={s.secondary} aria-disabled={wait} onClick={() => open("code")}>
+              {t("account.invite")}
+            </button>
+            <button type="button" id="receipt-dismiss" className={s.secondary} aria-label={t("updates.dismissSignin")} aria-disabled={wait} onClick={() => dismiss("invite")}>
+              {t("updates.dismiss")}
+            </button>
+          </div>
+        </section>
+      )}
+      {auth && (
+        <Over>
+          <Auth
+            mode="sheet"
+            first={auth}
+            lang={lang}
+            t={t}
+            timezone={timezone}
+            cred={cred}
+            onClose={() => {
+              focusTo.current = auth === "signin" ? "#receipt-signin" : "#receipt-invite";
+              setAuth(null);
+            }}
+          />
+        </Over>
+      )}
+    </>
+  );
+}
+
+// G26 from G8's "Get updates by email" row: the same form as a sheet in the page theme. Close and Esc ask first when
+// something is typed; Keep editing returns to the address; the page puts focus back on the row.
+export function UpdatesSheet({ lang, t, cred, onClose, onGone }: { lang: Lang; t: T; cred?: Cred; onClose: () => void; onGone: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const state = useRef({ busy: false, dirty: false });
+  const discard = useDiscard(t);
+  useLayoutEffect(() => {
+    const d = dialog.current;
+    if (d && !d.open) d.showModal();
+    document.querySelector<HTMLElement>("#updates-email")?.focus();
+  }, []);
+  const close = () => {
+    if (state.current.busy) return;
+    if (!state.current.dirty) return onClose();
+    document.querySelector<HTMLElement>("#updates-email")?.focus();
+    discard.ask(onClose);
+  };
+  return (
+    <>
+      <dialog
+        ref={dialog}
+        id="updates-sheet"
+        className={s.sheet}
+        aria-labelledby="updates-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          close();
+        }}
+        // The browser may close it without asking (a repeated Esc): with a draft, open it again and ask.
+        onClose={() => {
+          if (!state.current.dirty && !state.current.busy) return onClose();
+          dialog.current?.showModal();
+          close();
+        }}
+      >
+        <div className={s.sheetHead}>
+          <h2 id="updates-title" tabIndex={-1}>
+            {t("updates.open")}
+          </h2>
+          <button type="button" className={s.secondary} onClick={close}>
+            {t("account.close")}
+          </button>
+        </div>
+        <Updates lang={lang} t={t} cred={cred} source="settings" onGone={onGone} onState={(next) => (state.current = next)} />
+      </dialog>
+      {discard.element}
+    </>
+  );
+}
+
+// The Member's Email me updates in the Account sheet (CHECKS "Account"): one box with the Q81 text and one Save; turning
+// on sends the shown notice version (needs_consent: the saved value returns and the newer notice comes first), turning
+// off needs no consent. The box and Save wait during the write; a failure or 401 restores the saved value.
+function MemberUpdates(props: { lang: Lang; t: T; saved: boolean; onSaved: (on: boolean) => void; say: (key: CopyKey | null) => void; onSaving: (on: boolean) => void; children: ReactNode }) {
+  const { lang, t, saved, onSaved, say, onSaving, children } = props;
+  const online = useOnline();
+  const [want, setWant] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [session, setSession] = useState(false); // 401: sign in again
+  const [stale, setStale] = useState(false);
+  const [reading, setReading] = useState(false);
+  const gate = useNoticeGate();
+  const busy = useRef(false);
+  const readingNow = useRef(false); // P1 open: an answer does not pull focus out of it
+  const live = useRef(true);
+  const focusTo = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!focusTo.current) return;
+    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    focusTo.current = null;
+  });
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const held = want === saved || saving || !online || session || (want && gate.shut);
+  const hold = (on: boolean) => {
+    busy.current = on;
+    setSaving(on);
+    onSaving(on);
+  };
+  const back = () => (focusTo.current = readingNow.current ? null : "#auth-updates");
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy.current || held) return;
+    hold(true);
+    say("updates.saving");
+    const r = await post("/api/account/updates", { updates: want, consent_version: noticeNow().version });
+    if (!live.current) return;
+    hold(false);
+    if (r.status === 200 && typeof r.body?.updates === "boolean") {
+      onSaved(r.body.updates);
+      setWant(r.body.updates);
+      back();
+      return say("updates.saved");
+    }
+    setWant(saved);
+    if (r.status === 401) {
+      setSession(true);
+      return say("updates.session");
+    }
+    back();
+    if (r.status === 400 && r.body?.error === "needs_consent" && want) {
+      gate.wait();
+      setStale(true);
+      return say("updates.stale");
+    }
+    say("updates.failed");
+  };
+  const reloadNotice = async () => {
+    if (!(await gate.reload())) return;
+    setStale(false);
+    setWant(saved);
+    focusTo.current = "#auth-updates-notice";
+  };
+  return (
+    <form className={s.wishForm} noValidate onSubmit={save}>
+      <div className={s.field}>
+        <label className={s.consent}>
+          <input
+            type="checkbox"
+            id="auth-updates"
+            checked={want}
+            disabled={saving || session}
+            aria-invalid={stale || undefined}
+            aria-describedby="auth-updates-error"
+            onChange={(event) => {
+              if (busy.current) return;
+              setWant(event.target.checked);
+              say(null);
+            }}
+          />
+          <span>
+            {t("updates.member")}
+            <br />
+            {t("updates.consent")}
+          </span>
+        </label>
+        <NoticeLink
+          id="auth-updates-notice"
+          t={t}
+          onOpen={() => {
+            readingNow.current = true;
+            setReading(true);
+          }}
+        />
+        {stale && (
+          <p id="auth-updates-error" className={s.error}>
+            {t("updates.stale")}
+          </p>
+        )}
+      </div>
+      <NoticeGate id="auth-updates" gate={gate.gate} t={t} onReload={() => void reloadNotice()} />
+      <div className={s.actions}>
+        <button type="submit" id="auth-updates-save" className={s.primary} aria-disabled={held || undefined}>
+          {t(saving ? "updates.saving" : "updates.save")}
+        </button>
+        {children}
+      </div>
+      {reading && (
+        <Over>
+          <NoticeSheet
+            lang={lang}
+            t={t}
+            onClose={() => {
+              readingNow.current = false;
+              focusTo.current = "#auth-updates-notice";
+              setReading(false);
+            }}
+          />
+        </Over>
+      )}
+    </form>
   );
 }

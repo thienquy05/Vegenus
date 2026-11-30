@@ -48,7 +48,7 @@ export type GuestSummary = {
     lang: Lang; body: string | null; lang_alt: Lang | null; body_alt: string | null; start_date: string | null;
     picks: GuestMediaRef[];
   } | null;
-  account?: { display_name: string | null } | null; // T3.6b: the signed-in Member reading this page, else null
+  account?: { display_name: string | null; updates: boolean } | null; // T3.6b: the signed-in Member reading this page (T3.7: its updates switch), else null
   // T3.9: the published Zodiac snapshots, present only while the section is on; none published is the E57 empty state.
   zodiac?: { default_system: "western" | "vietnamese"; partners: ZodiacShown[] };
 };
