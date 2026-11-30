@@ -15,12 +15,15 @@ const hmac = (value: string) => createHmac("sha256", process.env.VEGENUS_HMAC_SE
 // ponytail: the client IP is the first x-forwarded-for entry, which Vercel sets (unverified until the
 // first deploy); on another host this must change. Q163: an IPv6 address is keyed by its /64 (one home or phone
 // network), so every limit keyed on it counts that network once; an IPv4 address stays whole, also when written
-// the IPv6 way (::ffff:a.b.c.d). A zone id (%...) is not part of the network.
+// the IPv6 way (::ffff:a.b.c.d or ::a.b.c.d). A zone id (%...) is not part of the network.
+// shortcut: the uncompressed (0:0:0:0:0:ffff:a.b.c.d) and hex (::ffff:c000:201) spellings of an IPv4 client still share
+// one bucket; normalise them if the Phase 6 header check shows the host sends them.
 const clientIp = (request: Request) => {
-  const ip = (request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown").replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, "");
+  const raw = (request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown").split("%")[0];
+  const ip = raw.replace(/^::(?:ffff:)?(?=\d+\.\d+\.\d+\.\d+$)/i, "");
   if (!isIPv6(ip)) return ip;
   const groups = (s = "") => s.split(":").filter(Boolean).flatMap((g) => (g.includes(".") ? ["0", "0"] : [g])); // a.b.c.d is 2 groups
-  const [head, tail] = ip.split("%")[0].split("::").map(groups);
+  const [head, tail] = ip.split("::").map(groups);
   const all = tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
   return all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
 };
