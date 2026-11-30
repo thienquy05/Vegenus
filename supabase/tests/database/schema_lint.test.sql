@@ -4,8 +4,8 @@ select plan(11);
 
 select tables_are('public', array['pages', 'page_sections', 'memberships', 'guest_tokens', 'items', 'guestbook_entries', 'rate_limit_hits',
   'copy_keys', 'page_copy', 'item_tombstones', 'media', 'media_variants', 'upload_reservations', 'storage_deletions', 'home_picks', 'job_runs', 'settings_saves', 'page_vanity_names', 'retired_vanity_names', 'page_email_settings', 'email_log', 'email_suppressions',
-  'guest_accounts', 'invite_codes', 'auth_deletion_outbox', 'pending_registrations', 'email_prefs', 'session_keep'],
-  'the T1.3, T1.4, T2.7, T2.2, T2.3a, T2.4, T2.5, T2.6, T3.1p, T3.10, T3.6a and T3.6b tables exist');
+  'guest_accounts', 'invite_codes', 'auth_deletion_outbox', 'pending_registrations', 'email_prefs', 'session_keep', 'partner_profiles'],
+  'the T1.3, T1.4, T2.7, T2.2, T2.3a, T2.4, T2.5, T2.6, T3.1p, T3.10, T3.6a, T3.6b and T3.9a tables exist');
 
 select ok(exists (
   select 1 from pg_roles where rolname = 'vegenus_server'
@@ -54,7 +54,7 @@ select is((
 select is((
   select array_agg(p.proname::text order by p.proname) from pg_proc p
   where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
-), array['account_guestbook_list', 'account_guestbook_post', 'account_item', 'account_list', 'account_media', 'account_open', 'owner_copy_accept_defaults', 'owner_copy_drafts', 'owner_copy_get', 'owner_copy_publish', 'owner_copy_save', 'owner_create_invite_code', 'owner_email_get', 'owner_email_save', 'owner_email_target', 'owner_home_get', 'owner_home_photos', 'owner_home_save', 'owner_invites_get', 'owner_item_delete', 'owner_item_get', 'owner_item_save', 'owner_item_set_status', 'owner_items_list', 'owner_media_delete', 'owner_media_readable', 'owner_members_get', 'owner_page', 'owner_remove_members', 'owner_revoke_invite_code', 'owner_rotate_token', 'owner_save_page', 'owner_save_sections', 'owner_save_settings', 'owner_set_visibility', 'owner_token_shown', 'owner_upload_admitted', 'owner_upload_begin', 'owner_upload_cancel', 'owner_upload_complete', 'owner_upload_files', 'owner_usage', 'owner_wish_delete', 'owner_wish_moderate', 'owner_wishes', 'session_keep_end', 'session_keep_until'],
+), array['account_guestbook_list', 'account_guestbook_post', 'account_item', 'account_list', 'account_media', 'account_open', 'owner_copy_accept_defaults', 'owner_copy_drafts', 'owner_copy_get', 'owner_copy_publish', 'owner_copy_save', 'owner_create_invite_code', 'owner_email_get', 'owner_email_save', 'owner_email_target', 'owner_home_get', 'owner_home_photos', 'owner_home_save', 'owner_invites_get', 'owner_item_delete', 'owner_item_get', 'owner_item_save', 'owner_item_set_status', 'owner_items_list', 'owner_media_delete', 'owner_media_readable', 'owner_members_get', 'owner_page', 'owner_remove_members', 'owner_revoke_invite_code', 'owner_rotate_token', 'owner_save_page', 'owner_save_partner', 'owner_save_sections', 'owner_save_settings', 'owner_set_visibility', 'owner_token_shown', 'owner_upload_admitted', 'owner_upload_begin', 'owner_upload_cancel', 'owner_upload_complete', 'owner_upload_files', 'owner_usage', 'owner_wish_delete', 'owner_wish_moderate', 'owner_wishes', 'owner_zodiac', 'owner_zodiac_publish', 'owner_zodiac_system', 'owner_zodiac_unpublish', 'session_keep_end', 'session_keep_until'],
   'authenticated executes only the owner functions, the account_* functions and reading or ending its own kept session (T3.6b)');
 
 select is((

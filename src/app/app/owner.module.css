@@ -1515,3 +1515,24 @@ a.secondary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Z1 place picker (T3.9b): 44 px options; the active one (aria-activedescendant) is filled, not only announced. */
+.placeList {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+}
+.placeList li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+.placeList li + li {
+  border-top: 1px solid var(--line);
+}
+.placeList [aria-selected="true"] {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}

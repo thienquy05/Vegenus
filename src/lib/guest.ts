@@ -49,6 +49,12 @@ export type GuestSummary = {
     picks: GuestMediaRef[];
   } | null;
   account?: { display_name: string | null } | null; // T3.6b: the signed-in Member reading this page, else null
+  // T3.9: the published Zodiac snapshots, present only while the section is on; none published is the E57 empty state.
+  zodiac?: { default_system: "western" | "vietnamese"; partners: ZodiacShown[] };
+};
+export type ZodiacShown = {
+  slot: number; label: string; calc_version: number; western_sign: number; vn_year: number | null;
+  details: { moon_sign: number | null; rising_sign: number | null; vn_month: number | null; vn_day: number | null; vn_hour: number | null } | null;
 };
 
 // guest_open runs as anon (design 3 §3.9); rpc() sends the token in a POST body, never in a URL.

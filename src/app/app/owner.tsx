@@ -20,6 +20,7 @@ import { InvitesView } from "./invites-view";
 import { AttentionLine, Spoken, UsageCard, UsageView, useUsage } from "./usage";
 import { Wizard } from "./wizard";
 import { Wishes } from "./wishes";
+import { ZodiacOwnerView } from "./zodiac-view";
 import s from "./owner.module.css";
 
 // O2 dashboard (owner UI "O2 and O3 revision for T2.1b"; E55). It reads the saved page in the browser, so loading,
@@ -58,7 +59,8 @@ type View =
   | { name: "email" }
   | { name: "members"; returnFocus?: string; target?: string }
   | { name: "invites" }
-  | { name: "wishes" };
+  | { name: "wishes" }
+  | { name: "zodiac" };
 
 type Props = {
   state: State;
@@ -86,11 +88,13 @@ type Props = {
   onSettings?: () => void;
   // T3.2 (O2 → O7): the pending-wish count and the way to moderation.
   onWishes?: () => void;
+  // T3.9b (O2 → Z1): the Zodiac screen.
+  onZodiac?: () => void;
   // T3.1p: the return read after O8 or O9 (or a back-forward restore) is running, or failed with the snapshot kept.
   stale?: "pending" | "failed" | null;
 };
 
-export function Dashboard({ state, page, offline, onSetup, onRetry, onContent, status, headingRef, focused = false, home, now, onHome, onHomeRetry, attention, usageCard, said, onShare, onVisibility, onSettings, onWishes, stale = null }: Props) {
+export function Dashboard({ state, page, offline, onSetup, onRetry, onContent, status, headingRef, focused = false, home, now, onHome, onHomeRetry, attention, usageCard, said, onShare, onVisibility, onSettings, onWishes, onZodiac, stale = null }: Props) {
   const h2 = headingRef as RefObject<HTMLHeadingElement | null> | undefined;
   const message = headingRef as RefObject<HTMLParagraphElement | null> | undefined;
   const reason = offline ? "offline-reason" : undefined;
@@ -299,6 +303,16 @@ export function Dashboard({ state, page, offline, onSetup, onRetry, onContent, s
                   onClick={onSettings}
                 >
                   <L k="settings.change" />
+                </button>
+              </section>
+            )}
+            {onZodiac && (
+              <section id="zodiac-card" className={s.surface} aria-labelledby="zodiac-card-title">
+                <h3 id="zodiac-card-title" tabIndex={-1}>
+                  <T k="sections.zodiac" />
+                </h3>
+                <button id="zodiac-open" type="button" className={s.secondary} disabled={offline} aria-describedby={reason} onClick={onZodiac}>
+                  <L k="zodiac.entry" />
                 </button>
               </section>
             )}
@@ -770,6 +784,24 @@ export default function Owner({ wording }: { wording?: { lang?: Lang } } = {}) {
       />
     );
   }
+  // Z1: Back returns to O2, whose return read draws an O9-relevant change before focus goes back to Manage Zodiac.
+  if (view.name === "zodiac") {
+    return (
+      <ZodiacOwnerView
+        offline={!online}
+        zone={data.page?.timezone}
+        onBack={() => {
+          opener.current = ["zodiac-open", "zodiac-card-title"];
+          back(null);
+        }}
+        onSetup={() => {
+          setStatus(null);
+          setView({ name: "dashboard" });
+          setWizard(true);
+        }}
+      />
+    );
+  }
   if (view.name === "upload") {
     return <Upload id={view.id} onSignedOut={signedOut} onBack={() => setView({ name: "item", id: view.id, kind: view.kind, section: view.section })} />;
   }
@@ -803,6 +835,10 @@ export default function Owner({ wording }: { wording?: { lang?: Lang } } = {}) {
       onWishes={() => {
         opener.current = ["wishes-open", "wishes-card-title"];
         leave({ name: "wishes" });
+      }}
+      onZodiac={() => {
+        opener.current = ["zodiac-open", "zodiac-card-title"];
+        leave({ name: "zodiac" });
       }}
       said={<Spoken said={usage.said} />}
       attention={

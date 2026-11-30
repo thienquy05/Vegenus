@@ -104,7 +104,8 @@ test("O2 Visibility row: the saved value and Change; O9 shows both panels from o
   expect(described("section-home")).toContain("Always on: every guest starts here");
   expect(checked("section-memories")).toBe(true);
   expect(checked("section-together")).toBe(false);
-  expect(has("section-zodiac")).toBe(false);
+  expect(checked("section-zodiac")).toBe(false); // T3.9b: O9 switches Zodiac like the other sections
+  expect(described("section-zodiac")).toContain("If nothing is published, guests see an empty Zodiac section.");
   expect(byId("sections-help").textContent).toContain("nothing is deleted");
   expect(byId("save-visibility").getAttribute("aria-disabled")).toBe("true"); // nothing to save yet
   expect(has("visibility-create-first")).toBe(false); // a link exists
