@@ -18,7 +18,8 @@ EMAIL='[A-Za-z0-9._%+-]+@(?:(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|localhost)\b'
 # GitHub noreply, GitHub's own address in Dependabot's "Signed-off-by" line, the Anthropic co-author line,
 # Resend's public sender (design 6 §8), and domains reserved so they never belong to a person (RFC 2606,
 # RFC 6761; Q109). Matched in lower case.
-ALLOWED_EMAIL='^([0-9]+\+[a-z0-9-]+@users\.noreply\.github\.com|noreply@(github|anthropic)\.com|support@github\.com|onboarding@resend\.dev|[^@]+@((.+\.)?example\.(com|net|org)|(.+\.)?(test|example|invalid|localhost)))$'
+# The Patrick Hand designer's address in that font's OFL copyright notice, which the licence says to keep (T4.1, owner 2026-11-30).
+ALLOWED_EMAIL='^([0-9]+\+[a-z0-9-]+@users\.noreply\.github\.com|noreply@(github|anthropic)\.com|support@github\.com|mail@patrickwagesreiter\.at|onboarding@resend\.dev|[^@]+@((.+\.)?example\.(com|net|org)|(.+\.)?(test|example|invalid|localhost)))$'
 # npm's own deprecation text in the lockfile may name a maintainer (Q93); nowhere else. The line must
 # be that one field and nothing more, so no other field rides along.
 LOCK_DEPRECATED='^([0-9a-f]+ )?package-lock\.json:[0-9]+\t\s*"deprecated": "(?:[^"\\]|\\.)*",?$'

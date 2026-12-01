@@ -282,6 +282,18 @@ test("leaving a field saves it once focus passes its own token chips, Use exampl
   expect(value(GREETING)).toBe("Hi {partner_a}");
 });
 
+// The theme fonts ship no italic body face (design 4 §8), so an italic note would be a slant the browser fakes.
+test("an empty field shows in the themed preview as an upright, muted note (T4.1 review)", async () => {
+  serve();
+  await ready();
+  await userEvent.click(byId(`${GREETING}-clear`));
+  const note = () => [...byId("wording-sample").querySelectorAll<HTMLElement>("*")]
+    .find((el) => el.children.length === 0 && el.textContent === "This field is empty.");
+  await expect.poll(note).toBeTruthy();
+  expect(getComputedStyle(note()!).fontStyle).toBe("normal");
+  expect(getComputedStyle(note()!).color).not.toBe(getComputedStyle(byId("wording-sample")).color);
+});
+
 test("Use example and Clear save at once; Use all examples sends one call for the group's changed fields in that language", async () => {
   serve();
   await ready();
