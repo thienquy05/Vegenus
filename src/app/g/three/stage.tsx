@@ -1,7 +1,8 @@
 "use client";
 import { View } from "@react-three/drei";
-import { Canvas, useThree } from "@react-three/fiber";
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef } from "react";
+import { addAfterEffect, Canvas, useThree } from "@react-three/fiber";
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createSampler } from "./monitor";
 
 // The one canvas of Page mode (3D approach §4.2, T4.2), loaded only once the mode is Page. It sits fixed behind the
 // DOM, takes no input itself (R3F's eventSource sets pointer-events: none on it) and is hidden from assistive
@@ -49,17 +50,102 @@ function Rest({ idle, root, children }: { idle: number; root: RefObject<HTMLElem
   return <Awake.Provider value={awake}>{children}</Awake.Provider>;
 }
 
-export default function Stage({ eventSource, idle = 20_000 }: { eventSource: RefObject<HTMLElement | null>; idle?: number }) {
+const SETTLE_MS = 1000; // shader compile after mounting is never a sample
+const RESTORE_MS = 3000; // a lost context not restored by then steps the mode down
+const DPR_STEP = 0.25;
+
+// The runtime downgrade and context loss (§3.3, T4.3). A sample is the time between two frames when the first one asked
+// for the next (R3F leaves `internal.frames` above 0 after a frame that called `invalidate()`): a scene that keeps
+// animating. One-off redraws and idle gaps are never samples. A decline first lowers the DPR cap in steps down to 1, then
+// fails once. A lost context marks the scene not live, so the DOM's 2D art shows, and fails if not restored in time; a
+// second loss while the page is shown fails at once. `html[data-scene=live]` is set only while a context draws.
+// shortcut: the settle time starts when the stage mounts; a section's scene mounting later relies on the 75th percentile
+// ignoring its one compile stall. Upgrade if a scene ever compiles over several frames.
+function Health({ setCap, fail }: { setCap: (cap: number) => void; fail: () => void }) {
+  const get = useThree((state) => state.get);
+  useEffect(() => {
+    const { gl } = get();
+    const html = document.documentElement;
+    const sampler = createSampler();
+    const start = performance.now();
+    let last = 0;
+    let continuing = false;
+    let failed = false;
+    let losses = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const failOnce = () => {
+      if (failed) return;
+      failed = true;
+      fail();
+    };
+    const off = addAfterEffect((now) => {
+      if (!html.dataset.scene && !gl.getContext().isContextLost()) html.dataset.scene = "live";
+      if (continuing && !failed && now - start > SETTLE_MS && sampler.add(now - last)) {
+        sampler.clear();
+        const dpr = get().viewport.dpr;
+        if (dpr > 1) setCap(Math.max(1, dpr - DPR_STEP));
+        else failOnce();
+      }
+      last = now;
+      continuing = get().internal.frames > 0;
+    });
+    // A phone drops a hidden page's context and restores it only once the page is shown: such a loss is no failure. Its
+    // 3 s wait starts when the page is shown, and it never counts as a second loss.
+    let waiting = false; // lost and not restored yet
+    const wait = () => {
+      clearTimeout(timer);
+      timer = document.hidden ? undefined : setTimeout(failOnce, RESTORE_MS);
+    };
+    const visibility = () => {
+      continuing = false; // a hidden tab's pause is not a frame time
+      if (waiting) wait();
+    };
+    const lost = (event: Event) => {
+      event.preventDefault(); // lets the browser restore the context (MDN)
+      continuing = false;
+      delete html.dataset.scene;
+      waiting = true;
+      if (!document.hidden && ++losses > 1) failOnce();
+      else wait();
+    };
+    const restored = () => {
+      waiting = false;
+      clearTimeout(timer);
+      get().invalidate(); // the next frame marks the scene live again
+    };
+    document.addEventListener("visibilitychange", visibility);
+    gl.domElement.addEventListener("webglcontextlost", lost);
+    gl.domElement.addEventListener("webglcontextrestored", restored);
+    return () => {
+      off();
+      clearTimeout(timer);
+      delete html.dataset.scene;
+      document.removeEventListener("visibilitychange", visibility);
+      gl.domElement.removeEventListener("webglcontextlost", lost);
+      gl.domElement.removeEventListener("webglcontextrestored", restored);
+    };
+  }, [get, setCap, fail]);
+  return null;
+}
+
+export default function Stage({ eventSource, idle = 20_000, onFail }: { eventSource: RefObject<HTMLElement | null>; idle?: number; onFail?: () => void }) {
+  const [cap, setCap] = useState(1.5); // §6.1 starts at 1.5; only ever lowered during the visit
+  const failRef = useRef(onFail);
+  useEffect(() => {
+    failRef.current = onFail;
+  }, [onFail]);
+  const fail = useCallback(() => failRef.current?.(), []);
   return (
     <Canvas
       aria-hidden="true"
       eventSource={eventSource as RefObject<HTMLElement>}
       frameloop="demand"
-      dpr={[1, 1.5]} // §6.1 starts at 1.5; the runtime monitor (T4.3) moves it
+      dpr={[1, cap]}
       // §6.2: battery over speed, transparent so the CSS ground stays the ground, no antialiasing on dense screens
       gl={{ powerPreference: "default", alpha: true, antialias: devicePixelRatio < 2 }}
       style={{ position: "fixed", inset: 0, zIndex: -1 }}
     >
+      <Health setCap={setCap} fail={fail} />
       <Rest idle={idle} root={eventSource}>
         <View.Port />
       </Rest>

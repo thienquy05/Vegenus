@@ -1,11 +1,12 @@
 "use client";
 import { PREFS_KEY } from "@/lib/privacy";
 import dynamic from "next/dynamic";
-import { Component, type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Component, type ComponentType, type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Cred, GuestSummary } from "@/lib/guest";
 import { Auth, leave, post, ReceiptCards, shortName, takeSaid, UpdatesSheet, type Step } from "./account";
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
 import { chooseMode, hasWebgl2, type Mode } from "./mode";
+import { Scene } from "./motif";
 import { AlbumView, baseOf, HomeView, ListView, type Shortcut, useOnline } from "./views";
 import { ZodiacView } from "./zodiac";
 import s from "./guest.module.css";
@@ -26,7 +27,8 @@ const SUFFIX: Record<Section, string> = { home: "/home", memories: "/memories", 
 const pathOf = (base: string, x: Section) => (x === "home" && base !== "/g" ? base : base + SUFFIX[x]);
 export const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"];
 
-type Prefs = { lang?: Lang; theme?: string; motion?: "reduce" | "full"; corner?: "left" | "right"; mode?: Mode };
+// downgraded: 3D failed on this device after the last mode pick (3D approach §3.2 cap); a newer pick removes it.
+type Prefs = { lang?: Lang; theme?: string; motion?: "reduce" | "full"; corner?: "left" | "right"; mode?: Mode; downgraded?: true };
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const noop = () => () => {};
 const watchMotion = (onChange: () => void) => {
@@ -44,6 +46,7 @@ export function readPrefs(): Prefs {
       motion: ["reduce", "full"].includes(raw.motion) ? raw.motion : undefined,
       corner: ["left", "right"].includes(raw.corner) ? raw.corner : undefined,
       mode: ["page", "static"].includes(raw.mode) ? raw.mode : undefined,
+      downgraded: raw.downgraded === true || undefined,
     };
   } catch {
     return {};
@@ -61,12 +64,20 @@ function canStore() {
 // The 3D layer (T4.2): its own chunk, requested only once the mode is Page, so a Static device never downloads it
 // (3D approach §3.2). A layer that fails (the renderer cannot start, the chunk cannot load) goes away; the content,
 // which never depended on it, stays (principle 1, E17).
-// shortcut: a failure only removes the layer for this mount; the remembered downgrade and its announcement come with T4.3.
-const Stage = dynamic(() => import("./three/stage"), { ssr: false });
-class NoScene extends Component<{ children: ReactNode }, { failed: boolean }> {
+// A layer that fails is a 3D failure like a slow scene (§3.3): remembered and announced (`onFail`). A chunk that cannot
+// load (offline, a slow or blocked network) is not: the loader settles on a layer that draws nothing, the 2D art stays.
+export const orNothing =
+  <P,>(load: () => Promise<{ default: ComponentType<P> }>) =>
+  () =>
+    load().catch(() => ({ default: (() => null) as ComponentType<P> }));
+const Stage = dynamic(orNothing(() => import("./three/stage")), { ssr: false });
+class NoScene extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onFail();
   }
   render() {
     return this.state.failed ? null : this.props.children;
@@ -170,7 +181,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     };
   }, [probe]);
   const device = browser ? (navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }) : undefined;
-  const { mode, locked } = chooseMode({ webgl, reduce, pick: prefs?.mode, saveData: device?.connection?.saveData, deviceMemory: device?.deviceMemory });
+  const { mode, locked } = chooseMode({ webgl, reduce, pick: prefs?.mode, capped: prefs?.downgraded, saveData: device?.connection?.saveData, deviceMemory: device?.deviceMemory });
   const t = (key: CopyKey, vars?: Record<string, string | number>) => say(key, lang, vars);
   const online = useOnline();
   const onGone = useCallback(() => setGone(true), []);
@@ -213,6 +224,21 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       setStored(true);
     } catch {
       setStored(false);
+    }
+  };
+
+  // 3D failed (3D approach §3.3: too slow, or a lost context): one step down, remembered as the cap until the guest picks
+  // a mode again, and announced once with the way back to G8. Never up again by itself.
+  const downgrade = () => {
+    change({ downgraded: true });
+    setSaying("settings.lighter");
+  };
+  // A G8 mode pick clears the cap, and the notice of the last downgrade, so another downgrade is announced again.
+  const pickMode = (m: Mode) => {
+    change({ mode: m, downgraded: undefined });
+    if (saying === "settings.lighter") {
+      setSaying(null);
+      setSaid(null);
     }
   };
 
@@ -406,8 +432,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   return (
     <div ref={shell} className={s.shell} data-corner={corner}>
       {mode === "page" && (
-        <NoScene>
-          <Stage eventSource={shell} />
+        <NoScene onFail={downgrade}>
+          <Stage eventSource={shell} onFail={downgrade} />
         </NoScene>
       )}
       {menuOpen && (
@@ -433,11 +459,17 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       </button>
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
       <div className={s.page} data-open={menuOpen || undefined} inert={menuOpen || undefined}>
+        <Scene.Provider value={{ theme, mode }}>
         <main className={s.main}>
           {saying && (
             <p id="guest-said" role="status" className={s.said}>
               {said ? t(said) : ""}
             </p>
+          )}
+          {said === "settings.lighter" && (
+            <button id="guest-lighter" type="button" className={s.secondary} onClick={showSettings}>
+              {t("settings.lighterOpen")}
+            </button>
           )}
           {memoryOnly && <p role="status">{t("entry.memoryOnly")}</p>}
           {!online && <p role="status">{t("state.offline")}</p>}
@@ -469,6 +501,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             />
           )}
         </main>
+        </Scene.Provider>
       </div>
       <dialog ref={dialog} className={s.sheet} aria-labelledby="settings-title" onClose={() => setSettingsOpen(false)}>
         <div className={s.sheetHead}>
@@ -504,7 +537,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           <legend>{t("settings.view")}</legend>
           {(["page", "static"] as const).map((m) => (
             <label key={m} className={s.row}>
-              <input id={`mode-${m}`} type="radio" name="mode" disabled={m === "page" && !!locked} checked={mode === m} onChange={() => change({ mode: m })} />
+              <input id={`mode-${m}`} type="radio" name="mode" disabled={m === "page" && !!locked} checked={mode === m} onChange={() => pickMode(m)} />
               <span>{t(m === "page" ? "settings.page" : "settings.static")}</span>
             </label>
           ))}

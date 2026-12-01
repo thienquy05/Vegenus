@@ -174,7 +174,7 @@ Use the current theme’s surface and edge treatment, with a still background. A
 |---|---|---|
 | Language | “Language / Ngôn ngữ”; “English”; “Tiếng Việt” | Immediate UI update, preserve focus and draft. Q67: the only guest language-switch location. |
 | Theme | “Theme / Giao diện”; the shipped names “A Dreamy / A Mơ mộng”, “B Cosmic / B Vũ trụ”, “C Cozy / C Ấm áp”, “D Elegant / D Thanh lịch”; badge “Suggested / Được gợi ý” | Q128, Q154: four native radio cards, each in its own theme's ground, text and display font; applies and saves at once; the owner's suggestion keeps its badge. The same cards form the first-visit prompt “Choose a theme / Chọn giao diện” over Home, with “Not now / Để sau” and “Continue / Tiếp tục” and the help line “You can change your theme anytime in Settings. / Bạn có thể đổi giao diện bất cứ lúc nào trong phần Cài đặt.” |
-| Mode | “View / Chế độ xem”; “Page / Trang”, “Static / Tĩnh”, “World / Thế giới” | Show World only once available. Keep design 5’s capability and downgrade rules. A hard rule shows Page disabled with the reason as the group description: “3D isn’t available on this device. / Thiết bị này không hỗ trợ 3D.” or “Turn off Reduce motion to use 3D. / Tắt Giảm chuyển động để dùng 3D.” (T3.4). |
+| Mode | “View / Chế độ xem”; “Page / Trang”, “Static / Tĩnh”, “World / Thế giới” | Show World only once available. Keep design 5’s capability and downgrade rules. A hard rule shows Page disabled with the reason as the group description: “3D isn’t available on this device. / Thiết bị này không hỗ trợ 3D.” or “Turn off Reduce motion to use 3D. / Tắt Giảm chuyển động để dùng 3D.” (T3.4). After a runtime downgrade Static is selected and Page stays enabled; picking Page clears the remembered downgrade (T4.3, §14). |
 | Motion | “Reduce motion / Giảm chuyển động” | Starts from system preference unless explicitly set. G8 choice overrides system; effective On forces Static. |
 | Preference origin | “Using device setting / Theo cài đặt thiết bị”; “Use device setting / Dùng cài đặt thiết bị” | Proposed reset clears the explicit motion override without changing intro history. |
 | Intros | “Intro animations / Hiệu ứng mở đầu”; “Always / Luôn bật”, “First time only / Chỉ lần đầu”, “Off / Tắt” | Policy in [motion §10.1.4](vegenus_guest_motion.md#1014-replay-policy); retain preference while Static suppresses its execution. |
@@ -273,3 +273,26 @@ Boards: `.design/entry-dropped/` Entry, EntryTab, EntryLap (git-ignored; 17 revi
 - Every screen except loading ends with a "Privacy & cookies" link to `/privacy` (privacy design §3).
 - **Layout.** Phone: 20 px gutter, 24rem measure, heading 2em, content from the top. Tablet (from 37rem): 48 px gutter, 32rem measure, heading 2.625em, centred. Laptop (from 58rem): 64 px gutter, 60rem measure, heading 3em, with the steps in a second column beside the text. The steps are numbered with native markers and muted rules between them.
 - **Accessibility.** Targets are at least 44 px, with 8 px between the button and the link at 320 px and 200% text. `main` takes the guest's language. After Try again fails a second time, focus returns to the button and scrolls into view, unless the guest moved it.
+
+## 14. Theme motif boxes — G1 hero, G2 and G5 bands (T4.3, design 5 §4.2)
+
+The basic set of Phase 4 (Q57): each theme's motif in a box on Home and under the Memories and Wishes headings. The boxes are decor: hidden from assistive technology, never a tap target, and the same text is in the page with or without them (design 5 test 10). Together (G4) gets its map box in T4.5.
+
+| Size | Home hero | Memories and Wishes band |
+|---|---|---|
+| Phone 390 | First in the page, under the menu row: full width, `clamp(220px, 40dvh, 380px)` high; greeting and names below | 160 px high, full width, under the heading and above the introduction |
+| Tablet 820 | A square in the right column beside the greeting, names and note; the photos below across both columns | 160 px, at most 720 px wide |
+| Laptop 1440 | The square middle of three columns: words and note, the motif, the photos | Inside the 280 px header column; the arrangement scales down to fit |
+
+| State | What the guest sees |
+|---|---|
+| Page, scene live | The 3D motif with its idle motion (design 5 §4.4); it eases to rest after 20 s without interaction |
+| Page, loading the 3D chunk | The 2D art (an SVG in the theme's palette tokens), in the same box, so nothing moves when the scene arrives |
+| Static, no WebGL 2, Reduce motion | The 2D art only; no 3D code is downloaded (Reduce motion is Static by design 5 §3.2 rule 2, so the art is already still) |
+| Context lost | The 2D art at once; the scene comes back if the browser restores the context within 3 s |
+| Runtime downgrade | Static for the rest of the visit and the next ones, with the status line "Switched to a lighter view. / Đã chuyển sang chế độ xem nhẹ hơn." and a "View settings / Cài đặt chế độ xem" button that opens G8, where Page can be picked again |
+| Chunk failed to load (offline, blocked) | The 2D art; the page works as in Static |
+| Long Vietnamese heading | The band stays under the heading, whatever its height; no text sits on the box |
+| Theme switched in G8 | The motif and its colours change at once to the new theme's |
+
+Motion: no entrance animation of its own; the idle motion only, which Reduce motion and Static never start. Accessibility: `aria-hidden="true"` and `pointer-events: none` on the box, so taps, scrolling and pinch-zoom reach the page; the canvas is behind the DOM and nothing opaque sits between them (design 5 tests 12, 13).

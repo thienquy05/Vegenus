@@ -15,6 +15,10 @@ test.each([
   ["5: deviceMemory below 2", { ...yes, deviceMemory: 1 }, { mode: "static" }],
   ["6: deviceMemory 2 is Page", { ...yes, deviceMemory: 2 }, { mode: "page" }],
   ["7: otherwise Page (World not offered)", yes, { mode: "page" }],
+  // The cap (§3.2, T4.3): 3D failed on this device after the last G8 pick (a newer pick clears it, in storage).
+  ["cap: caps a G8 pick of Page", { ...yes, pick: "page", capped: true }, { mode: "static" }],
+  ["cap: caps rule 7", { ...yes, capped: true }, { mode: "static" }],
+  ["cap: the hard rules still name their reason", { webgl: false, reduce: false, capped: true }, { mode: "static", locked: "no3d" }],
 ] as const)("%s", (_, signals, expected) => {
   expect(chooseMode(signals)).toEqual(expected);
 });
