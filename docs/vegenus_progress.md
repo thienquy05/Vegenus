@@ -687,17 +687,17 @@ Units (Q174; each its own branch and PR, a short design stage first only where t
 
 | Task | Tests first | Downloads (rule 1) | Status |
 |---|---|---|---|
-| T4.1 Self-hosted theme fonts (design 4 §8): the nine OFL families from Fontsource packages, latin + latin-ext + vietnamese WOFF2 copied into the repo with each family's `OFL.txt` (no runtime dependency), only the active theme's fonts, body font preloaded; ≤ 150 KB per theme, C (three families) measured first | Design 4 test 4: coverage read from the font files' character maps per shipped role, weight and style (not `document.fonts.check()`), plus the rendered NFC Vietnamese specimen; only the active theme's fonts requested (network log); font budget per theme | `@fontsource/*` for the nine families (registry.npmjs.org); each pinned artifact checked against the `google/fonts` `METADATA.pb` and `OFL.txt` before adoption | In review (manifest PR #109 merged first: a PR cannot approve its own binaries) |
-| T4.2 3D foundation: three.js, React Three Fiber 9 and drei; `themes/<id>/scene.json`; the mode decision (design 5 §3.2) runs before the 3D chunk is requested; one lazy canvas, a drei `View` on a test fixture, on-demand rendering, idle and hidden-tab stop | Design 5 tests 2, 3, 7; tests 10, 12, 13 on the fixture View | `three`, `@react-three/fiber`, `@react-three/drei` (registry.npmjs.org, MIT, exact versions pinned) | Built on `feature/3d-foundation`, in review |
-| T4.3 Basic set (Q57): Home motif per theme, section header bands, 2D Static versions; runtime downgrade, context loss, mode switching with state kept (route, open sheet, typed G6 text) | Design 5 tests 4, 5, 6, 11; tests 10, 12, 13 on the Home and band Views; E18, E19 | none expected | Proposed |
+| T4.1 Self-hosted theme fonts (design 4 §8): the nine OFL families from Fontsource packages, latin + latin-ext + vietnamese WOFF2 copied into the repo with each family's `OFL.txt` (no runtime dependency), only the active theme's fonts, body font preloaded; ≤ 150 KB per theme, C (three families) measured first | Design 4 test 4: coverage read from the font files' character maps per shipped role, weight and style (not `document.fonts.check()`), plus the rendered NFC Vietnamese specimen; only the active theme's fonts requested (network log); font budget per theme | `@fontsource/*` for the nine families (registry.npmjs.org); each pinned artifact checked against the `google/fonts` `METADATA.pb` and `OFL.txt` before adoption | Done (PR #109 manifest, PR #110 fonts; merged by the owner) |
+| T4.2 3D foundation: three.js, React Three Fiber 9 and drei; `themes/<id>/scene.json`; the mode decision (design 5 §3.2) runs before the 3D chunk is requested; one lazy canvas, a drei `View` on a test fixture, on-demand rendering, idle and hidden-tab stop | Design 5 tests 2, 3, 7; tests 10, 12, 13 on the fixture View | `three`, `@react-three/fiber`, `@react-three/drei` (registry.npmjs.org, MIT, exact versions pinned) | Done (PR #111, merged by the owner 2026-11-30) |
+| T4.3 Basic set (Q57): Home motif per theme, section header bands, 2D Static versions; runtime downgrade, context loss, mode switching with state kept (route, open sheet, typed G6 text) | Design 5 tests 4, 5, 6, 11; tests 10, 12, 13 on the Home and band Views; E18, E19 | none expected | In progress on `feature/basic-scenes` |
 | T4.4 Zodiac: first the server side of the sky at birth (Q50, deferred from T3.9; `birth_sky` does not exist yet): computed at save by the T3.9 astronomy library, added to `published` only with "show details", already-published profiles recomputed on their next publish (none hold real data before go-live, design 7 §6.5); then the scene, basic level and sky, on the night panel; the 24 renders restored (Q91) | Database: details off and withdrawn profiles expose no `birth_sky` through `guest_*`, `public_*` or `account_*`; save then Publish puts the computed `birth_sky` in the real guest response only after Publish, also when an existing profile is republished without another save; design 5 tests 8, 9, and 10, 12, 13 on the Zodiac View; E41 | none expected | Proposed |
 | T4.5 G4 Together map as a three.js scene (Q150, Q63, Q175). Steps: design stage; data (seeded slot allocation, anchors stable as pins are added and as the map turns, the place-card fallback for a place without a slot or photo; the scene receives only drawing-space positions and authorised thumbnail references); the owner's pin editor; then the renderer: a transparent View box and ancestor chain, the 2D art hidden inside the box only while the scene is live, turn buttons and place list outside the box; the 2D map and list in Static and as the fallback | From the design stage; test 10 through the DOM for every place (44 px, Escape, focus back to the matching chip after a canvas tap, an open sheet kept through a downgrade); test 12 with swipes and pinch starting on a pin (a scroll never opens the sheet; real phones in the owner check); test 13 rendered in all four themes, plus a screenshot check that the map box shows the scene when mounted (not a blank transparent box) and the 2D art again after a downgrade; no extra full-size media request for pin textures | none expected | Proposed |
 | T4.6 Motion: menu choreography, section handoffs, connected backgrounds, signature entrances. Exit: the Q70 variants 01, 02 and 04 compared by the owner on real phones and the two not chosen removed | Guest motion §9 and the Together entrance tests in §10.1.6 (replay, settle and honour input, access removed mid-entrance, reduced motion, resource cleanup); design 4 §11 rendered contrast, reflow (320 px, 200 % text) and menu checks | none expected | Proposed |
 
 | ID | Case | Expected | Level | Spec | Status |
 |---|---|---|---|---|---|
-| E18 | Reduced motion, data saver, battery saver | Motion and 3D reduced or off; reduced motion forces Static | E2E | D4, D5 | Specified |
-| E19 | Theme switched after content exists | Content intact; contrast passes | E2E + DB | D4 | Specified |
+| E18 | Reduced motion, data saver, battery saver | Motion and 3D reduced or off; reduced motion forces Static | E2E | D4, D5 | Tested (T4.3): reduced motion and no WebGL load Static without the 3D chunk (`e2e/mode.spec.ts`); data saver and memory hints in `mode.test.ts`; the motif boxes show their 2D art in Static (`guest-scenes.webgl.test.ts`). Battery saver has no web signal (design 5 §3.1) |
+| E19 | Theme switched after content exists | Content intact; contrast passes | E2E + DB | D4 | Scene side tested (T4.3): a G8 theme switch with the scene live recolours it from the new tokens and keeps the content (`guest-scenes.webgl.test.ts`); contrast is checked by axe in the e2e a11y specs (`e2e/home.a11y.ts`), not re-run per switch |
 | E41 | Zodiac scene at cusp dates | Same facts in DOM and scene | Unit | D5 | Specified |
 
 Also: Motion §9 tests (interruptions, focus and history, reduced motion, slow loading, contrast through transitions), theme tests 1-10 (D4), budgets (D5 §6.1), layer rule, 320 px and 200 % text, 44 px targets.
@@ -728,6 +728,67 @@ T4.2 evidence (`feature/3d-foundation`, 2026-11-30):
 - Third review (`reviewer`, fresh context, opus, on the second fix diff only): no critical, high or medium; every claimed fix confirmed, every new test able to fail without its fix. Taken: (low 1) the probe created a WebGL context inside a state updater, which StrictMode calls twice: it now runs once per visit behind a ref (test counts probes under StrictMode); (low 2) the blocked-chunk visit waits 500 ms before counting page loads. Not taken: six GuestApp tests still mount a canvas in the browser project, but with no View it draws a few frames, not an animation, and the evidence is one failure in seven runs; watch it on CI. A CSS transform (the menu's card step-back) moves a View without a resize: design 5 §4.2 already pauses Views during that transform, built in T4.6.
 - Third-review fix RED: run 347 (2 probes under StrictMode). GREEN: run 348 (86 of 86). Full Vitest 3 of 3 runs 1543 of 1543; Chromium e2e 7 of 7; `tsc`, lint.
 
+T4.3 evidence (`feature/basic-scenes`, 2026-11-30):
+- Built, in four test-first steps:
+  - (1) The cap: `chooseMode` takes `capped` and returns Static after the hard rules; `downgraded: true` is stored beside the mode in `vegenus_prefs`, and a G8 mode pick removes it.
+  - (2) The runtime monitor and context loss (`src/app/g/three/monitor.ts`, `Health` in `stage.tsx`):
+    - Samples are counted only while scenes ask for continuation (design 5 §3.3, "Built").
+    - The DPR cap is 1.5, stepped down by 0.25 to 1, then one fail.
+    - On a lost context, `preventDefault`; a 3 s restore window; a second loss fails at once.
+    - `html[data-scene="live"]` is set only while a context draws.
+  - (3) The downgrade as the guest sees it: `onFail` stores the cap and announces "Switched to a lighter view." in `#guest-said`, with a "View settings" button that opens G8 (Q178).
+  - (4) The basic set:
+    - The motif box `src/app/g/motif.tsx`, in the main bundle: the 2D SVG art per theme and box kind, from the palette tokens; `data-theme` on the box, so a theme switch recolours the scene in the same commit.
+    - The lazily loaded `src/app/g/three/motifs.tsx`: four procedural motifs and their band arrangements, with idle motion under the scene contract.
+    - `paint()` in `scene.ts`: CSS colour to three.js colour plus opacity, through the browser's 2D canvas.
+    - Placement in `views.tsx`: Home hero; band under the Memories and Guestbook heading, not Together (T4.5). The CSS follows the approved Home boards at three sizes (design 5 §4.2, guest UI §14).
+- 3D code: 247 KB gzip for the stage chunk plus 5 KB for the motifs chunk, 252 KB in all (budget 300 KB). The e2e budget check sums every Page-only script and passes.
+- RED and GREEN (harness-os runs):
+
+  | Step | RED | GREEN |
+  |---|---|---|
+  | Cap | 349 | 350 |
+  | Monitor and context loss | 351 (352-354 were test fixes: a lost context's `getExtension` returns null, unmount clean-up is asynchronous) | 355 |
+  | Downgrade | 357 (356 was a mid-run optimizer reload, fixed with a project-level `optimizeDeps.include` in `vitest.config.mts`) | 358 |
+  | Motifs | 360 (31 of 34 failed: no motif box; 359 was a spy on an instance property) | 361 failed on a shader whose `#include` shared a line, fixed; 362 (34 of 34) |
+  | Cut-off motifs, seen in the screenshots: D's band ring stood upright and was clipped; B's hero planets left the box | 363 (new test projecting every solid vertex through the View camera; points and additive glows excluded) | 364 |
+  | The same test at 390, 820 and 1440 | 366 (365 was a test bug: a second `mount()` wrapped its own `getContext` spy). The laptop band was clipped: `Fit` read R3F's `viewport`, which is not measured with the View's camera, so it now scales from the View's injected size | 367 (46 of 46) |
+  | The full suite caught a regression: `data-theme` on the shell re-declared every token for the page, overriding the pinned `--dur-slow` | 368 (`data-theme` moved to the motif box; the two lint findings fixed in the same step) | 369 (134 of 134) |
+
+- Guard test, passed at once: a resize after mount (a tablet turned) keeps the band's camera aspect equal to its box, with nothing cut off.
+- Tests: `guest-scenes.webgl.test.ts` (47) covers:
+  - every theme × Home, Memories and Guestbook in Page (box attributes, the View draws, the 2D art hidden only while live, tests 12 and 13 on the real box, no shader error, nothing cut off at three sizes) and in Static (2D art shown, no canvas);
+  - test 11 per theme on Home: ≤ 50 draw calls, ≤ 100k triangles, 0 textures;
+  - the lost context showing the 2D art; test 10 (main text equal in Page and Static);
+  - E19 (a G8 theme switch recolours the scene from the new tokens);
+  - test 6 (10 switches in Vietnamese: `renderer.info.memory` equal, CDP heap under 1.1×, h1 and URL kept);
+  - E26 (an automatic downgrade keeps the open wish sheet and the typed name and message).
+- Other test files: `monitor.test.ts` (test 4's sampler cases), `stage.webgl.test.ts` (slow scene: DPR 1.5 → 1.25 → 1 then one fail; one-off redraws never sampled; lost and restored; never restored fails after 3 s; second loss), `mode.test.ts` (cap rows), `guest-app.browser.test.ts` (a remembered downgrade caps the next visit; a newer Page pick clears it).
+- Final checks: full Vitest 1603 of 1603 (outside the gate); `tsc` and `npm run lint` clean; `next build` compiles (the route check run with the project's Node 24 in `.venv/node` passes); Chromium e2e `mode.spec.ts` 7 of 7.
+- Screenshots of the four themes at 390, 820 and 1440, Page and Static, Home and Memories, checked by eye. The temporary screenshot test was deleted and is not in the branch.
+- Review (`reviewer` subagent, fresh context, opus; it had no shell, so it read the code only): no critical or high finding; 3 medium bugs, 1 medium test gap, 4 low bugs, 1 low docs mismatch.
+  - Fixed test-first:
+    - (1, medium) The decline limit sat on the 30 Hz frame (33 ms against vsync frames of 33.3 ms), so a browser capped at 30 Hz to save battery would be downgraded: the limit is now 36 ms.
+    - (2, medium) The 3 s restore timer ran while the page was hidden, so switching apps on a phone could downgrade a healthy device: a hidden page's loss waits until the page is shown and never counts as the second loss.
+    - (3, medium) On the tablet the photos pushed the note below them, and on the laptop the "no photos" line spanned all columns: the note takes row 2, and the line takes the photo column.
+    - (5, low) A renderer that cannot start was neither remembered nor announced: the 3D layer's error boundary now calls the downgrade.
+    - (7, low) The 2D art hid before its View had drawn (first load, theme switch): the box gets `data-drawn` after the motif's first drawn frame.
+    - (8, low) A second downgrade in a visit was not announced: a G8 mode pick clears the notice.
+    - (9, docs) The settle-time shortcut is now in design 5 §3.3.
+  - (4, test gap) Test 6 now checks that every earlier canvas gave its context back, and a new test makes two rounds of theme switches in one renderer with equal memory and program counts; both passed at once (guards). A guard test checks that leaving Page on purpose is never a failure.
+  - (6, low) Not reproduced: after a resolution change, the uniforms three.js uploaded already hold the new pixel ratio (`renderer.properties`). The test stays as a guard; the code is unchanged.
+  - Owner questions answered with defaults in Q178: a 30 Hz device is not downgraded; a hidden-page loss is not the second loss; the "View settings" line may move the page by one line (the wish form is a modal dialog).
+  - RED: run 370 (monitor and guest app files: the 30 Hz window declined, a failed start not remembered, the second notice not cleared, three Home layouts). The WebGL files' new tests failed outside the gate first (the combined run exceeded the gate's 120 s): the hidden-page loss failed, and the theme-switch sampler counted 3 frames with the art hidden before the new motif drew.
+  - Fix side effect: six older G8, motion and probe-timing tests faked a WebGL context that the real renderer cannot start with (now a remembered downgrade, which raced their Page checks under the full suite's load), so they use the browser's real WebGL with the probe's caveat relaxed (`working3d()`); run 371 was that, and run 372 hit the known flaky G6 test (backlog row "a sheet or notice the browser closes itself"; it passed alone 3 of 3 and in 2 of 4 full-file runs, and is not touched by this change).
+  - GREEN: run 373 (97 of 97); stage and scene WebGL files 72 of 72 (outside the gate); full Vitest 1613 of 1613, `tsc` and lint clean.
+- Re-review of the fix diff (same reviewer, read-only): all nine fixes hold. Finding 6 was withdrawn: R3F copies a new `uniforms` object's values into the material's existing one, so the value three.js uploads was never stale. One new medium issue and two low ones, all fixed:
+  - (A, medium) The 3D layer's error boundary also caught a chunk that failed to load (offline, a slow or blocked network) and stored it as a device downgrade. The loader (`orNothing`) now settles a failed import on an empty layer, so the 2D art stays and nothing is stored or announced (guest UI §14). RED: run 375 (the loader did not exist; a first attempt that mocked the stage module failed in Vitest's mocker, not in the code, run 374, and was dropped). GREEN: run 377.
+  - (B, low) The decline comment in `monitor.ts` still said 33 ms.
+  - (C, low) The theme-switch test could no longer fail under the `data-drawn` rule: it now counts frames where the 2D art is hidden before a frame has drawn C's palette colour.
+  - Reviewer question for the owner (open): on iOS a context lost in the background may only be reported after the page is shown again, and would then count as a loss. To check on the test iPhone in T4.6; if it happens, a short grace period after the page is shown covers it.
+  - Under the full suite's load, two probe-timing tests were flaky: the frame request could come after the test had painted the queued frames, and a real software context could take over the 1 s poll to start. The test now paints frames inside the poll, and the poll waits 5 s. Full Vitest twice 1614 of 1614 (once through the gate); `tsc` and lint clean.
+- Third review (same reviewer, on the A, B and C fixes only): all hold, no new bug. Its one low gap (the unit test checks the loader, not that `Stage` uses it) is covered on the built app by `e2e/mode.spec.ts`, now named in the test's comment. Checked: `next build` compiles; `e2e/mode.spec.ts` on Chromium 7 of 7 (the 3D chunk within 300 KB, Static never requests it, a blocked chunk). Not run locally, left to CI: the WebKit half of that file (this machine lacks WebKit's system libraries) and the `postbuild` route check (it needs Node 24; this shell has the distro's Node 22 without TypeScript support; no route changed).
+
 ### Phase 5: World mode (weeks 13-15)
 
 Content: whole-site 3D world, capability check, switch. Exit criterion: meets budget on test phones or auto-bypasses. Gate: owner go or no-go on keeping it in the release. Status: Not started.
@@ -736,9 +797,9 @@ Security gate (design 7 §6, Q85): Not started. Pass criteria: no open critical 
 
 | ID | Case | Expected | Level | Spec | Status |
 |---|---|---|---|---|---|
-| E17 | WebGL context loss, low memory, slow 3G, offline | Downgrade or retry message; never a blank screen | E2E | D5 | Specified |
-| E26 | Switching World, Page, Static mid-session | State and language kept; no memory growth | E2E | D5 test 6 | Specified |
-| E43 | Frame rate drops mid-visit | Resolution first, then one step down, announced once, remembered | E2E | D5 test 4 | Specified |
+| E17 | WebGL context loss, low memory, slow 3G, offline | Downgrade or retry message; never a blank screen | E2E | D5 | Page mode tested (T4.3, Vitest browser with real WebGL): the 2D art while lost, restore, Static after 3 s with the cap and the announcement; World in this phase |
+| E26 | Switching World, Page, Static mid-session | State and language kept; no memory growth | E2E | D5 test 6 | Page and Static tested (T4.3, Vitest browser): test 6 and an automatic downgrade with an open wish sheet; World in this phase |
+| E43 | Frame rate drops mid-visit | Resolution first, then one step down, announced once, remembered | E2E | D5 test 4 | Page → Static tested (T4.3, Vitest browser): DPR 1.5 → 1.25 → 1, then one fail, announced and remembered; World → Page in this phase |
 
 ### Phase 6: Hardening (weeks 15-16)
 

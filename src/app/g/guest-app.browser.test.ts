@@ -1,12 +1,12 @@
 import { createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { GuestSummary } from "@/lib/guest";
 import { NOTICE } from "@/lib/privacy";
 import { daysTogether } from "@/lib/counter";
 import { noticeNow } from "../privacy/notice";
-import { GuestApp } from "./guest-app";
+import { GuestApp, orNothing } from "./guest-app";
 import { hasWebgl2 } from "./mode";
 
 // T3.1b guest shell in a real browser: theme and language, the circular menu (theme system §2), G1 Home (screens G1,
@@ -303,6 +303,14 @@ test("G8: language applies at once and is saved on this device; menu corner and 
 // saved; Reduce motion or no WebGL 2 forces Static and shows Page disabled with the reason. The WebGL 2 probe is stubbed.
 const webgl = (ok: boolean) =>
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => (kind === "webgl2" && ok ? { getExtension: () => null } : null)) as never);
+// The real WebGL 2 of the test browser with the probe's performance-caveat check relaxed (software rendering here), so
+// the renderer starts: for tests where Page must stay up (since T4.3 a renderer that cannot start steps down to Static).
+const working3d = () => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: object) {
+    return real.call(this, kind as "webgl2", kind === "webgl2" ? { ...options, failIfMajorPerformanceCaveat: false } : options);
+  } as never);
+};
 async function openSettings() {
   await expect.poll(() => menu()).toBeTruthy();
   await userEvent.click(menu());
@@ -313,7 +321,7 @@ async function openSettings() {
 const byId = (id: string) => host.querySelector<HTMLInputElement>(`#${id}`)!;
 
 test("G8 View: Page where 3D is available; Static applies at once, is saved and kept on the next visit", async () => {
-  webgl(true);
+  working3d();
   serve();
   mount();
   const dialog = await openSettings();
@@ -332,8 +340,23 @@ test("G8 View: Page where 3D is available; Static applies at once, is saved and 
   expect(byId("mode-static").checked).toBe(true);
 });
 
+test("a remembered downgrade caps the next visit at Static; a newer G8 pick of Page clears it (3D approach §3.2 cap)", async () => {
+  working3d();
+  realSetItem.call(localStorage, "vegenus_prefs", JSON.stringify({ theme: SUMMARY.theme, mode: "page", downgraded: true }));
+  serve();
+  mount();
+  await new Promise((r) => setTimeout(r, 600)); // the probe has had its idle moment
+  expect(document.documentElement.dataset.mode).toBe("static");
+  await openSettings();
+  expect(byId("mode-page").disabled).toBe(false); // a cap is not a hard rule: the guest may try again
+  expect(byId("mode-static").checked).toBe(true);
+  await userEvent.click(byId("mode-page"));
+  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  expect(JSON.parse(localStorage.getItem("vegenus_prefs")!)).not.toHaveProperty("downgraded");
+});
+
 test("G8 View: Reduce motion forces Static and disables Page with its reason; turning it off brings the pick back", async () => {
-  webgl(true);
+  working3d();
   // Data saver on: without the kept pick this device would get Static, so Page afterwards proves the pick came back.
   Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ saveData: true }) });
   localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
@@ -488,16 +511,76 @@ test("a renderer that cannot start takes the 3D layer away, never the content (E
   await expect.poll(() => host.querySelectorAll("canvas").length).toBe(0);
   expect(host.querySelector("h1")?.textContent).toBe("[PARTNER_A] & [PARTNER_B]");
   expect(menu()).toBeTruthy();
+  // Review (T4.3): a failed start is a 3D failure like any other (§3.3): remembered, so the next visit does not download
+  // the chunk again, and announced once.
+  await expect.poll(() => JSON.parse(localStorage.getItem("vegenus_prefs")!)).toMatchObject({ downgraded: true });
+  expect(document.documentElement.dataset.mode).toBe("static");
+  await expect.poll(() => host.querySelector("#guest-said")?.textContent).toBe("Switched to a lighter view.");
+});
+
+// Review (T4.3): a 3D chunk that cannot load (offline, a slow or blocked network) is a network problem, not this device
+// failing at 3D: the loader settles on a layer that draws nothing, so the error boundary, which stores the downgrade,
+// never sees it, and the 2D art stays (guest UI §14). That `Stage` loads through it, still as its own chunk, is checked
+// on the built app by e2e/mode.spec.ts (design 5 tests 2 and 3: the chunk's budget, and a blocked chunk).
+test("a 3D chunk that fails to load gives an empty layer, never an error that would store a downgrade", async () => {
+  const failed = () => Promise.reject<{ default: (props: object) => null }>(new Error("Failed to fetch dynamically imported module"));
+  const { default: Layer } = await orNothing(failed)();
+  expect((Layer as (props: object) => null)({})).toBeNull();
+  const ok = () => null;
+  expect((await orNothing(async () => ({ default: ok }))()).default).toBe(ok);
+});
+
+test("a second downgrade in the visit is announced again: a G8 mode pick clears the first announcement", async () => {
+  webgl(true); // the renderer cannot start with the stubbed context, so every Page attempt fails
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
+  serve();
+  mount();
+  await expect.poll(() => host.querySelector("#guest-said")?.textContent, { timeout: 10_000 }).toBe("Switched to a lighter view.");
+  await openSettings();
+  await userEvent.click(byId("mode-page"));
+  await expect.poll(() => host.querySelector("#guest-said")?.textContent ?? "").toBe(""); // the old notice is gone
+  await expect.poll(() => host.querySelector("#guest-said")?.textContent, { timeout: 10_000 }).toBe("Switched to a lighter view.");
+  expect(document.documentElement.dataset.mode).toBe("static");
+});
+
+// Review (T4.3): the Home boards put the greeting, names and note beside the motif, the photos below it (tablet) or in
+// the third column (laptop), with photos and with the "no photos yet" line alike.
+test.each([
+  [820, 1180, "with photos"],
+  [820, 1180, "without photos"],
+  [1440, 900, "with photos"],
+  [1440, 900, "without photos"],
+])("Home at %i×%i, %s: the note sits beside the motif, the photos after it", async (width, height, photos) => {
+  await page.viewport(width, height);
+  try {
+    localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "static", motion: "full" }));
+    serve();
+    mount(photos === "with photos" ? {} : { summary: { ...SUMMARY, home: { ...SUMMARY.home!, picks: [] } } });
+    await expect.poll(() => host.querySelector("main [data-motif]")).toBeTruthy();
+    const rect = (el: Element | null | undefined) => el!.getBoundingClientRect();
+    const hero = rect(host.querySelector("main [data-motif]"));
+    const note = rect([...host.querySelectorAll("main section")].find((x) => x.textContent?.includes("[NOTE]")));
+    const shown = host.querySelector("main figure") ?? [...host.querySelectorAll("main p")].find((x) => x.textContent?.startsWith("Photos will appear"));
+    const pics = rect(shown);
+    expect(note.top, "the note starts beside the motif").toBeLessThan(hero.bottom);
+    expect(note.right).toBeLessThanOrEqual(hero.left + 1);
+    if (width < 1200) expect(pics.top, "photos below the motif").toBeGreaterThanOrEqual(hero.bottom - 1);
+    else expect(pics.left, "photos in the third column").toBeGreaterThanOrEqual(hero.right - 1);
+  } finally {
+    await page.viewport(414, 896);
+  }
 });
 
 test("Static (guest motion: 0 ms) turns off transitions like Reduce motion, without changing layout", async () => {
-  webgl(true);
+  working3d();
   document.documentElement.style.setProperty("--dur-slow", "300ms"); // pinned, so the check does not depend on the theme
   const stepBack = () => getComputedStyle(host.querySelector("main")!.parentElement!).transitionDuration;
   localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
   serve();
   mount();
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  // A real (software) context can take over a second to start while the whole suite runs.
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 5000 }).toBe("page");
   expect(stepBack()).toContain("0.3s"); // Page keeps the motion
   root!.unmount();
   host.remove();
@@ -522,15 +605,31 @@ test("the WebGL 2 probe releases its context, and a throwing getContext means no
   expect(hasWebgl2()).toBe(false);
 });
 
+// Every mode the page shows, in order: these tests are about when the probe runs, and the stubbed context cannot start
+// a renderer, so Page is followed by the (remembered) step down to Static.
+function modesSeen() {
+  const seen: (string | null)[] = [];
+  // One callback may carry several changes: each record's old value is the value before it, the last is the current one.
+  const watch = new MutationObserver((records) => {
+    for (const value of [...records.slice(1).map((x) => x.oldValue), document.documentElement.getAttribute("data-mode")])
+      if (seen.at(-1) !== value) seen.push(value);
+  });
+  watch.observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ["data-mode"] });
+  onTestFinished(() => watch.disconnect());
+  return seen;
+}
+
 test("the WebGL 2 probe runs after the page's content is on screen", async () => {
   const contentShown: boolean[] = [];
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => {
     if (kind === "webgl2") contentShown.push(!!host.querySelector("h1"));
     return kind === "webgl2" ? { getExtension: () => null } : null;
   }) as never);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const seen = modesSeen();
   serve();
   mount();
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => seen).toContain("page");
   expect(contentShown.length).toBeGreaterThan(0);
   expect(contentShown.every(Boolean)).toBe(true);
 });
@@ -539,13 +638,21 @@ test("the WebGL 2 probe waits for the first frame to be painted, and Static hold
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
   const probe = webgl(true);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const seen = modesSeen();
   serve();
   mount();
   await expect.poll(() => heading()).toBeTruthy();
   await expect.poll(() => document.documentElement.dataset.mode).toBe("static");
   expect(probe.mock.calls.filter(([kind]) => kind === "webgl2")).toHaveLength(0);
-  frames.splice(0).forEach((cb) => cb(performance.now()));
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  expect(seen).not.toContain("page");
+  // Under load the frame request may come after this point: paint every frame asked for until the probe has run.
+  await expect
+    .poll(() => {
+      frames.splice(0).forEach((cb) => cb(performance.now()));
+      return seen;
+    })
+    .toContain("page");
 });
 
 // T3.3 (editable copy §4 "Language availability", E54): the saved choice, else the phone language, used only when the

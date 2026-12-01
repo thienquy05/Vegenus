@@ -193,10 +193,57 @@
   }
 }
 
-/* G1: phone one column; tablet centred; laptop photo and words side by side. */
+/* G1 (boards Home/HomeTab/HomeLap, approved 2026-10-24): phone one column with the motif on top; tablet the words and
+   note beside the motif, photos below; laptop three parts: words and note, the motif, the photos. */
 .home {
   display: grid;
   gap: var(--space-5);
+}
+
+/* T4.3: the theme motif's box (3D approach §4.2). No background on it or its ancestors (the layer rule): the shared
+   canvas draws behind it. The 2D art fills it, and hides only while a View in the box is live. */
+.motif {
+  position: relative;
+  pointer-events: none;
+}
+.motif[data-kind="hero"] {
+  height: clamp(220px, 40dvh, 380px);
+}
+.motif[data-kind="band"] {
+  height: 160px;
+  max-width: 720px;
+  margin-block: var(--space-3);
+}
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+:global(html[data-mode="page"][data-scene="live"]) .motif[data-drawn] .still {
+  visibility: hidden;
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .home {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .home > * {
+    grid-column: 1 / -1;
+  }
+  .home > .homeHead,
+  .home > .note {
+    grid-column: 1;
+  }
+  .home > .note {
+    grid-row: 2; /* beside the motif, before the photos that come first in the DOM */
+  }
+  .home > .motif[data-kind="hero"] {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    height: auto;
+    aspect-ratio: 1;
+  }
 }
 .homeHead p {
   color: var(--text-muted);
@@ -243,11 +290,29 @@
 }
 @media (min-width: 1200px) {
   .home {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     align-items: start;
   }
-  .homeHead {
+  .home > * {
     grid-column: 1 / -1;
+  }
+  .home > .homeHead,
+  .home > .note {
+    grid-column: 1;
+  }
+  .home > .motif[data-kind="hero"] {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .home > .note {
+    grid-row: 2;
+  }
+  .home > .stackWrap,
+  .home > .small /* the "no photos yet" line */ {
+    grid-column: 3;
+    grid-row: 1 / span 2;
   }
 }
 

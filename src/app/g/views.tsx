@@ -6,6 +6,7 @@ import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
 import p from "../privacy/privacy.module.css";
 import { pickLang, type CopyKey, type Lang } from "./copy";
 import s from "./guest.module.css";
+import { MotifBox } from "./motif";
 import { requestSignal } from "@/lib/ui";
 
 type T = (key: CopyKey, vars?: Record<string, string | number>) => string;
@@ -170,6 +171,7 @@ export function HomeView(props: Props & { shortcuts: Shortcut[]; onGo: (name: Sh
   const step = (by: number) => setShown((n) => (n + by + picks.length) % picks.length);
   return (
     <div className={s.home}>
+      <MotifBox kind="hero" />
       <header className={s.homeHead}>
         <h1 tabIndex={-1}>{summary.names.filter(Boolean).join(" & ")}</h1>
         {word("home.greeting")}
@@ -342,6 +344,7 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
     <div className={s.section} ref={root}>
       <header>
         <h1 tabIndex={-1}>{t(`nav.${section}`)}</h1>
+        {!together && <MotifBox kind="band" />}
         {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
         {wishes && (
           <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => setWriting(true)}>

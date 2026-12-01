@@ -1,12 +1,14 @@
 // The guest's presentation mode (3D approach §3.2, FR13): first match wins. Rules 1-2 are hard (`locked`: G8 shows
 // Page disabled with the reason); 4-5 are hints a G8 pick beats. World is not built (Phase 5), so rules 6 (low memory,
-// in-app browser) and 7 both give Page; the in-app check and the runtime-downgrade cap come with the 3D that needs them.
+// in-app browser) and 7 both give Page; the in-app check comes with World. `capped`: 3D failed on this device after the
+// last G8 pick (§3.3), so rules 3-7 give at most the lower mode, Static; a newer pick clears it (in storage).
 export type Mode = "page" | "static";
-export type Signals = { webgl: boolean; reduce: boolean; pick?: Mode; saveData?: boolean; deviceMemory?: number };
+export type Signals = { webgl: boolean; reduce: boolean; pick?: Mode; saveData?: boolean; deviceMemory?: number; capped?: boolean };
 
-export function chooseMode({ webgl, reduce, pick, saveData, deviceMemory }: Signals): { mode: Mode; locked?: "no3d" | "reduce" } {
+export function chooseMode({ webgl, reduce, pick, saveData, deviceMemory, capped }: Signals): { mode: Mode; locked?: "no3d" | "reduce" } {
   if (!webgl) return { mode: "static", locked: "no3d" };
   if (reduce) return { mode: "static", locked: "reduce" };
+  if (capped) return { mode: "static" };
   if (pick) return { mode: pick };
   if (saveData || (deviceMemory ?? 2) < 2) return { mode: "static" };
   return { mode: "page" };

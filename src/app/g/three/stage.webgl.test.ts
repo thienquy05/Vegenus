@@ -22,11 +22,16 @@ let maxDelta = 0; // the longest step a scene was asked to animate by, in second
 let clockBack = false; // the scene clock ever went backwards (a motion phase would jump)
 let lastElapsed = 0;
 let renders = 0; // React renders of the scene
+let slowMs = 0; // each frame of the scene takes this long (a slow phone), set before mount
+let ratio = 0; // the renderer's pixel ratio on the last frame
+let fails = 0; // the Stage's calls to onFail (3D failed: the mode steps down)
 function Spin({ animate }: { animate: boolean }) {
   const awake = useAwake();
   renders++;
   useFrame((state, delta) => {
     frames++;
+    ratio = state.gl.getPixelRatio();
+    for (const start = performance.now(); performance.now() - start < slowMs; );
     if (!awake.current) return; // a resting scene does not advance its motion
     maxDelta = Math.max(maxDelta, delta);
     if (state.clock.elapsedTime < lastElapsed) clockBack = true;
@@ -49,7 +54,7 @@ function Fixture({ animate, idle, theme, short }: { animate: boolean; idle: numb
       h(View, { id: "fixture-view", style: { height: 200 } }, h(Spin, { animate })),
       !short && h("div", { style: { height: 2000 } }),
     ),
-    h(Stage, { eventSource: shell, idle }),
+    h(Stage, { eventSource: shell, idle, onFail: () => fails++ }),
   );
 }
 
@@ -58,6 +63,8 @@ let host: HTMLElement;
 async function mount(animate: boolean, idle = 60_000, theme = "b_cosmic", short = false) {
   frames = 0;
   renders = 0;
+  ratio = 0;
+  fails = 0;
   maxDelta = 0;
   clockBack = false;
   lastElapsed = 0;
@@ -73,7 +80,9 @@ afterEach(() => {
   root = null;
   host?.remove();
   scrollTo(0, 0);
+  slowMs = 0;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Frames rendered over a stretch of time with nothing else happening.
@@ -238,4 +247,110 @@ test("test 7: scene colours come from the element's own theme root, so a preview
   const c = sceneColors(document.getElementById("c")!, cozy);
   expect(c.palette).toEqual(cozy.palette.map((name) => token("c", name)));
   expect(sceneColors(document.getElementById("dash")!, cozy)).not.toEqual(c);
+});
+
+// Runtime downgrade (§3.3, test 4): a sample is the time between two frames of a scene that keeps animating.
+test("a slow animating scene lowers the resolution in steps to 1, then asks once to step the mode down", { timeout: 60_000 }, async () => {
+  vi.stubGlobal("devicePixelRatio", 2); // a dense screen: the stage starts at its 1.5 cap
+  slowMs = 40;
+  await mount(true);
+  await expect.poll(() => ratio).toBe(1.5);
+  await expect.poll(() => ratio, { timeout: 15_000 }).toBe(1.25);
+  await expect.poll(() => ratio, { timeout: 15_000 }).toBe(1);
+  expect(fails).toBe(0);
+  await expect.poll(() => fails, { timeout: 15_000 }).toBe(1);
+  await wait(1000);
+  expect(fails).toBe(1); // once: the mode steps down, the resolution never rises again
+  expect(ratio).toBe(1);
+});
+
+test("one-off redraws (scrolls, layout) are never samples, however far apart", { timeout: 30_000 }, async () => {
+  slowMs = 40;
+  await mount(false); // nothing animates: every frame is a one-off
+  for (let n = 0; n < 150; n++) {
+    dispatchEvent(new Event("scroll"));
+    await wait(50);
+  }
+  expect(frames).toBeGreaterThan(120);
+  expect(fails).toBe(0);
+});
+
+// Context loss (§3.3, test 5): the scene is "live" on the root while its context draws; the DOM's 2D art shows otherwise.
+const live = () => document.documentElement.dataset.scene === "live";
+const context = () => host.querySelector("canvas")!.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+test("a lost context shows the 2D art at once; restored within 3 s the scene is live again and nothing steps down", async () => {
+  await mount(false);
+  await expect.poll(live).toBe(true);
+  const ext = context(); // a lost context hands out no extensions
+  ext.loseContext();
+  await expect.poll(live).toBe(false);
+  ext.restoreContext();
+  await expect.poll(live).toBe(true);
+  await wait(3200);
+  expect(fails).toBe(0);
+  root!.unmount();
+  root = null;
+  await expect.poll(() => document.documentElement.dataset.scene, { timeout: 200 }).toBeUndefined(); // no scene, no claim
+});
+
+// Review (T4.3): a phone drops the context of a page in the background and restores it only once it is shown again, so
+// a hidden page's loss is no failure: the 3 s wait starts when the page is shown, and it never counts as a second loss.
+test("a loss while the page is hidden (the guest switched apps) waits until it is shown, and is never a second loss", { timeout: 30_000 }, async () => {
+  await mount(false);
+  await expect.poll(live).toBe(true);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  const show = (on: boolean) => {
+    hidden.mockReturnValue(!on);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const ext = context();
+  for (let round = 0; round < 2; round++) {
+    show(false);
+    ext.loseContext();
+    await wait(3500);
+    expect(fails, `round ${round}, hidden`).toBe(0);
+    show(true);
+    ext.restoreContext();
+    await expect.poll(live).toBe(true);
+  }
+  await wait(3200);
+  expect(fails).toBe(0);
+  // Shown again and still not restored: the usual 3 s, counted from being shown.
+  show(false);
+  ext.loseContext();
+  await wait(1000);
+  show(true);
+  await wait(2500);
+  expect(fails).toBe(0);
+  await expect.poll(() => fails, { timeout: 2000 }).toBe(1);
+});
+
+test("leaving Page on purpose (the stage unmounts) is never a failure", async () => {
+  await mount(true);
+  await expect.poll(live).toBe(true);
+  root!.unmount();
+  root = null;
+  await wait(3500);
+  expect(fails).toBe(0);
+});
+
+test("a context never restored steps the mode down after 3 s; a second loss in the visit steps it down at once", async () => {
+  await mount(false);
+  await expect.poll(live).toBe(true);
+  context().loseContext();
+  await wait(2500);
+  expect(fails).toBe(0);
+  await expect.poll(() => fails, { timeout: 2000 }).toBe(1);
+  root!.unmount();
+  root = null;
+  host.remove();
+  await mount(false);
+  await expect.poll(live).toBe(true);
+  const ext = context();
+  ext.loseContext();
+  await expect.poll(live).toBe(false);
+  ext.restoreContext();
+  await expect.poll(live).toBe(true);
+  ext.loseContext();
+  await expect.poll(() => fails, { timeout: 1000 }).toBe(1);
 });
