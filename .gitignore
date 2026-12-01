@@ -81,6 +81,34 @@ Thumbs.db
 !/assets/zodiac-sign/western/approved-atlas.png
 !/assets/zodiac-sign/vietnamese/approved-atlas.png
 
+# The 24 approved Zodiac sign renders (Q91) and the two night-panel backdrops (Q62; exact renders.json inventory)
+!/assets/zodiac-sign/western/aries.webp
+!/assets/zodiac-sign/western/taurus.webp
+!/assets/zodiac-sign/western/gemini.webp
+!/assets/zodiac-sign/western/cancer.webp
+!/assets/zodiac-sign/western/leo.webp
+!/assets/zodiac-sign/western/virgo.webp
+!/assets/zodiac-sign/western/libra.webp
+!/assets/zodiac-sign/western/scorpio.webp
+!/assets/zodiac-sign/western/sagittarius.webp
+!/assets/zodiac-sign/western/capricorn.webp
+!/assets/zodiac-sign/western/aquarius.webp
+!/assets/zodiac-sign/western/pisces.webp
+!/assets/zodiac-sign/vietnamese/ty.webp
+!/assets/zodiac-sign/vietnamese/suu.webp
+!/assets/zodiac-sign/vietnamese/dan.webp
+!/assets/zodiac-sign/vietnamese/mao.webp
+!/assets/zodiac-sign/vietnamese/thin.webp
+!/assets/zodiac-sign/vietnamese/ti.webp
+!/assets/zodiac-sign/vietnamese/ngo.webp
+!/assets/zodiac-sign/vietnamese/mui.webp
+!/assets/zodiac-sign/vietnamese/than.webp
+!/assets/zodiac-sign/vietnamese/dau.webp
+!/assets/zodiac-sign/vietnamese/tuat.webp
+!/assets/zodiac-sign/vietnamese/hoi.webp
+!/assets/zodiac-sign/sky-tall.webp
+!/assets/zodiac-sign/sky-wide.webp
+
 # Owner-approved Vegenus logo PNG exports (exact manifest inventory)
 !/assets/logo/approved-source.png
 !/assets/logo/favicon-180.png

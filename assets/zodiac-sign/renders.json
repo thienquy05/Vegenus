@@ -1,0 +1,265 @@
+{
+  "about": "The approved Codex Zodiac art: the 24 sign renders (PRD Q91, answered 2026-10-28), the built-in sign art in Page mode, and the two night-panel backdrops (Q62, image brief row 5 v2, approved 2026-10-24). Non-personal artwork from the Theme Preview canvas, unmodified; budget 200 KB per sign. Each must match its entry exactly (plan \u00a712.2, design 6 \u00a78). Paths relative to this file.",
+  "renders": [
+    {
+      "file": "western/aries.webp",
+      "sign": "aries",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 136200,
+      "sha256": "0730ff5b3f5890c38cc639f161bff0cdc144313f7f0169d11f99c800314d43bf"
+    },
+    {
+      "file": "western/taurus.webp",
+      "sign": "taurus",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 182132,
+      "sha256": "012a77d7b47ff312f5c41799bfa6aa7dfdb28925aacc713ff2b9985a04ab236f"
+    },
+    {
+      "file": "western/gemini.webp",
+      "sign": "gemini",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 142834,
+      "sha256": "28f80b4cf785b2648c3e850462f23d1c7d088f1a5f4a002e2808c8587a3d8395"
+    },
+    {
+      "file": "western/cancer.webp",
+      "sign": "cancer",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 192804,
+      "sha256": "07a1b801e89e3d8d2c2462d214b9d27b81a87b935f915f1dcaddebec331a0d66"
+    },
+    {
+      "file": "western/leo.webp",
+      "sign": "leo",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 152214,
+      "sha256": "9c0445fbd7389dfbb53fbb5e8df81a7db5918634574fb2a569b7ba07abedce69"
+    },
+    {
+      "file": "western/virgo.webp",
+      "sign": "virgo",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 184666,
+      "sha256": "031ee790e4723cd651b929fe7f11142c64220e8e9b82508397cac0a138cc8fc0"
+    },
+    {
+      "file": "western/libra.webp",
+      "sign": "libra",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 185580,
+      "sha256": "11e07af7fd7a9b23487170a19bf0d649ce038d7bdd2e7d31ed18310162f05522"
+    },
+    {
+      "file": "western/scorpio.webp",
+      "sign": "scorpio",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 139360,
+      "sha256": "4c9e0edb836f4ee5cc010856e3df78395dceb63001792edeeeb023ffdce89c21"
+    },
+    {
+      "file": "western/sagittarius.webp",
+      "sign": "sagittarius",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 142224,
+      "sha256": "fa6feec5fdfd49b6b6d2ec00982a8bc5337596dee9a975dcc6ff75f9b18fa21c"
+    },
+    {
+      "file": "western/capricorn.webp",
+      "sign": "capricorn",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 122962,
+      "sha256": "43c3c1ea146f59ecb383bc150da9ec5c186f898ef7da99b50b01dc17cdd1abc5"
+    },
+    {
+      "file": "western/aquarius.webp",
+      "sign": "aquarius",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 157374,
+      "sha256": "c9247aaade68446ea831d5db30f2c14c294c090e4d9888e4c0a091ad56fce063"
+    },
+    {
+      "file": "western/pisces.webp",
+      "sign": "pisces",
+      "collection": "western",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 198036,
+      "sha256": "1f8a0c298c1b427ad75eef379c6a38644eecea746892a0a4ec946fcf9621f49e"
+    },
+    {
+      "file": "vietnamese/ty.webp",
+      "sign": "ty",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 157686,
+      "sha256": "d7f356a1b3855903b3a6b788dbb8fdde4b31a7362e1c192a9f93f086f0a34100"
+    },
+    {
+      "file": "vietnamese/suu.webp",
+      "sign": "suu",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 165528,
+      "sha256": "00a927aa25140155d1afa5e0775dd955b9aeaf0a1b4305ed4ebbe4631afb796a"
+    },
+    {
+      "file": "vietnamese/dan.webp",
+      "sign": "dan",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 162656,
+      "sha256": "2a80795ad6ba37b86c2b6babfc42ed05fe0eadc584deb1d160727811873058b3"
+    },
+    {
+      "file": "vietnamese/mao.webp",
+      "sign": "mao",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 150642,
+      "sha256": "df6c2c4b3a094e52ecffcff1b01d5095119427afa78706798f38e5417d76de39"
+    },
+    {
+      "file": "vietnamese/thin.webp",
+      "sign": "thin",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 184430,
+      "sha256": "669183f14041f2328fb169657bff4552eee8cd7e5d7f5b9c37e0c8a204779ab0"
+    },
+    {
+      "file": "vietnamese/ti.webp",
+      "sign": "ti",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 178622,
+      "sha256": "e25f9ee0fd6d1c2841a9328563376b85e482347c4a004ef31f389a52ea484770"
+    },
+    {
+      "file": "vietnamese/ngo.webp",
+      "sign": "ngo",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 180526,
+      "sha256": "d6922ec6bf083abf278ca933db6d153654127a9d1535cced37eb8ab8fcb1cb1f"
+    },
+    {
+      "file": "vietnamese/mui.webp",
+      "sign": "mui",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 167054,
+      "sha256": "e4fe6c8409336b861da458e9f78c03c77408960273607097b66343d783751ff6"
+    },
+    {
+      "file": "vietnamese/than.webp",
+      "sign": "than",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 152678,
+      "sha256": "b5cd062efc6f933e42b39a9577fcaaddc4ba20e8fbbef5ec93afbd3039ab4ff0"
+    },
+    {
+      "file": "vietnamese/dau.webp",
+      "sign": "dau",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 174294,
+      "sha256": "e54aa1a827b6cd6a070e414e14c366e4e22fd3f9d2fcc76748cc3a8549b97a3a"
+    },
+    {
+      "file": "vietnamese/tuat.webp",
+      "sign": "tuat",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 162864,
+      "sha256": "55683577ad100b846880d04aa2c077b5fe1f2ceb1a4778b942e1e1a62a2a2f96"
+    },
+    {
+      "file": "vietnamese/hoi.webp",
+      "sign": "hoi",
+      "collection": "vietnamese",
+      "type": "image/webp",
+      "width": 800,
+      "height": 800,
+      "bytes": 151822,
+      "sha256": "0e40e372ffb23b192191bd343edf644192436dd018ec7819fad687057b255046"
+    }
+  ],
+  "backdrops": [
+    {
+      "file": "sky-tall.webp",
+      "use": "Zodiac night panel, tall (phone, tablet)",
+      "type": "image/webp",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 18062,
+      "sha256": "c6803a5050690b0bc614e9bf659128ae5bff9a3e8e932ffb0aa8e1611985f427"
+    },
+    {
+      "file": "sky-wide.webp",
+      "use": "Zodiac night panel, wide (laptop)",
+      "type": "image/webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 23136,
+      "sha256": "bc15d9e13b0cd882b0073b00e10416e3a13d257a21c857dfb58e3c9f979ab1cd"
+    }
+  ]
+}

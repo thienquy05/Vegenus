@@ -57,6 +57,11 @@ fresh; g checkout -q --orphan o; g rm -rqf .; put a.txt "$ME"; ci root; t root-c
 fresh; cp "$d/photo.bin" "$d/r/photo.jpg"; g add -f photo.jpg; ci; g rm -q photo.jpg; ci; t photo-added-then-deleted fail
 fresh; cp "$d/photo.bin" "$d/r/notes.md"; g add notes.md; ci; t binary-named-md fail
 fresh; cp "$d/ok.bin" "$d/r/assets/logo/ok.png"; g add -f assets/logo/ok.png; ci; t approved-png pass
+# A Q91 sign render approved by renders.json on master (T4.4); an unlisted one fails.
+fresh; g checkout -q master; printf 'RIFF\0render' >"$d/render.bin"
+  put assets/zodiac-sign/renders.json '{"renders":[{"file":"western/aries.webp","sha256":"'"$(shasum -a 256 "$d/render.bin" | cut -d' ' -f1)"'"}]}'; ci
+  g checkout -q work; g merge -q master; mkdir -p "$d/r/assets/zodiac-sign/western"; cp "$d/render.bin" "$d/r/assets/zodiac-sign/western/aries.webp"; g add -f assets/zodiac-sign/western/aries.webp; ci; t approved-render pass master..work
+fresh; cp "$d/photo.bin" "$d/r/aries.webp"; g add -f aries.webp; ci; t unlisted-render fail
 fresh; cp "$d/photo.bin" "$d/r/x.png"; g add -f x.png
   put assets/logo/manifest.json '{"files":[{"file":"x.png","sha256":"'"$(shasum -a 256 "$d/photo.bin" | cut -d' ' -f1)"'"}]}'
   ci; t self-approved-photo fail
