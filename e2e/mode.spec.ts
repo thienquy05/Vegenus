@@ -182,6 +182,9 @@ test("design 5 test 3: first content within 3 s on a 4G profile, the same with t
       await expect(page).toHaveURL(new RegExp(`/p/${vanity}$`));
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.locator("canvas")).toHaveCount(0);
+    } else {
+      // The chunk is asked for at idle (up to 2 s after content), which a throttled run can reach after networkidle.
+      await expect.poll(() => page.evaluate((urls) => performance.getEntriesByType("resource").some((e) => urls.includes(e.name)), chunks), { timeout: 10_000 }).toBe(true);
     }
     const at = await page.evaluate((urls) => {
       const chunk = performance.getEntriesByType("resource").find((e) => urls.includes(e.name));
