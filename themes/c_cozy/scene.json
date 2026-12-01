@@ -1,0 +1,8 @@
+{
+  "motif": "toy_blocks",
+  "palette": ["--accent", "--line", "--success"],
+  "fog": { "token": "--bg", "density": 0.02 },
+  "ambient": 0.8,
+  "particles": { "kind": "circles", "count": 24 },
+  "idle": { "kind": "bob", "speed": 1.0 }
+}

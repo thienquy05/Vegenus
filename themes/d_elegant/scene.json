@@ -1,0 +1,8 @@
+{
+  "motif": "wire_sphere",
+  "palette": ["--text", "--accent", "--line"],
+  "fog": { "token": "--bg", "density": 0.02 },
+  "ambient": 0.7,
+  "particles": { "kind": "none", "count": 0 },
+  "idle": { "kind": "rotate", "speed": 0.2 }
+}

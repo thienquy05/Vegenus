@@ -1,4 +1,4 @@
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { checkSizes } from "./owner-checks";
@@ -30,8 +30,8 @@ test.afterAll(async () => {
 });
 
 // A returning guest (a theme saved, so no first-visit prompt) in an in-app browser, with or without WebGL 2.
-async function guest(browser: Browser, userAgent: string, webgl: boolean) {
-  const ctx = await browser.newContext({ userAgent, locale: "en-US", extraHTTPHeaders: { "x-forwarded-for": ip() } });
+async function guest(browser: Browser, userAgent: string, webgl: boolean, reducedMotion: "reduce" | "no-preference" = "no-preference") {
+  const ctx = await browser.newContext({ userAgent, locale: "en-US", reducedMotion, extraHTTPHeaders: { "x-forwarded-for": ip() } });
   await ctx.addInitScript((ok) => {
     if (!localStorage.getItem("vegenus_prefs")) localStorage.setItem("vegenus_prefs", JSON.stringify({ theme: "b_cosmic" }));
     const real = HTMLCanvasElement.prototype.getContext;
@@ -75,4 +75,136 @@ test("E2: an in-app browser with WebGL 2 loads in Page; a G8 pick of Static appl
   await page.goto(`/p/${vanity}/memories`);
   await expect(page.locator("html")).toHaveAttribute("data-mode", "static");
   await ctx.close();
+});
+
+// T4.2 (3D approach §3.2, §6.1; design 5 tests 2, 3 and 12): the mode is decided before the 3D chunk is requested.
+// The chunk is found by content (three.js's renderer messages), since its file name is a build hash.
+const THREE = "THREE.WebGLRenderer";
+type Script = { url: string; three: boolean; bytes: number };
+function scripts(page: Page) {
+  const seen: Promise<Script>[] = [];
+  page.on("response", (r) => {
+    if (r.request().resourceType() !== "script") return;
+    seen.push((async () => ({ url: r.url(), three: (await r.text()).includes(THREE), bytes: (await r.request().sizes()).responseBodySize }))());
+  });
+  return () => Promise.all(seen);
+}
+// Home is on screen and the mode has settled (the probe runs once the browser is idle after first content).
+async function settled(page: Page, mode: "page" | "static") {
+  await page.goto(`/p/${vanity}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("[PARTNER_A] & [PARTNER_B]");
+  await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
+  await page.waitForLoadState("networkidle");
+}
+
+for (const [why, webgl, motion] of [["without WebGL 2", false, "no-preference"], ["with reduced motion", true, "reduce"]] as const) {
+  test(`design 5 test 2: a Static device ${why} never requests the 3D chunk`, async ({ browser }) => {
+    const { ctx, page } = await guest(browser, IN_APP[0], webgl, motion);
+    const loaded = scripts(page);
+    await settled(page, "static");
+    await page.waitForTimeout(1000);
+    const list = await loaded();
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.filter((x) => x.three).map((x) => x.url)).toEqual([]);
+    expect(await page.locator("canvas").count()).toBe(0);
+    await ctx.close();
+  });
+}
+
+test("design 5 test 2 and §6.1: Page mode requests the 3D chunk after the content, within 300 KB; pinch-zoom stays allowed", async ({ browser }) => {
+  const still = await guest(browser, IN_APP[0], false);
+  const staticList = scripts(still.page);
+  await settled(still.page, "static");
+  const base = new Set((await staticList()).map((x) => x.url));
+  await still.ctx.close();
+
+  const { ctx, page } = await guest(browser, IN_APP[0], true);
+  // Whether the 3D layer's canvas was ever added, so its later absence means it was taken away, not never mounted.
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector("canvas")) return;
+      (window as unknown as { canvasSeen: boolean }).canvasSeen = true;
+      observer.disconnect();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const loaded = scripts(page);
+  await settled(page, "page");
+  await expect.poll(async () => (await loaded()).some((x) => x.three)).toBe(true);
+  const only3d = (await loaded()).filter((x) => !base.has(x.url));
+  for (const x of only3d.filter((y) => y.three)) expect(x.bytes, "a measured size, not an unknown one").toBeGreaterThan(0);
+  expect(only3d.reduce((sum, x) => sum + x.bytes, 0)).toBeLessThanOrEqual(300 * 1024); // transferred (compressed) bytes
+  // Test 12, page side: the viewport never disables pinch-zoom (no user-scalable=no, no maximum scale under 5).
+  const viewport = (await page.locator('meta[name="viewport"]').getAttribute("content")) ?? "";
+  const meta = Object.fromEntries(viewport.split(",").map((part) => part.split("=").map((x) => x.trim().toLowerCase())));
+  expect(["no", "0"]).not.toContain(meta["user-scalable"]);
+  if (meta["maximum-scale"] !== undefined) expect(Number(meta["maximum-scale"])).toBeGreaterThanOrEqual(5);
+  // A renderer that cannot start (the stubbed context here) takes the 3D layer away, never the content (E17).
+  await expect.poll(() => page.evaluate(() => (window as unknown as { canvasSeen?: boolean }).canvasSeen === true)).toBe(true);
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await ctx.close();
+});
+
+test("design 5 test 3: first content within 3 s on a 4G profile, the same with the 3D chunk blocked; the chunk starts after it", async ({ browser, browserName }) => {
+  test.setTimeout(150_000); // seven visits, six of them throttled
+  // The 4G profile and 4× CPU slowdown go through the Chromium DevTools protocol; WebKit runs the same checks unthrottled.
+  // The 3D chunks of this build, from one unthrottled Page visit.
+  const probe = await guest(browser, IN_APP[0], true);
+  const probeList = scripts(probe.page);
+  await settled(probe.page, "page");
+  await expect.poll(async () => (await probeList()).some((x) => x.three)).toBe(true);
+  const chunks = (await probeList()).filter((x) => x.three).map((x) => x.url);
+  await probe.ctx.close();
+
+  const visit = async (block: boolean) => {
+    const { ctx, page } = await guest(browser, IN_APP[0], true);
+    let loads = 0;
+    page.on("load", () => loads++);
+    if (browserName === "chromium") {
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 1_638_400 / 8, uploadThroughput: 768_000 / 8 });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    }
+    if (block) for (const url of chunks) await page.route(url, (route) => route.abort());
+    await page.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector("main h1")) return;
+        (window as unknown as { contentAt: number }).contentAt = performance.now();
+        observer.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await settled(page, "page");
+    if (block) {
+      // A chunk that cannot load leaves the page where it is (no reload), with its content and without the layer.
+      await page.waitForTimeout(500); // a late reload would start within this
+      expect(loads).toBe(1);
+      await expect(page).toHaveURL(new RegExp(`/p/${vanity}$`));
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.locator("canvas")).toHaveCount(0);
+    }
+    const at = await page.evaluate((urls) => {
+      const chunk = performance.getEntriesByType("resource").find((e) => urls.includes(e.name));
+      return { content: (window as unknown as { contentAt: number }).contentAt, chunk: chunk?.startTime ?? null };
+    }, chunks);
+    await ctx.close();
+    return at;
+  };
+  // Three visits each, alternating, compared by their medians, so one slow sample on a shared runner does not decide.
+  const blocked: Awaited<ReturnType<typeof visit>>[] = [];
+  const allowed: typeof blocked = [];
+  for (let i = 0; i < 3; i++) {
+    blocked.push(await visit(true));
+    allowed.push(await visit(false));
+  }
+  const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[1];
+  const b = median(blocked.map((x) => x.content));
+  const a = median(allowed.map((x) => x.content));
+  expect(b).toBeLessThanOrEqual(3000);
+  expect(a).toBeLessThanOrEqual(3000);
+  expect(a).toBeLessThanOrEqual(b + 500); // timing noise, not a 3D cost
+  for (const x of allowed) {
+    expect(x.chunk).not.toBeNull();
+    expect(x.chunk!).toBeGreaterThanOrEqual(x.content);
+  }
 });

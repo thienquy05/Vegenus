@@ -132,6 +132,8 @@ Token names are resolved with `getComputedStyle` on the theme root when the scen
 
 **Idle rule:** after 20 s (proposal) without scroll, tap or section change, idle motion eases to rest and rendering stops; any interaction resumes it. Hidden tabs render nothing.
 
+**Scene contract (built in T4.2, `src/app/g/three/stage.tsx`):** the canvas renders on demand and never switches its loop off. A scene reads `useAwake().current` inside its frame callback. While it is true, the scene advances its motion by the frame's `delta` and asks for its next frame; once it is false, the scene finishes easing to rest and then stops asking, so rendering stops. Scenes keep their own time from `delta` and never read the renderer clock's elapsed time, which also runs through rests and through the redraw frames a scroll or a layout change causes; for the same reason drei helpers that animate from that clock (Float, Sparkles, Stars, the wobble and distort materials) are not used as they are. Waking resets the step, so the first frame after a rest moves by one frame, not by the whole rest.
+
 ### 4.5 Depth per theme and build order (Q57, owner 2026-10-23)
 
 - **Basic set first, all four themes (Phase 4):** the Home motif, the section header bands, the Zodiac scene (shared, on the night panel) and the 2D Static versions. This is enough to evaluate Page mode in every theme.

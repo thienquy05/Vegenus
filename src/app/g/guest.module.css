@@ -1,5 +1,6 @@
 /* Guest shell (T3.1b): theme tokens from themes/<id>/tokens.css on <html data-theme>; guest UI §6 sizes. */
 .shell {
+  isolation: isolate; /* the 3D canvas (z-index -1) paints above this ground and below the content (3D approach §4.2) */
   min-height: 100dvh;
   background: var(--bg);
   background-image: var(--bg-image);
