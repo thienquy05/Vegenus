@@ -1,0 +1,8 @@
+{
+  "motif": "twin_planets",
+  "palette": ["--accent", "--line", "--text-muted"],
+  "fog": { "token": "--bg", "density": 0.03 },
+  "ambient": 0.5,
+  "particles": { "kind": "stars", "count": 200 },
+  "idle": { "kind": "orbit", "speed": 0.5 }
+}

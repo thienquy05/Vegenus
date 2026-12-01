@@ -35,7 +35,7 @@ test("a request that never answers ends as a network failure once the timeout fi
     expect(timeout).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
     timeout.mockRestore();
   }
-});
+}, 15_000); // two cold imports at the start of a run: since T4.2 (three.js in the browser projects) they took over 5 s in full runs
 
 test("the upload confirmation waits longer than the shared timeout: the server reads every stored file first", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}")));

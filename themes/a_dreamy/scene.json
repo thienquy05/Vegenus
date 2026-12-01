@@ -1,0 +1,8 @@
+{
+  "motif": "glass_heart",
+  "palette": ["--accent", "--text-muted", "--surface-border"],
+  "fog": { "token": "--bg", "density": 0.04 },
+  "ambient": 0.6,
+  "particles": { "kind": "orbs", "count": 60 },
+  "idle": { "kind": "float", "speed": 1.0 }
+}

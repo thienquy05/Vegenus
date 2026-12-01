@@ -1,6 +1,7 @@
 "use client";
 import { PREFS_KEY } from "@/lib/privacy";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
+import { Component, type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Cred, GuestSummary } from "@/lib/guest";
 import { Auth, leave, post, ReceiptCards, shortName, takeSaid, UpdatesSheet, type Step } from "./account";
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
@@ -57,6 +58,20 @@ function canStore() {
     return false;
   }
 }
+// The 3D layer (T4.2): its own chunk, requested only once the mode is Page, so a Static device never downloads it
+// (3D approach §3.2). A layer that fails (the renderer cannot start, the chunk cannot load) goes away; the content,
+// which never depended on it, stays (principle 1, E17).
+// shortcut: a failure only removes the layer for this mount; the remembered downgrade and its announcement come with T4.3.
+const Stage = dynamic(() => import("./three/stage"), { ssr: false });
+class NoScene extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 type Entry = Section | "auth" | "settings";
@@ -104,6 +119,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [saying, setSaying] = useState<CopyKey | null>(null);
   const [said, setSaid] = useState<CopyKey | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const shell = useRef<HTMLDivElement>(null); // the 3D layer's event source: taps reach the DOM first
   const nav = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const focusHeading = useRef(false);
@@ -127,12 +143,32 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const reduce = prefs?.motion ? prefs.motion === "reduce" : systemReduce;
   const corner = prefs?.corner ?? "left";
   // Decided before any 3D is requested (3D approach §3.2), so a Static device never downloads it. One probe per visit,
-  // after the first content is on screen (principle 1: content first); Static, which requests nothing, until then.
+  // once the first content is on screen and the browser is idle (principle 1, §6.1), so the 3D chunk that Page then
+  // requests never competes with it; Static, which requests nothing, until then. Safari has no requestIdleCallback.
+  // Opening G8 first probes at once, so G8 never says "3D isn't available" only because the probe has not run. The probe
+  // creates a WebGL context, so it runs outside state updaters, which React may call twice.
   const [webgl, setWebgl] = useState(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setWebgl(hasWebgl2()));
-    return () => cancelAnimationFrame(frame);
+  const probed = useRef(false);
+  const probe = useCallback(() => {
+    if (probed.current) return;
+    probed.current = true;
+    setWebgl(hasWebgl2());
   }, []);
+  const showSettings = () => {
+    probe();
+    setSettingsOpen(true);
+  };
+  useEffect(() => {
+    let idle = 0;
+    const frame = requestAnimationFrame(() => {
+      idle = typeof requestIdleCallback === "function" ? requestIdleCallback(probe, { timeout: 2000 }) : window.setTimeout(probe, 200);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
+      else clearTimeout(idle);
+    };
+  }, [probe]);
   const device = browser ? (navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }) : undefined;
   const { mode, locked } = chooseMode({ webgl, reduce, pick: prefs?.mode, saveData: device?.connection?.saveData, deviceMemory: device?.deviceMemory });
   const t = (key: CopyKey, vars?: Record<string, string | number>) => say(key, lang, vars);
@@ -284,7 +320,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     authOpen.current = false;
     if (auth?.opener) {
       settingsFocus.current = `#${auth.opener}`;
-      setSettingsOpen(true);
+      showSettings();
     } else menuFocus.current = true;
     setAuth(null);
   };
@@ -353,7 +389,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             onClick={() => {
               closeMenu(false);
               if (name === "auth") openAuth(account ? "account" : "signin", null);
-              else setSettingsOpen(true);
+              else showSettings();
             }}
           >
             {inner}
@@ -368,7 +404,12 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   };
 
   return (
-    <div className={s.shell} data-corner={corner}>
+    <div ref={shell} className={s.shell} data-corner={corner}>
+      {mode === "page" && (
+        <NoScene>
+          <Stage eventSource={shell} />
+        </NoScene>
+      )}
       {menuOpen && (
         <nav id="guest-nav" ref={nav} aria-labelledby="guest-menu" className={listMode ? s.list : s.fan}>
           <ul>{items.map(entry)}</ul>

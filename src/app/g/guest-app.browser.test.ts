@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -318,7 +318,7 @@ test("G8 View: Page where 3D is available; Static applies at once, is saved and 
   mount();
   const dialog = await openSettings();
   expect(dialog.querySelector("fieldset:has(#mode-page) legend")?.textContent).toBe("View");
-  expect(document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
   expect(byId("mode-page").checked).toBe(true);
   await userEvent.click(byId("mode-static"));
   expect(document.documentElement.dataset.mode).toBe("static");
@@ -339,6 +339,7 @@ test("G8 View: Reduce motion forces Static and disables Page with its reason; tu
   localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
   serve();
   mount();
+  await expect.poll(() => document.documentElement.dataset.mode).toBe("page"); // the probe has run
   const dialog = await openSettings();
   await userEvent.click(byId("reduce-motion"));
   expect(document.documentElement.dataset.mode).toBe("static");
@@ -367,6 +368,126 @@ test("G8 View: without WebGL 2 the view is Static and Page is disabled with its 
   expect(group.textContent).toContain("Trang");
   expect(group.textContent).toContain("Tĩnh");
   expect(document.getElementById(group.getAttribute("aria-describedby")!)?.textContent).toBe("Thiết bị này không hỗ trợ 3D.");
+});
+
+// T4.2 (3D approach §3.2, §4.2): the 3D layer is mounted only in Page mode, as one canvas hidden from assistive
+// technology; leaving Page removes it. The probe gets a real context without the performance-caveat check, since the
+// test browser renders WebGL in software.
+const realWebgl = () => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: object) {
+    return real.call(this, kind as "webgl2", kind === "webgl2" ? { ...options, failIfMajorPerformanceCaveat: false } : options);
+  } as never);
+};
+test("Page mode mounts one canvas, hidden from assistive technology; a G8 pick of Static removes it", async () => {
+  realWebgl();
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
+  serve();
+  mount();
+  await expect.poll(() => host.querySelectorAll("canvas").length, { timeout: 10_000 }).toBe(1);
+  expect(host.querySelector("canvas")!.closest("[aria-hidden='true']")).toBeTruthy();
+  await openSettings();
+  await userEvent.click(byId("mode-static"));
+  await expect.poll(() => host.querySelectorAll("canvas").length).toBe(0);
+});
+
+test("the WebGL probe, and so the 3D chunk, waits until the browser is idle after first content (§6.1)", async () => {
+  realWebgl();
+  const idle: (() => void)[] = [];
+  vi.stubGlobal("requestIdleCallback", (cb: () => void) => idle.push(cb));
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
+  serve();
+  mount();
+  await expect.poll(() => host.querySelector("h1")?.textContent).toBe("[PARTNER_A] & [PARTNER_B]");
+  await new Promise((r) => setTimeout(r, 500));
+  expect(document.documentElement.dataset.mode).toBe("static");
+  expect(host.querySelectorAll("canvas")).toHaveLength(0);
+  expect(idle.length).toBeGreaterThan(0);
+  idle.splice(0).forEach((cb) => cb());
+  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => host.querySelectorAll("canvas").length, { timeout: 10_000 }).toBe(1);
+});
+
+test("G8 opened before the idle probe runs it at once: Page is offered, not \"3D isn't available\"", async () => {
+  realWebgl();
+  vi.stubGlobal("requestIdleCallback", () => 0); // the browser never gets idle
+  serve();
+  mount();
+  const dialog = await openSettings();
+  await expect.poll(() => byId("mode-page").disabled).toBe(false);
+  expect(dialog.querySelector("fieldset:has(#mode-page)")!.hasAttribute("aria-describedby")).toBe(false);
+  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+});
+
+test("one WebGL probe per visit, also under StrictMode, where React runs state updaters twice", async () => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  let probes = 0;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: { failIfMajorPerformanceCaveat?: boolean }) {
+    if (kind === "webgl2" && options?.failIfMajorPerformanceCaveat) probes++; // only the probe asks for this check
+    return real.call(this, kind as "webgl2", options);
+  } as never);
+  realSetItem.call(localStorage, "vegenus_prefs", JSON.stringify({ theme: SUMMARY.theme, mode: "static" }));
+  serve();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(createElement(StrictMode, null, createElement(GuestApp, { summary: SUMMARY, section: "home" })));
+  await expect.poll(() => probes, { timeout: 5000 }).toBeGreaterThan(0);
+  await openSettings();
+  await new Promise((r) => setTimeout(r, 300));
+  expect(probes).toBe(1);
+});
+
+test("without requestIdleCallback (Safari) the probe still runs, after a short delay instead", async () => {
+  realWebgl();
+  vi.stubGlobal("requestIdleCallback", undefined);
+  vi.stubGlobal("cancelIdleCallback", undefined);
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
+  serve();
+  mount();
+  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => host.querySelectorAll("canvas").length, { timeout: 10_000 }).toBe(1);
+});
+
+test("test 10: Page mode adds nothing to the content: the main region reads the same as in Static", async () => {
+  realWebgl();
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "static" }));
+  serve();
+  mount();
+  await expect.poll(() => host.querySelector("h1")?.textContent).toBe("[PARTNER_A] & [PARTNER_B]");
+  await new Promise((r) => setTimeout(r, 300));
+  const still = host.querySelector("main")!.innerText;
+  root!.unmount();
+  host.remove();
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ theme: SUMMARY.theme, mode: "page", motion: "full" }));
+  serve();
+  mount();
+  await expect.poll(() => host.querySelectorAll("canvas").length, { timeout: 10_000 }).toBe(1);
+  expect(host.querySelector("main")!.innerText).toBe(still);
+  expect(host.querySelector("main")!.contains(host.querySelector("canvas"))).toBe(false);
+});
+
+test("Static never mounts the 3D layer", async () => {
+  realWebgl();
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "static" }));
+  serve();
+  mount();
+  await expect.poll(() => document.documentElement.dataset.mode).toBe("static");
+  await expect.poll(() => host.querySelector("h1")?.textContent).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 1000));
+  expect(host.querySelectorAll("canvas")).toHaveLength(0);
+});
+
+test("a renderer that cannot start takes the 3D layer away, never the content (E17)", async () => {
+  webgl(true); // the probe passes, but the renderer gets a context that does not work
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
+  serve();
+  mount();
+  await expect.poll(() => logged.mock.calls.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect.poll(() => host.querySelectorAll("canvas").length).toBe(0);
+  expect(host.querySelector("h1")?.textContent).toBe("[PARTNER_A] & [PARTNER_B]");
+  expect(menu()).toBeTruthy();
 });
 
 test("Static (guest motion: 0 ms) turns off transitions like Reduce motion, without changing layout", async () => {
