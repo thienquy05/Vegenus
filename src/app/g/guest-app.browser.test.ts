@@ -637,6 +637,9 @@ test("the WebGL 2 probe runs after the page's content is on screen", async () =>
 test("the WebGL 2 probe waits for the first frame to be painted, and Static holds until then", async () => {
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+  // A busy browser (a loaded CI runner) never goes idle, so the idle callback only fires at its 2 s timeout.
+  vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback, options?: IdleRequestOptions) =>
+    window.setTimeout(() => cb({ didTimeout: true, timeRemaining: () => 0 }), options?.timeout ?? 0));
   const probe = webgl(true);
   vi.spyOn(console, "error").mockImplementation(() => {});
   const seen = modesSeen();
@@ -646,12 +649,16 @@ test("the WebGL 2 probe waits for the first frame to be painted, and Static hold
   await expect.poll(() => document.documentElement.dataset.mode).toBe("static");
   expect(probe.mock.calls.filter(([kind]) => kind === "webgl2")).toHaveLength(0);
   expect(seen).not.toContain("page");
-  // Under load the frame request may come after this point: paint every frame asked for until the probe has run.
+  // Under load the frame request may come after this point: paint every frame asked for until the probe has run. The
+  // probe then waits for an idle browser, up to 2 s, so the poll waits longer than that.
   await expect
-    .poll(() => {
-      frames.splice(0).forEach((cb) => cb(performance.now()));
-      return seen;
-    })
+    .poll(
+      () => {
+        frames.splice(0).forEach((cb) => cb(performance.now()));
+        return seen;
+      },
+      { timeout: 5000 },
+    )
     .toContain("page");
 });
 
