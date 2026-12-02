@@ -229,25 +229,31 @@ test("Static has no turn buttons and no canvas; the 2D map shows", async () => {
 });
 
 test("nothing solid of the map is cut off at any of the eight turns on the three sizes", { timeout: 90_000 }, async () => {
-  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
-    await page.viewport(width, height);
-    watchRenders();
-    mount(Array.from({ length: 40 }, (_, i) => place(i + 1)));
-    await expect.poll(live, { timeout: 5000 }).toBe(true);
-    await expect.poll(() => turn("right"), { timeout: 5000 }).toBeTruthy();
-    await expect.poll(() => pinsIn().length, { timeout: 5000 }).toBe(40);
-    for (let n = 0; n < 8; n++) {
-      const most = reach(mapScene());
-      expect(most, `${width}×${height} at ${n * 45}°`).toBeGreaterThan(0.5);
-      expect(most, `${width}×${height} at ${n * 45}°`).toBeLessThanOrEqual(1);
-      await userEvent.click(turn("right")!);
-      await settle();
+  // Four turns per mount, right then left, cover the eight angles: fewer animated frames than one window of the stage's
+  // frame monitor, which on a slow software renderer (CI) would otherwise step the page down to Static mid-test.
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]])
+    for (const side of ["right", "left"] as const) {
+      await page.viewport(width, height);
+      watchRenders();
+      mount(Array.from({ length: 40 }, (_, i) => place(i + 1)));
+      await expect.poll(live, { timeout: 5000 }).toBe(true);
+      await expect.poll(() => turn(side), { timeout: 5000 }).toBeTruthy();
+      await expect.poll(() => pinsIn().length, { timeout: 5000 }).toBe(40);
+      for (let n = 0; n <= 4; n++) {
+        const angle = ((((side === "right" ? n : -n) * 45) % 360) + 360) % 360;
+        expect(live(), `${width}×${height} at ${angle}°: still live`).toBe(true);
+        const most = reach(mapScene());
+        expect(most, `${width}×${height} at ${angle}°`).toBeGreaterThan(0.5);
+        expect(most, `${width}×${height} at ${angle}°`).toBeLessThanOrEqual(1);
+        if (n === 4) break;
+        await userEvent.click(turn(side)!);
+        await settle();
+      }
+      root!.unmount();
+      host.remove();
+      delete document.documentElement.dataset.scene;
+      vi.restoreAllMocks();
     }
-    root!.unmount();
-    host.remove();
-    delete document.documentElement.dataset.scene;
-    vi.restoreAllMocks();
-  }
   root = null;
   host = document.createElement("div");
 });
