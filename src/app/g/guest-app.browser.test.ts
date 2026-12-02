@@ -1174,6 +1174,85 @@ test("G4 (T4.5): Load more, and again after a failure, reads the loaded range ag
   await expect.poll(() => document.activeElement).toBe(placeCard("[PLACE_51]"));
 });
 
+// T4.5 step 4a (MAP.md, CHECKS "Carried to build" 2): G4's 2D map, the Static map and Page's still. The theme's v5.2
+// face with one marker per loaded place that has a pin, at (x / 10000 × 480, y / 10000 × 560); decorative (the list is
+// the control); search narrows the list, not the map; the open place draws last with the route through its neighbours.
+const pins = () => [...host.querySelectorAll<SVGGElement>("[data-map] [data-pin]")];
+test("G4 (T4.5): the 2D map draws one marker per pinned place at its drawing position; list-only places have none", async () => {
+  serve({
+    "/api/guest/list": [
+      ok({ items: [place(1, "[PLACE_ONE]", { map: { x: 2200, y: 3850 } }), place(2, "[LIST_ONLY]", { map: null }), place(3, "[PLACE_THREE]", { map: { x: 7800, y: 6150 } })] }),
+    ],
+  });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => pins()).toHaveLength(2);
+  const map = host.querySelector("[data-map]")!;
+  expect(map.getAttribute("aria-hidden")).toBe("true");
+  expect(map.querySelectorAll("button, a, [tabindex]")).toHaveLength(0);
+  expect(map.getAttribute("data-theme")).toBe("c_cozy");
+  expect(map.querySelector("[data-art]")?.getAttribute("data-art")).toBe("C");
+  // The frame holds the whole 480 × 560 drawing (C and D draw from y 14): no art is cut off.
+  const box = map.querySelector("svg")!.viewBox.baseVal;
+  expect([box.x <= 0, box.y <= 0, box.x + box.width >= 480, box.y + box.height >= 560]).toEqual([true, true, true, true]);
+  expect(pins().map((p) => [p.dataset.pin, p.getAttribute("transform")])).toEqual([
+    [place(1, "").id, "translate(105.6 215.6)"],
+    [place(3, "").id, "translate(374.4 344.4)"],
+  ]);
+  expect(pins().map((p) => p.querySelector("[data-head]")?.getAttribute("transform"))).toEqual(["scale(1)", "scale(1)"]);
+  expect(host.querySelector("[data-route]")?.getAttribute("d") ?? "").toBe("");
+  await userEvent.type(host.querySelector<HTMLInputElement>('input[type="search"]')!, "nowhere");
+  expect(host.querySelectorAll("main li")).toHaveLength(0);
+  expect(pins()).toHaveLength(2); // search narrows the list, not the map
+  await userEvent.clear(host.querySelector<HTMLInputElement>('input[type="search"]')!);
+  await userEvent.click(placeCard("[PLACE_ONE]")!);
+  expect(pins().at(-1)?.dataset.pin).toBe(place(1, "").id); // the open place draws last
+  expect(pins().at(-1)?.hasAttribute("data-selected")).toBe(true);
+  expect(host.querySelector("[data-route]")?.getAttribute("d")).toMatch(/^M374\.4 344\.4 Q/);
+  expect(sent.map((c) => c.url).filter((url) => url !== "/api/guest/list")).toEqual([]); // no map images, no photo here
+});
+
+test("G4 (T4.5): marker heads shrink with density (1 to 4, 5 to 12, 13 to 40) and back to front by depth", async () => {
+  const pinned = (n: number) => Array.from({ length: n }, (_, i) => place(i + 1, `[PLACE_${i + 1}]`, { map: { x: 2200 + i * 100, y: 7300 - i * 100 } }));
+  for (const [n, scale] of [[4, "scale(1)"], [5, "scale(0.68)"], [13, "scale(0.42)"]] as const) {
+    serve({ "/api/guest/list": [ok({ items: pinned(n) })] });
+    mount({ summary: WITH_TOGETHER, section: "together" });
+    await expect.poll(() => pins()).toHaveLength(n);
+    expect(new Set(pins().map((p) => p.querySelector("[data-head]")?.getAttribute("transform")))).toEqual(new Set([scale]));
+    const ys = pins().map((p) => Number(p.getAttribute("transform")!.split(" ")[1].slice(0, -1)));
+    expect(ys).toEqual(ys.toSorted((a, b) => a - b));
+    root?.unmount();
+    host.remove();
+  }
+});
+
+test("G4 (T4.5): Page and Static show the same map markers for the same loaded places", async () => {
+  const rows = [place(1, "[PLACE_ONE]", { map: { x: 2200, y: 3850 } }), place(2, "[PLACE_TWO]", { map: { x: 3800, y: 6150 } })];
+  const seen: (string | null)[][] = [];
+  for (const mode of ["static", "page"]) {
+    if (mode === "page") working3d();
+    else webgl(false);
+    serve({ "/api/guest/list": [ok({ items: rows })] });
+    mount({ summary: WITH_TOGETHER, section: "together" });
+    await expect.poll(() => document.documentElement.dataset.mode).toBe(mode);
+    await expect.poll(() => pins()).toHaveLength(2);
+    seen.push(pins().map((p) => `${p.dataset.pin} ${p.getAttribute("transform")}`));
+    root?.unmount();
+    host.remove();
+    vi.restoreAllMocks();
+  }
+  expect(seen[1]).toEqual(seen[0]);
+});
+
+test("G4 (T4.5): a withdrawn place's marker goes in the same update as its card", async () => {
+  const rows = [place(1, "[PLACE_ONE]", { map: { x: 2200, y: 3850 } }), place(2, "[PLACE_TWO]", { map: { x: 3800, y: 6150 } })];
+  serve({ "/api/guest/list": [ok({ items: rows }), ok({ items: [rows[0]] })], "/api/guest/place": [{ status: 404, body: { error: "not_found" } }] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => pins()).toHaveLength(2);
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => titles()).toEqual(["[PLACE_ONE]"]);
+  expect(pins().map((p) => p.dataset.pin)).toEqual([rows[0].id]);
+});
+
 // Review fix round 1: two loaded pages are read again in full; a place withdrawn from the second page is looked up alone,
 // the others stay, and Load more continues after the refreshed window's own end.
 const places = (from: number, n: number, skip?: number) => Array.from({ length: n + (skip ? 1 : 0) }, (_, i) => from + i).filter((n) => n !== skip).map((n) => place(n, `[PLACE_${n}]`));

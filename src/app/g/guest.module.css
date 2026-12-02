@@ -226,13 +226,34 @@
   max-width: 720px;
   margin-block: var(--space-3);
 }
+/* T4.5: G4's map box in the band's place, the v5.2 drawing's frame (500 × 580 with its margin). Capped in height on
+   short screens; the drawing stays centred (meet). Transparent like the motif box, for the live map in Page mode. */
+.map {
+  position: relative;
+  pointer-events: none;
+  aspect-ratio: 500 / 580;
+  max-width: 720px;
+  max-height: min(70dvh, 640px);
+  margin-block: var(--space-3);
+  touch-action: pan-y pinch-zoom;
+}
+/* Page mode: the boards' live frame (616 × 438), wide like the tilted slab; the planar still shows centred in it until the
+   live map has drawn. */
+:global(html[data-mode="page"]) .map {
+  aspect-ratio: 616 / 438;
+}
+.mapTools {
+  display: flex;
+  gap: var(--space-2);
+}
 .still {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-:global(html[data-mode="page"][data-scene="live"]) .motif[data-drawn] .still {
+:global(html[data-mode="page"][data-scene="live"]) .motif[data-drawn] .still,
+:global(html[data-mode="page"][data-scene="live"]) .map[data-drawn] .still {
   visibility: hidden;
 }
 @media (min-width: 768px) and (max-width: 1199px) {

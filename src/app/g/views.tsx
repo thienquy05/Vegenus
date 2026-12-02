@@ -7,6 +7,7 @@ import p from "../privacy/privacy.module.css";
 import { pickLang, type CopyKey, type Lang } from "./copy";
 import s from "./guest.module.css";
 import { MotifBox } from "./motif";
+import { TogetherMap } from "./together-map";
 import { requestSignal } from "@/lib/ui";
 
 type T = (key: CopyKey, vars?: Record<string, string | number>) => string;
@@ -457,14 +458,28 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
             {leave?.text ?? t("wish.leave")}
           </button>
         )}
-        {together && rows.length > 0 && <p className={s.small}>{rows.length === 1 ? t("together.one") : t("together.count", { n: rows.length })}</p>}
-        {together && rows.length > 0 && (
-          <label className={s.search}>
-            <span className={s.visuallyHidden}>{t("together.search")}</span>
-            <input type="search" value={query} placeholder={t("together.search")} onChange={(event) => setQuery(event.target.value)} />
-          </label>
-        )}
       </header>
+      {/* G4 (T4.5): the map in the band's place, then the count and search above the list, as the approved boards; outside
+          the header so the laptop's wide column holds the map, not the 280 px header column. */}
+      {together && (
+        <TogetherMap
+          t={t}
+          pins={(rows as Item[]).flatMap((r) => (r.map ? [{ id: r.id, ...r.map, thumb: thumbs[r.media?.find((m) => m.kind === "photo")?.id ?? ""] }] : []))}
+          selected={open}
+          // A canvas tap opens the same sheet as the card; a place the search hides clears the search, so focus can return.
+          onPick={(id) => {
+            if (!shown.some((r) => r.id === id)) setQuery("");
+            setOpen(id);
+          }}
+        />
+      )}
+      {together && rows.length > 0 && <p className={s.small}>{rows.length === 1 ? t("together.one") : t("together.count", { n: rows.length })}</p>}
+      {together && rows.length > 0 && (
+        <label className={s.search}>
+          <span className={s.visuallyHidden}>{t("together.search")}</span>
+          <input type="search" value={query} placeholder={t("together.search")} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+      )}
       {state === "ready" && rows.length === 0 && word(`${copyKey}.empty`)}
       {together && <p role="status">{rows.length > 0 && shown.length === 0 ? t("together.noMatch") : ""}</p>}
       <ul className={s.cards}>
