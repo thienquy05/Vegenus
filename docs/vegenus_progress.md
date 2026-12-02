@@ -829,6 +829,7 @@ T4.4 evidence (`feature/zodiac-sky`, 2026-12-01):
 - Not built and asked: PRD Q179 (a), the galaxy, sign ring and constellation line of design 5 §5.1.
 - Assets: the 24 renders and 2 backdrops match the sha256 in `assets/zodiac-sign/renders.json` (PR #116, merged 2026-12-01; design 6 §8 needs the manifest on master before the binaries are committed); re-checked after the merge: 26 of 26 match.
 - Before the PR (2026-12-01, on master `5c9e7ab`): pgTAP 43 files, 1498 tests; full Vitest run 411 stopped on browsers missing after `npm ci`, Chromium reinstalled (owner approved the download); full run 1645 of 1649, the 4 failures click timeouts under the full suite's load in files this branch does not touch (`wording`, `updates`, `account`, `guest-app` browser tests), all 185 tests of those files green on their own (run 412); `tsc` and lint clean; `npm audit --omit=dev` 0.
+- CI speed (`chore/e2e-shards`, 2026-12-02, owner asked why e2e takes so long): the Playwright step was 4 to 6.5 of each job's 6 to 9 minutes (207 tests on 2 workers, files run whole), WebKit about 35 % slower than Chromium; on PR #116 a hung server made every remaining test time out until the 20-minute limit cancelled the job. WebKit is now split into 2 shards (Chromium stays one job) and CI stops after 5 failed tests (`maxFailures`); design 6 §4 updated. Config only, no RED; checked by this PR's own CI run.
 
 ### Phase 5: World mode (weeks 13-15)
 
