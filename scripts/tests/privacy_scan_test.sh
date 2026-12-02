@@ -16,6 +16,15 @@ sha(){ shasum -a 256 "$d/r/$1" | cut -d' ' -f1; }
 png(){ mkdir -p "$(dirname "$d/r/$1")"
   printf "\\x89PNG\\r\\n\\x1a\\n\\0\\0\\0\\rIHDR\\0\\0\\0\\x$(printf %02x "$2")\\0\\0\\0\\x$(printf %02x "$3")\\x08\\x06\\0\\0\\0" >"$d/r/$1"
   g add -f "$1"; }
+# webp PATH W H: the RIFF/WEBP header and VP8X chunk the scan reads, for a W x H still image (Q91 renders).
+webp(){ mkdir -p "$(dirname "$d/r/$1")"; local w=$(($2 - 1)) h=$(($3 - 1))
+  printf "RIFF\\x16\\0\\0\\0WEBPVP8X\\x0a\\0\\0\\0\\x10\\0\\0\\0\\x$(printf %02x $((w & 255)))\\x$(printf %02x $((w >> 8)))\\0\\x$(printf %02x $((h & 255)))\\x$(printf %02x $((h >> 8)))\\0" >"$d/r/$1"
+  g add -f "$1"; }
+# webp8 PATH W H: a lossy (VP8) still image's header, frame start code and size fields.
+webp8(){ mkdir -p "$(dirname "$d/r/$1")"
+  printf "RIFF\\x16\\0\\0\\0WEBPVP8 \\x0a\\0\\0\\0\\0\\0\\0\\x9d\\x01\\x2a\\x$(printf %02x $(($2 & 255)))\\x$(printf %02x $(($2 >> 8)))\\x$(printf %02x $(($3 & 255)))\\x$(printf %02x $(($3 >> 8)))" >"$d/r/$1"
+  g add -f "$1"; }
+renders(){ put assets/zodiac-sign/renders.json '{"renders":[{"file":"western/aries.webp","sign":"aries","type":"image/webp","sha256":"'"$1"'","width":'"$2"',"height":'"$3"'}]}'; }
 # A clean tree: the real .gitignore, an approved 2x3 logo PNG and an approved vector SVG.
 fresh(){ rm -rf "$d/r"; git init -q -b master "$d/r"; { cat "$ROOT/.gitignore"; echo '!/assets/logo/ok.png'; } >"$d/r/.gitignore"; g add .gitignore
   png assets/logo/ok.png 2 3; logo ok.png "$(sha assets/logo/ok.png)" 2 3
@@ -38,6 +47,13 @@ fresh; png docs/photo.png 2 3; t unlisted-png fail
 fresh; logo ok.png "$(sha assets/logo/ok.png)" 2 4; t png-wrong-dimensions fail
 fresh; logo ok.png "$(printf '%064d' 0)" 2 3; t png-wrong-checksum fail
 fresh; put assets/logo/ok.png "not a png"; logo ok.png "$(sha assets/logo/ok.png)" 2 3; t png-wrong-type fail
+fresh; webp assets/zodiac-sign/western/aries.webp 800 800; renders "$(sha assets/zodiac-sign/western/aries.webp)" 800 800; t webp-render pass
+fresh; webp assets/zodiac-sign/western/aries.webp 800 800; renders "$(sha assets/zodiac-sign/western/aries.webp)" 800 600; t webp-wrong-dimensions fail
+fresh; webp assets/zodiac-sign/western/aries.webp 800 800; renders "$(printf '%064d' 0)" 800 800; t webp-wrong-checksum fail
+fresh; put assets/zodiac-sign/western/aries.webp "not a webp"; renders "$(sha assets/zodiac-sign/western/aries.webp)" 800 800; t webp-wrong-type fail
+fresh; webp assets/zodiac-sign/western/aries.webp 800 800; t webp-unlisted fail
+fresh; webp8 assets/zodiac-sign/western/aries.webp 1024 1536; renders "$(sha assets/zodiac-sign/western/aries.webp)" 1024 1536; t webp-lossy pass
+fresh; webp8 assets/zodiac-sign/western/aries.webp 1024 1536; renders "$(sha assets/zodiac-sign/western/aries.webp)" 1536 1024; t webp-lossy-wrong-dimensions fail
 fresh; put docs/photo.jpg x; t unlisted-jpg fail
 fresh; printf 'a\0b' >"$d/r/notes.md"; g add notes.md; t binary-named-md fail
 fresh; put docs/extra.svg "$SVG"; t unlisted-svg fail

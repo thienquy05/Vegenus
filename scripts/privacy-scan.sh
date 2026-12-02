@@ -32,6 +32,16 @@ png_size(){
   [ "$(od -An -tx1 -N16 "$1" | tr -d ' \n')" = 89504e470d0a1a0a0000000d49484452 ] || return
   od -An -tu1 -j16 -N8 "$1" | awk '{ print $1 * 16777216 + $2 * 65536 + $3 * 256 + $4, $5 * 16777216 + $6 * 65536 + $7 * 256 + $8 }'
 }
+# "W H" from a still WebP: the VP8X chunk (extended) or a lossy VP8 frame header (its start code, 14-bit sizes);
+# nothing otherwise. shortcut: no lossless VP8L reader (no approved image uses it), so one fails closed; add it if approved.
+webp_size(){
+  [ "$(head -c4 "$1")" = RIFF ] || return
+  case "$(od -An -c -j8 -N8 "$1" | tr -d ' \n')" in
+    WEBPVP8X) od -An -tu1 -j24 -N6 "$1" | awk '{ print $1 + $2 * 256 + $3 * 65536 + 1, $4 + $5 * 256 + $6 * 65536 + 1 }' ;;
+    WEBPVP8) [ "$(od -An -tx1 -j23 -N3 "$1" | tr -d ' \n')" = 9d012a ] &&
+      od -An -tu1 -j26 -N4 "$1" | awk '{ print $1 + ($2 % 64) * 256, $3 + ($4 % 64) * 256 }' ;;
+  esac
+}
 svg_plain(){
   local svg tags attrs ns left
   svg=$(tr '\n\r' '  ' <"$1") || return 1 # one line, so a tag split over lines is read whole
@@ -72,6 +82,7 @@ while IFS= read -r -d '' f; do
   [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" = "$sha" ] || { echo "$f: sha256 differs from its manifest"; bad=1; }
   case ${f,,} in
     *.png) [ "$(png_size "$f")" = "$w $h" ] || { echo "$f: not a ${w}x$h PNG as its manifest says"; bad=1; } ;;
+    *.webp) [ "$(webp_size "$f")" = "$w $h" ] || { echo "$f: not a ${w}x$h WebP as its manifest says"; bad=1; } ;;
     *.svg) svg_plain "$f" || bad=1 ;;
   esac
 done < <([ ${#check[@]} = 0 ] || printf '%s\0' "${!check[@]}")
