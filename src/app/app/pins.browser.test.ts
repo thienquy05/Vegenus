@@ -149,7 +149,8 @@ test("Taken: the map is read again, the slot shows as occupied and the choice st
   await userEvent.click(button("Save")!);
   await expect.poll(() => dialog()!.textContent).toContain("That slot is taken. Choose an available slot.");
   expect(itemReads()).toBe(2);
-  expect(picker().value).toBe("0");
+  // The message shows at once; the choice resets when the second read has answered (CI, T4.5: a slow runner saw "3").
+  await expect.poll(() => picker().value).toBe("0");
   expect([...picker().options].find((o) => o.value === "3")?.disabled).toBe(true);
   expect(button("Save")!.disabled).toBe(true);
   expect(document.activeElement).toBe(picker());
