@@ -276,7 +276,7 @@ Boards: `.design/entry-dropped/` Entry, EntryTab, EntryLap (git-ignored; 17 revi
 
 ## 14. Theme motif boxes — G1 hero, G2 and G5 bands (T4.3, design 5 §4.2)
 
-The basic set of Phase 4 (Q57): each theme's motif in a box on Home and under the Memories and Wishes headings. The boxes are decor: hidden from assistive technology, never a tap target, and the same text is in the page with or without them (design 5 test 10). Together (G4) gets its map box in T4.5.
+The basic set of Phase 4 (Q57): each theme's motif in a box on Home and under the Memories and Wishes headings. The boxes are decor: hidden from assistive technology, never a tap target, and the same text is in the page with or without them (design 5 test 10). Together (G4) has its map box (T4.5, built: the 2D map in Static, the live map in Page with two turn buttons below it; 3D approach §4.2).
 
 | Size | Home hero | Memories and Wishes band |
 |---|---|---|

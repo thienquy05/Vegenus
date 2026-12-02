@@ -210,8 +210,10 @@ export async function guestWishes(cred: Reader, after: { created_at: string; id:
 }
 
 // One published item for G3 (T3.1c), or null when the token, page, section or publication does not admit it.
-export async function guestItem(cred: Reader, id: string) {
-  const { data, error } = await read("item", cred, { item_id: id });
-  if (error || !data) throw new Error("guest_item failed");
+// T4.5: G4's re-read of one loaded place goes through the Together lookup instead (*_item stays Memories-only).
+export async function guestItem(cred: Reader, id: string, section: ListSection = "memories") {
+  const name = section === "together" ? "together_item" : "item";
+  const { data, error } = await read(name, cred, { item_id: id });
+  if (error || !data) throw new Error(`guest_${name} failed`);
   return ((data as Record<string, unknown>[])[0] ?? null) as Record<string, unknown> | null;
 }

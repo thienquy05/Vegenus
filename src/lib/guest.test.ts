@@ -110,6 +110,24 @@ test("guestItem returns the one row or null, and throws without the token", asyn
   await expect(guestItem("tok", "i1")).rejects.toThrow(/^guest_item failed$/);
 });
 
+// T4.5 (MAP.md): G4 re-reads one loaded place through *_together_item, by each reader; G3's guest_item stays Memories-only.
+test("guestItem for Together reads through the *_together_item functions of each reader", async () => {
+  vi.resetModules();
+  const rpc = vi.fn().mockResolvedValue({ data: [{ id: "i1", map: { x: 1, y: 2 } }], error: null });
+  vi.doMock("@supabase/supabase-js", () => ({ createClient: () => ({ rpc }) }));
+  const { guestItem } = await import("./guest");
+  expect(await guestItem("tok", "i1", "together")).toEqual({ id: "i1", map: { x: 1, y: 2 } });
+  await guestItem({ page: "our-page" }, "i1", "together");
+  await guestItem({ account: { rpc } as never }, "i1", "together");
+  expect(rpc.mock.calls).toEqual([
+    ["guest_together_item", { token: "tok", item_id: "i1" }],
+    ["public_together_item", { page_selector: "our-page", item_id: "i1" }],
+    ["account_together_item", { item_id: "i1" }],
+  ]);
+  rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+  await expect(guestItem("tok", "i1", "together")).rejects.toThrow(/^guest_together_item failed$/);
+});
+
 // T3.1pc (Q155): a visitor at /p/<name> reads a Published page by its name through the public_* functions, with the
 // same arguments as the guest_* ones; no token is involved.
 test("a Published page's name reads through the public_* functions", async () => {

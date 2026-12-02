@@ -11,5 +11,9 @@ export async function POST(request: NextRequest) {
   if (!SECTIONS.includes(b?.section)) return answer(null, 400);
   const { data, error } = await auth.rpc("owner_items_list", { section: b.section });
   if (error) return dbFailure(error);
-  return answer({ items: data }, 200);
+  if (b.section !== "together") return answer({ items: data }, 200);
+  // T4.5: the 40 map positions of the owner's page, for O4's Move plot (the seed stays in the database).
+  const anchors = await auth.rpc("owner_map_anchors");
+  if (anchors.error) return dbFailure(anchors.error);
+  return answer({ items: data, anchors: anchors.data }, 200);
 }

@@ -46,6 +46,10 @@ export type Row = {
   date_precision: Precision;
   unpublished_changes: boolean;
   version: number;
+  // T4.5: the Together map slot (0-39) and its drawing position; null when the item has no pin.
+  map_slot?: number | null;
+  map_x?: number | null;
+  map_y?: number | null;
 };
 
 export type Alt = { alt: string; alt_alt: string };
