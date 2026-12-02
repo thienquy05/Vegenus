@@ -430,7 +430,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   };
 
   return (
-    <div ref={shell} className={s.shell} data-corner={corner}>
+    <div ref={shell} className={s.shell} data-corner={corner} data-surface={section === "zodiac" ? "night" : undefined}>
       {mode === "page" && (
         <NoScene onFail={downgrade}>
           <Stage eventSource={shell} onFail={downgrade} />

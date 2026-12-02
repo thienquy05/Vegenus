@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { checkName } from "@/lib/setup";
 import { canChi, menh } from "@/lib/zodiac/names";
 import { ANIMALS, ELEMENT, MENH, MODALITY, SIGNS } from "@/lib/zodiac/reference";
+import type { BirthSky } from "@/lib/zodiac/sky";
+import { SkyFacts } from "../g/sky";
 import type { CopyKey } from "./copy";
 import { Announcers, L, T, post } from "./parts";
 import s from "./owner.module.css";
@@ -20,7 +22,7 @@ type Partner = {
   lunar: { year: number; month: number; day: number; leap: boolean } | null; changed: boolean;
   has_time?: boolean; has_place?: boolean; western_sign?: number | null; moon_sign?: number | null; rising_sign?: number | null;
   vn_year?: number | null; vn_month?: number | null; vn_day?: number | null; vn_hour?: number | null; notes?: string[];
-  show_details?: boolean; hide_animal?: boolean; narrowing?: number | null; published_at?: string | null;
+  show_details?: boolean; hide_animal?: boolean; narrowing?: number | null; published_at?: string | null; birth_sky?: BirthSky | null;
 };
 type Snap = { default_system: "western" | "vietnamese"; published_at: string | null; partners: Partner[] };
 type Draft = { label: string; date: string; place: number | null; query: string; time: string; details: boolean; hide: boolean };
@@ -194,17 +196,28 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
     setPub("zodiac.publishing");
     const r = (await post("/api/owner/zodiac/publish", { versions, consent, request_id: crypto.randomUUID() })) as Answer;
     if (stop(r)) return;
-    setBusy(false);
     if (r.status === 200 && r.body?.zodiac) {
+      setBusy(false);
       adopt(r.body.zodiac, []);
       setPub(null);
       return setSaid("zodiac.published");
     }
     if (r.body?.error === "narrowing" && r.body.partners) {
+      // T4.4: a one-date answer for an older record with details cannot say whether a sky caused it; Publish has just
+      // filled that sky, so re-read (drafts kept) before choosing the dialog's wording. The versions stay the ones tried.
+      // Publish stays busy through the re-read; a version that moved meanwhile was another session's save: a conflict.
+      if (r.body.partners.some(({ slot }) => partner(slot).show_details && !partner(slot).birth_sky)) {
+        const read = await load([]);
+        setBusy(false);
+        if (!read) return setPub("zodiac.failed");
+        if (([1, 2] as const).some((slot) => partner(slot).version !== versions[slot])) return setPub("zodiac.conflict");
+      }
+      setBusy(false);
       setPub(null);
       opener.current = "zodiac-publish";
       return setDialog({ kind: "narrow", partners: r.body.partners, versions, choice: {} });
     }
+    setBusy(false);
     setPub(r.body?.error === "conflict" ? "zodiac.conflict" : r.body?.error === "nothing_to_publish" ? "zodiac.nothingToPublish" : "zodiac.failed");
   };
   const confirmNarrow = async (d: Narrow) => {
@@ -309,6 +322,18 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
             <T k={p.changed ? "zodiac.hiddenNext" : "zodiac.hidden"} />
           </p>
         )}
+        <section id={`zodiac-${p.slot}-sky`} className={s.sky} aria-labelledby={`zodiac-${p.slot}-sky-title`}>
+          <h4 id={`zodiac-${p.slot}-sky-title`}>
+            <T k="zodiac.sky.title" />
+          </h4>
+          {p.birth_sky ? (
+            <SkyFacts sky={p.birth_sky} lang="both" fun={<T k="zodiac.fun" />} positions={<T k="zodiac.sky.positions" />} heading="h4" className={s.skyFacts} />
+          ) : (
+            <p className={s.small}>
+              <T k="zodiac.sky.legacy" />
+            </p>
+          )}
+        </section>
         {(p.notes ?? []).length > 0 && (
           <ul className={s.list}>
             {p.notes!.map((n) => (
@@ -460,7 +485,8 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
             </label>
           </div>
           <p id={id("details-risk")} className={s.small}>
-            <T k="zodiac.detailsRisk" />
+            {/* The sky's wording only where a sky exists or can be calculated (a readable record, or a date typed). */}
+            <T k={p.birth_sky || p.birth || d.date ? "zodiac.sky.detailsRisk" : "zodiac.detailsRisk"} />
           </p>
           <div className={s.check}>
             <input id={id("hide")} type="checkbox" checked={d.hide} disabled={saving} onChange={(e) => edit(slot, { hide: e.target.checked })} />
@@ -718,22 +744,26 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
             <h2 id="zodiac-dialog-title">
               <T k="zodiac.narrowTitle" />
             </h2>
-            <p className={s.small}>
-              <T k="zodiac.narrowBasis" />
-            </p>
+            {dialog.partners.some(({ slot }) => !snap!.partners[slot - 1].show_details) && (
+              <p className={s.small}>
+                <T k="zodiac.narrowBasis" />
+              </p>
+            )}
             {dialog.partners.map(({ slot, days }) => {
               const p = snap!.partners[slot - 1];
+              // A published sky pins the date even with the animal hidden (T4.4), so hiding is no way out for it.
+              const sky = !!p.show_details && !!p.birth_sky;
               return (
                 <fieldset key={slot} className={s.fieldset}>
                   <legend>
-                    <T k={p.show_details ? "zodiac.narrowDetails" : days === 1 ? "zodiac.narrowOne" : "zodiac.narrow"} vars={{ partner: p.label, days }} />
+                    <T k={sky ? "zodiac.sky.narrow" : p.show_details ? "zodiac.narrowDetails" : days === 1 ? "zodiac.narrowOne" : "zodiac.narrow"} vars={{ partner: p.label, days }} />
                   </legend>
-                  {p.show_details && (
+                  {p.show_details && !sky && (
                     <p className={s.small}>
                       <T k="zodiac.detailsRisk" />
                     </p>
                   )}
-                  {(["consent", "hide"] as const).map((c) => (
+                  {(sky ? (["consent"] as const) : (["consent", "hide"] as const)).map((c) => (
                     <div key={c} className={s.check}>
                       <input
                         id={`zodiac-choice-${slot}-${c}`}

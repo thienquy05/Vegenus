@@ -62,10 +62,10 @@ select ok(has_function_privilege('authenticated', 'public.owner_save_partner(uui
   and not has_function_privilege('vegenus_server', 'public.owner_save_partner(uuid, int, int, text, text, jsonb, boolean, boolean, uuid)', 'execute')
   and not has_function_privilege('anon', 'public.owner_save_partner(uuid, int, int, text, text, jsonb, boolean, boolean, uuid)', 'execute'),
   'only authenticated can call owner_save_partner');
-select ok(has_function_privilege('authenticated', 'public.owner_zodiac_publish(jsonb, int[], uuid)', 'execute')
+select ok(has_function_privilege('authenticated', 'public.owner_zodiac_publish(jsonb, int[], uuid, jsonb)', 'execute')
   and has_function_privilege('authenticated', 'public.owner_zodiac_unpublish(uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.owner_zodiac_system(text, uuid)', 'execute')
-  and not has_function_privilege('anon', 'public.owner_zodiac_publish(jsonb, int[], uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.owner_zodiac_publish(jsonb, int[], uuid, jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.owner_zodiac_unpublish(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.owner_zodiac_system(text, uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.zodiac_snapshot(public.partner_profiles)', 'execute'),

@@ -11,6 +11,18 @@
   line-height: 1.5;
   overflow-x: clip;
 }
+/* The Zodiac night panel (theme system §6, T4.4): the whole page, with the approved night-sky backdrop (Q62) over the
+   panel's gradient, which shows if the image fails. Below the 3D canvas, so the layer rule holds. */
+.shell[data-surface="night"] {
+  background-image: url("../../../assets/zodiac-sign/sky-tall.webp"), var(--bg-image);
+  background-size: cover, auto;
+  background-position: center;
+}
+@media (min-aspect-ratio: 1/1) {
+  .shell[data-surface="night"] {
+    background-image: url("../../../assets/zodiac-sign/sky-wide.webp"), var(--bg-image);
+  }
+}
 .shell :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
@@ -751,6 +763,13 @@
 .zodiac h2 {
   font-size: var(--fs-lg);
 }
+/* The chosen option of a Zodiac switch (system, birth sky) is filled with the accent, as on the approved boards. */
+.zodiac .secondary[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  box-shadow: inset 0 0 0 2px var(--text); /* not by colour alone: some page accents sit close to the night surface */
+}
 .zodiacPartners,
 .zodiacTiles {
   list-style: none;
@@ -809,5 +828,135 @@
 @media (min-width: 760px) {
   .zodiacTiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* T4.4 the sky at birth (.design/zodiac/sky sky.css): the ring (Page mode only, inert), the Moon with the line, then
+   the list, two columns from tablet width. */
+.sky {
+  display: grid;
+  gap: var(--space-3, 12px);
+  margin-block-start: var(--space-5, 32px);
+  min-width: 0;
+}
+.skyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+.skyHead p {
+  margin: 0;
+}
+/* Tablet and laptop (sky boards): the wheel beside the Moon, the line and the list; a phone stacks them. */
+@media (min-width: 760px) {
+  .skyPanel:has(.skyView) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: center;
+    gap: var(--space-5);
+  }
+}
+.skyView {
+  position: relative;
+  width: min(100%, 320px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  pointer-events: none;
+  touch-action: pan-y pinch-zoom;
+}
+.skyView svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+:global(html[data-mode="page"][data-scene="live"]) .skyView[data-drawn] svg {
+  visibility: hidden;
+}
+.skyMeteor {
+  position: absolute;
+  left: 57%;
+  top: 25%;
+  width: 38px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--text));
+  opacity: 0;
+  animation: skyStreak var(--dur-meteor) var(--ease-enter) 1; /* one streak per view, well under 5 s */
+}
+/* Hidden on a sky without a shower, but still laid out: display: none and back would start the streak again. */
+.skyMeteor[hidden] {
+  display: block;
+  visibility: hidden;
+  animation-play-state: paused; /* it plays the first time a shower sky is shown */
+}
+@keyframes skyStreak {
+  0%,
+  72%,
+  100% {
+    opacity: 0;
+    transform: translate(-15px, -10px) rotate(30deg);
+  }
+  77% {
+    opacity: 0.32;
+  }
+  87% {
+    opacity: 0;
+    transform: translate(30px, 20px) rotate(30deg);
+  }
+}
+.skyFacts {
+  display: grid;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.skyFacts [data-summary],
+.skyFacts [data-positions] {
+  min-width: 0;
+  padding: var(--space-3, 12px);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.skyFacts [data-summary] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.skyFacts [data-summary] > div {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 7px;
+  min-width: 0;
+}
+.skyFacts p,
+.skyFacts h3 {
+  margin: 0;
+}
+.skyFacts [data-fun],
+.skyFacts [data-note] {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.skyFacts h3 {
+  font-size: var(--fs-md, 1rem);
+}
+.skyFacts ul {
+  display: grid;
+  gap: 0.4em 1.4em;
+  margin: 0.65em 0 0;
+  padding-inline-start: 1.2em;
+}
+@media (min-width: 760px) {
+  .skyFacts ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skyView {
+    display: none;
   }
 }

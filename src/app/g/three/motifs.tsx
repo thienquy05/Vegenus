@@ -49,7 +49,7 @@ export default function LiveMotif({ theme, kind, box }: { theme: string; kind: K
 }
 
 // Marks the box once a frame has drawn this motif, so the 2D art stays until then (first load, a theme switch).
-function Drawn({ box }: { box: RefObject<HTMLDivElement | null> }) {
+export function Drawn({ box }: { box: RefObject<HTMLDivElement | null> }) {
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     const el = box.current;

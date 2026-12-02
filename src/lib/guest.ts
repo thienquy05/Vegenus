@@ -9,6 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hasSessionCookie as hasSession, isMember, requestAuth, sameOrigin, supabaseAuth } from "./auth";
 import { signObjects } from "./storage-admin";
 import { normalizeVanity, vanityReason } from "./vanity";
+import type { BirthSky } from "./zodiac/sky";
 
 export const GUEST_COOKIE = "vegenus_g";
 
@@ -54,7 +55,7 @@ export type GuestSummary = {
 };
 export type ZodiacShown = {
   slot: number; label: string; calc_version: number; western_sign: number; vn_year: number | null;
-  details: { moon_sign: number | null; rising_sign: number | null; vn_month: number | null; vn_day: number | null; vn_hour: number | null } | null;
+  details: { moon_sign: number | null; rising_sign: number | null; vn_month: number | null; vn_day: number | null; vn_hour: number | null; birth_sky?: BirthSky } | null;
 };
 
 // guest_open runs as anon (design 3 §3.9); rpc() sends the token in a POST body, never in a URL.

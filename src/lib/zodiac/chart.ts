@@ -38,7 +38,7 @@ export function validBirth(value: unknown): Birth | null {
 }
 
 // Without a place, the local day is Vietnam's (UTC+7, research §1).
-const at = (p: Place | undefined, date: string, time: string) => {
+export const at = (p: Place | undefined, date: string, time: string) => {
   if (p) return localToUtc(p, date, time);
   const [y, m, d] = date.split("-").map(Number);
   const [h, mi] = time.split(":").map(Number);

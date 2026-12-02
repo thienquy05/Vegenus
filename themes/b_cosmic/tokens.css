@@ -1,5 +1,8 @@
 /* Theme B Cosmic (design 4 §4). Fonts: self-hosted, at the end of this file (design 4 §8). */
-[data-theme="b_cosmic"] {
+/* B's colours are also the Zodiac night panel in every theme (theme system §6, T4.4); the page theme keeps its fonts,
+   radius, motion, menu button and accent (the button fill with its text), so the panel still belongs to the page. */
+[data-theme="b_cosmic"],
+[data-surface="night"] {
   --color-scheme: dark;
   color-scheme: dark;
   --bg: #0a0e2e;
@@ -9,13 +12,17 @@
   --scrim: rgb(10 14 46 / 70%);
   --text: #eef0ff;
   --text-muted: #c6cbf5;
-  --text-on-accent: #0a0e2e;
-  --accent: #ffe6a8;
   --accent-text: #ffe6a8;
   --line: #8fa0ff;
   --focus: #ffe6a8;
   --danger: #ffb3b3;
   --success: #b8f0c8;
+  /* The sky-at-birth meteor streak (design 5 §5.2): one pass, the same in every theme, long enough to be seen. */
+  --dur-meteor: 2800ms;
+}
+[data-theme="b_cosmic"] {
+  --text-on-accent: #0a0e2e;
+  --accent: #ffe6a8;
   --menu-button-bg: radial-gradient(circle at 35% 30%, #d6e4ff, #5b7cff 45%, #101a63);
   --menu-button-fg: #0a0e2e;
   --menu-item-bg: #0a0e2e;

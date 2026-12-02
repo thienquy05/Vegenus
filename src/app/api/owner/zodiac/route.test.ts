@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { seal } from "@/lib/zodiac/crypto";
+import { sky } from "@/lib/zodiac/sky";
 
 // T3.9a: the Zodiac birth-data save and read (data model §3.10 "Encryption"; PRD E40, E33). The route validates the
 // record, seals it for the owner's page and slot, computes the chart and stores only ciphertext and values; reading
@@ -70,6 +71,7 @@ test("set: sealed for the owner's page and slot, the chart computed, no plain va
   expect(args).toMatchObject({ page: PAGE, slot: 1, base_version: null, label: "Partner A", mode: "set", show_details: false, hide_animal: false, request_id: REQUEST_ID });
   expect(args.birth).toMatchObject({ key_id: "k1", calc_version: 1, western_sign: 3, has_time: false, has_place: false, rising_sign: null, vn_hour: null, notes: [], narrowing: expect.any(Number) });
   expect(args.birth.enc).toMatch(/^\\x[0-9a-f]+$/);
+  expect(args.birth.birth_sky).toEqual(sky({ date: "1990-07-15" })); // T4.4: the sky at birth, computed with the chart
   expect(JSON.stringify(rpc.mock.calls)).not.toContain("1990");
   const body = await res.json();
   expect(body.zodiac.partners[0]).toMatchObject({ slot: 1, birth: { date: "1990-07-15" }, unavailable: false, western_sign: 3 });
@@ -196,7 +198,7 @@ test("publish: the versions and consented slots go to the database; its refusals
   const PUBLISH = { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID };
   rpc.mockResolvedValue({ data: snapshot([empty(1), empty(2)]), error: null });
   expect((await post(publish, PUBLISH)).status).toBe(200);
-  expect(rpc).toHaveBeenCalledWith("owner_zodiac_publish", { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID });
+  expect(rpc).toHaveBeenCalledWith("owner_zodiac_publish", { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID, skies: {} });
   for (const [data, body] of [
     [null, { error: "conflict" }],
     [{ error: "narrowing", partners: [{ slot: 2, days: 9 }] }, { error: "narrowing", partners: [{ slot: 2, days: 9 }] }],
@@ -219,6 +221,30 @@ test("publish: the versions and consented slots go to the database; its refusals
     expect((await post(publish, body)).status).toBe(400);
   }
   expect(rpc).not.toHaveBeenCalled();
+});
+
+// T4.4: a profile saved before the sky existed gets it at its next Publish, without another save: the route opens each
+// stored record that has no sky and sends the sky (never the record); the database fills only an empty sky.
+test("publish: a stored record without a sky is opened and its sky sent; a stored sky, an empty slot or a closed record sends none", async () => {
+  const PUBLISH = { versions: { 1: 4, 2: 2 }, consent: [], request_id: REQUEST_ID };
+  const sealed = seal({ date: "1990-07-15" }, PAGE, 1)!;
+  const old = stored(`\\x${sealed.data.toString("hex")}`, { birth_sky: null });
+  const withSky = stored(old.enc, { slot: 2, birth_sky: sky({ date: "2000-01-01" }) });
+  const skiesSent = () => rpc.mock.calls.find(([name]) => name === "owner_zodiac_publish")?.[1].skies;
+  rpc.mockReset().mockResolvedValue({ data: snapshot([old, withSky]), error: null });
+  expect((await post(publish, PUBLISH)).status).toBe(200);
+  expect(skiesSent()).toEqual({ 1: sky({ date: "1990-07-15" }) });
+  expect(JSON.stringify(rpc.mock.calls)).not.toContain("1990");
+  rpc.mockReset().mockResolvedValue({ data: snapshot([empty(1), empty(2)]), error: null });
+  expect((await post(publish, PUBLISH)).status).toBe(200);
+  expect(skiesSent()).toEqual({});
+  vi.stubEnv("VEGENUS_BIRTH_KEYS", ""); // the key is missing: Publish goes on without a sky, never with plain values
+  rpc.mockReset().mockResolvedValue({ data: snapshot([old, empty(2)]), error: null });
+  expect((await post(publish, PUBLISH)).status).toBe(200);
+  expect(skiesSent()).toEqual({});
+  rpc.mockReset().mockResolvedValue({ data: null, error: { code: "55000" } });
+  expect((await post(publish, PUBLISH)).status).toBe(409);
+  expect(skiesSent()).toBeUndefined();
 });
 
 test("unpublish: a request id; setup not finished is 409", async () => {
