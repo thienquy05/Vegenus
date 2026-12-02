@@ -18,6 +18,7 @@ const status = (await import("./status/route")).POST;
 const remove = (await import("./delete/route")).POST;
 const get = (await import("./get/route")).POST;
 const list = (await import("../items/route")).POST;
+const pin = (await import("./pin/route")).POST;
 
 const ID = "00000000-0000-0000-0000-0000000000b1";
 const call = (handler: (r: NextRequest) => Promise<Response>, path: string, body: unknown, origin = "http://localhost:3000") =>
@@ -119,7 +120,7 @@ test("a malformed save never reaches the database", async () => {
 });
 
 test("every route refuses another origin and a signed-out caller before the database", async () => {
-  for (const [handler, path] of [[save, "item"], [status, "item/status"], [remove, "item/delete"], [get, "item/get"], [list, "items"]] as const) {
+  for (const [handler, path] of [[save, "item"], [status, "item/status"], [remove, "item/delete"], [get, "item/get"], [list, "items"], [pin, "item/pin"]] as const) {
     expect((await call(handler, path, {}, "https://evil.example")).status).toBe(403);
     getUser.mockResolvedValueOnce({ data: { user: null } });
     expect((await call(handler, path, {})).status).toBe(401);
@@ -159,6 +160,50 @@ test("a section's items are listed; an unknown section is refused", async () => 
   expect(await (await call(list, "items", { section: "memories" })).json()).toEqual({ items: [{ id: ID }] });
   expect(rpc).toHaveBeenCalledWith("owner_items_list", { section: "memories" });
   expect((await call(list, "items", { section: "nope" })).status).toBe(400);
+});
+
+// T4.5: Together's list also carries the 40 map positions of the owner's page, for O4's Move plot.
+test("the Together list carries the map positions; other sections do not ask for them", async () => {
+  const anchors = Array.from({ length: 40 }, (_, i) => [i, i]);
+  rpc.mockImplementation(async (name: string) => ({ data: name === "owner_map_anchors" ? anchors : [{ id: ID }], error: null }));
+  expect(await (await call(list, "items", { section: "together" })).json()).toEqual({ items: [{ id: ID }], anchors });
+  expect(rpc).toHaveBeenCalledWith("owner_map_anchors");
+  rpc.mockClear();
+  expect(await (await call(list, "items", { section: "memories" })).json()).toEqual({ items: [{ id: ID }] });
+  expect(rpc).not.toHaveBeenCalledWith("owner_map_anchors");
+});
+
+test("a Together list whose positions cannot be read is an outage, not a list without a map", async () => {
+  rpc.mockImplementation(async (name: string) =>
+    name === "owner_map_anchors" ? { data: null, error: { code: "XX000", message: "down" } } : { data: [], error: null });
+  expect((await call(list, "items", { section: "together" })).status).toBe(503);
+});
+
+// T4.5 (O4 Move pin): a published pin to a free slot, naming the version read.
+test("a pin move returns the new version", async () => {
+  rpc.mockResolvedValue({ data: { version: 5 }, error: null });
+  const res = await call(pin, "item/pin", { id: ID, expected_version: 4, slot: 7 });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ version: 5 });
+  expect(rpc).toHaveBeenCalledWith("owner_item_move_pin", { item_id: ID, expected_version: 4, slot: 7 });
+});
+
+test("a taken slot and a stale or ineligible item are two different 409s", async () => {
+  rpc.mockResolvedValue({ data: { error: "taken" }, error: null });
+  let res = await call(pin, "item/pin", { id: ID, expected_version: 4, slot: 7 });
+  expect([res.status, await res.json()]).toEqual([409, { error: "taken" }]);
+  rpc.mockResolvedValue({ data: null, error: null });
+  res = await call(pin, "item/pin", { id: ID, expected_version: 4, slot: 7 });
+  expect([res.status, await res.json()]).toEqual([409, { error: "changed_elsewhere" }]);
+});
+
+test("a malformed pin move never reaches the database", async () => {
+  for (const bad of [{ id: "x", expected_version: 4, slot: 7 }, { id: ID, expected_version: 0, slot: 7 },
+    { id: ID, expected_version: 4, slot: -1 }, { id: ID, expected_version: 4, slot: 40 }, { id: ID, expected_version: 4, slot: 1.5 },
+    { id: ID, expected_version: 4, slot: "7" }, { id: ID, expected_version: 4 }]) {
+    expect((await call(pin, "item/pin", bad)).status).toBe(400);
+  }
+  expect(rpc).not.toHaveBeenCalled();
 });
 
 // O5 (owner UI "O4 Content list and O5 Item editor"): alt text per photo per language is saved with the item.

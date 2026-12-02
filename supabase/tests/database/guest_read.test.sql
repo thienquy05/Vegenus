@@ -88,7 +88,7 @@ select is_empty($$select * from public.guest_list('token-c', 'memories')$$, 'pri
 select results_eq($$select title from public.guest_list('token-a', 'memories', 1, '00000000-0000-0000-0000-0000000000a1')$$, array['A memory two'],
   'keyset cursor continues after the given row');
 select is((select array_agg(k order by k) from public.guest_list('token-a', 'memories') g, jsonb_object_keys(to_jsonb(g)) k where g.title = 'A memory one'),
-  array['body', 'body_alt', 'date_precision', 'event_date', 'id', 'kind', 'lang', 'lang_alt', 'media', 'recurs_yearly', 'sort_order', 'start_date', 'title', 'title_alt', 'zodiac_key', 'zodiac_system'],
+  array['body', 'body_alt', 'date_precision', 'event_date', 'id', 'kind', 'lang', 'lang_alt', 'map', 'media', 'recurs_yearly', 'sort_order', 'start_date', 'title', 'title_alt', 'zodiac_key', 'zodiac_system'],
   'items carry an explicit column list, no internal column (E28)');
 
 -- guest_guestbook_list: approved entries only (E28).

@@ -110,6 +110,11 @@ test("the memory album address and its item route are guest routes", () => {
   expect([ROUTES["/g/memories/[id]"], ROUTES["/api/guest/item"], HANDLER_METHODS["/api/guest/item"]]).toEqual(["guest", "guest", ["POST"]]);
 });
 
+// T4.5: G4's re-read of one loaded place has its own route; G3's item route stays Memories-only.
+test("the Together place route is a guest route", () => {
+  expect([ROUTES["/api/guest/place"], HANDLER_METHODS["/api/guest/place"]]).toEqual(["guest", ["POST"]]);
+});
+
 // T3.1pc (Q155): the Published page's addresses need no credential; the page reads only a Published page by its name and
 // is the ordinary not-found otherwise, which the crawler checks at an unknown name.
 test("the Published page addresses are visitor routes with crawler URLs", () => {

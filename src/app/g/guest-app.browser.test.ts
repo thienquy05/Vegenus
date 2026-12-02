@@ -53,7 +53,8 @@ const memory = (n: number, more: object = {}) => ({
   media: [], ...more,
 });
 
-type Reply = { status: number; body?: unknown } | "network";
+// A function is a reply held until the test releases it (a slow answer).
+type Reply = { status: number; body?: unknown } | "network" | (() => Promise<Reply>);
 let sent: { url: string; body: Record<string, unknown> }[] = [];
 let routes: Record<string, Reply[]> = {};
 function serve(more: Record<string, Reply[]> = {}) {
@@ -65,8 +66,9 @@ function serve(more: Record<string, Reply[]> = {}) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       sent.push({ url, body });
       const queue = routes[url] ?? [];
-      const reply = queue.length > 1 ? queue.shift() : queue[0];
-      if (!reply || reply === "network") throw new TypeError(`no answer for ${url}`);
+      const queued = queue.length > 1 ? queue.shift() : queue[0];
+      const reply = typeof queued === "function" ? await queued() : queued;
+      if (!reply || reply === "network" || typeof reply === "function") throw new TypeError(`no answer for ${url}`);
       return new Response(JSON.stringify(reply.body ?? null), { status: reply.status });
     }),
   );
@@ -1069,6 +1071,189 @@ test("G4: search finds places by name in either language, without accents; no ma
   await userEvent.type(search(), "nowhere");
   expect(host.querySelectorAll("main li")).toHaveLength(0);
   expect(text()).toContain("No place with that name.");
+});
+
+// T4.5 step 3 (MAP.md "Storage and reads"): G4 reads its loaded places again on reconnect, on the return to the tab
+// (visible again, or a restore from the back-forward cache), on Load more and on Try again. A place missing from the
+// refreshed window is withdrawn only when its Together lookup says not_found; one that still opens stays, in cursor order.
+const placeCard = (title: string) => [...host.querySelectorAll<HTMLButtonElement>("main li button")].find((b) => b.textContent?.includes(title));
+const placeSheet = () => host.querySelector<HTMLDialogElement>("dialog[open]");
+const titles = () => [...host.querySelectorAll("main li button span:first-of-type")].map((s) => s.textContent);
+const visible = () => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  onTestFinished(() => void delete (document as { visibilityState?: string }).visibilityState);
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+test("G4 (T4.5): reconnect and the return to the tab read the places again; the open sheet takes the new text, focus kept", async () => {
+  const p2 = (title: string) => place(2, title, { map: { x: 1200, y: 3400 } });
+  serve({ "/api/guest/list": [ok({ items: [place(1, "[PLACE_ONE]"), p2("[PLACE_TWO]")] }), ok({ items: [place(1, "[PLACE_ONE]"), p2("[RENAMED]")] })] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => placeCard("[PLACE_TWO]")).toBeTruthy();
+  await userEvent.click(placeCard("[PLACE_TWO]")!);
+  const next = [...placeSheet()!.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Next place")!;
+  next.focus();
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => placeSheet()?.querySelector("h2")?.textContent).toBe("[RENAMED]");
+  expect(document.activeElement).toBe(next);
+  expect(to("/api/guest/list").map((c) => c.body)).toEqual([{ section: "together" }, { section: "together" }]);
+  expect(to("/api/guest/place")).toHaveLength(0);
+  visible();
+  await expect.poll(() => to("/api/guest/list")).toHaveLength(3);
+  dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+  dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  await expect.poll(() => to("/api/guest/list")).toHaveLength(4);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(to("/api/guest/list")).toHaveLength(4); // a fresh page load is the entry read, not a second one
+  expect(placeSheet()?.querySelector("h2")?.textContent).toBe("[RENAMED]");
+});
+
+test("G4 (T4.5): a place gone from the window is withdrawn when its lookup says not_found; its open sheet closes onto the heading", async () => {
+  const rows = [place(1, "[PLACE_ONE]"), place(2, "[PLACE_TWO]"), place(3, "[PLACE_THREE]")];
+  serve({
+    "/api/guest/list": [ok({ items: rows }), ok({ items: [rows[0], rows[2]] })],
+    "/api/guest/place": [{ status: 404, body: { error: "not_found" } }],
+  });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => placeCard("[PLACE_TWO]")).toBeTruthy();
+  await userEvent.click(placeCard("[PLACE_TWO]")!);
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => placeSheet()).toBeNull();
+  expect(titles()).toEqual(["[PLACE_ONE]", "[PLACE_THREE]"]);
+  expect(text()).toContain("2 places");
+  expect(to("/api/guest/place").map((c) => c.body)).toEqual([{ id: rows[1].id }]);
+  await expect.poll(() => document.activeElement).toBe(heading());
+});
+
+test("G4 (T4.5): a place that left the window but still opens stays in cursor order with its sheet; a failed lookup keeps it", async () => {
+  const rows = [place(1, "[PLACE_ONE]"), place(2, "[PLACE_TWO]"), place(3, "[PLACE_THREE]")];
+  serve({
+    "/api/guest/list": [ok({ items: rows }), ok({ items: [rows[0], rows[2]] })],
+    "/api/guest/place": [ok({ item: { ...rows[1], sort_order: 99 } }), "network"],
+  });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => placeCard("[PLACE_TWO]")).toBeTruthy();
+  await userEvent.click(placeCard("[PLACE_TWO]")!);
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => titles()).toEqual(["[PLACE_ONE]", "[PLACE_THREE]", "[PLACE_TWO]"]);
+  expect(placeSheet()?.querySelector("h2")?.textContent).toBe("[PLACE_TWO]");
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => to("/api/guest/place")).toHaveLength(2);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(titles()).toEqual(["[PLACE_ONE]", "[PLACE_THREE]", "[PLACE_TWO]"]); // a failed lookup proves nothing
+  expect(placeSheet()?.querySelector("h2")?.textContent).toBe("[PLACE_TWO]");
+});
+
+test("G4 (T4.5): a lookup answered not_available is the gone flow", async () => {
+  const rows = [place(1, "[PLACE_ONE]"), place(2, "[PLACE_TWO]")];
+  serve({ "/api/guest/list": [ok({ items: rows }), ok({ items: [rows[0]] })], "/api/guest/place": [{ status: 404, body: { error: "not_available" } }] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => placeCard("[PLACE_TWO]")).toBeTruthy();
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => text()).toContain("Access is no longer available.");
+  expect(text()).not.toContain("[PLACE_ONE]");
+});
+
+test("G4 (T4.5): Load more, and again after a failure, reads the loaded range again, then the page after the refreshed window", async () => {
+  const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => place(from + i, `[PLACE_${from + i}]`));
+  const first = page(1, 50);
+  serve({ "/api/guest/list": [ok({ items: first }), "network", ok({ items: first }), ok({ items: page(51, 1) })] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => buttonNamed("Load more")).toBeTruthy();
+  await userEvent.click(buttonNamed("Load more")!);
+  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  expect(titles()).toHaveLength(50); // a failed read keeps what is loaded
+  await userEvent.click(buttonNamed("Load more")!);
+  await expect.poll(() => titles()).toHaveLength(51);
+  expect(to("/api/guest/list").map((c) => c.body)).toEqual([
+    { section: "together" },
+    { section: "together" },
+    { section: "together" },
+    { section: "together", after: { sort: 50, id: first[49].id } },
+  ]);
+  await expect.poll(() => document.activeElement).toBe(placeCard("[PLACE_51]"));
+});
+
+// Review fix round 1: two loaded pages are read again in full; a place withdrawn from the second page is looked up alone,
+// the others stay, and Load more continues after the refreshed window's own end.
+const places = (from: number, n: number, skip?: number) => Array.from({ length: n + (skip ? 1 : 0) }, (_, i) => from + i).filter((n) => n !== skip).map((n) => place(n, `[PLACE_${n}]`));
+test("G4 (T4.5): a re-read covers every loaded page; a place withdrawn from page two goes alone; Load more continues after the window", async () => {
+  const [p1, p2, p2b] = [places(1, 50), places(51, 50), places(51, 50, 75)];
+  serve({
+    "/api/guest/list": [ok({ items: p1 }), ok({ items: p1 }), ok({ items: p2 }), ok({ items: p1 }), ok({ items: p2b }), ok({ items: p1 }), ok({ items: p2b }), ok({ items: places(102, 1) })],
+    "/api/guest/place": [{ status: 404, body: { error: "not_found" } }],
+  });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => buttonNamed("Load more")).toBeTruthy();
+  await userEvent.click(buttonNamed("Load more")!);
+  await expect.poll(() => titles()).toHaveLength(100);
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => titles().includes("[PLACE_101]")).toBe(true);
+  expect(titles()).toHaveLength(100);
+  expect(titles()).not.toContain("[PLACE_75]");
+  expect(titles()).toContain("[PLACE_76]");
+  expect(to("/api/guest/place").map((c) => c.body)).toEqual([{ id: p2[24].id }]);
+  expect(to("/api/guest/list")[4].body).toEqual({ section: "together", after: { sort: 50, id: p1[49].id } });
+  await userEvent.click(buttonNamed("Load more")!);
+  await expect.poll(() => titles()).toHaveLength(101);
+  expect(to("/api/guest/list").at(-1)!.body).toEqual({ section: "together", after: { sort: 101, id: p2b[49].id } });
+});
+
+test("G4 (T4.5): a background re-read answered after a newer Load more changes nothing", async () => {
+  const p1 = places(1, 50);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  serve({ "/api/guest/list": [ok({ items: p1 }), () => held.then(() => ok({ items: p1 })), ok({ items: p1 }), ok({ items: places(51, 1) })] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => buttonNamed("Load more")).toBeTruthy();
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => to("/api/guest/list")).toHaveLength(2);
+  await userEvent.click(buttonNamed("Load more")!);
+  await expect.poll(() => titles()).toHaveLength(51);
+  release();
+  await new Promise((r) => setTimeout(r, 100));
+  expect(titles()).toHaveLength(51);
+  expect(document.activeElement).toBe(placeCard("[PLACE_51]"));
+});
+
+test("G4 (T4.5): reconnecting after a failed read reads again and clears the failure; an empty list picks up a new place", async () => {
+  serve({ "/api/guest/list": ["network", ok({ items: [place(1, "[PLACE_ONE]")] })] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => titles()).toEqual(["[PLACE_ONE]"]);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  root?.unmount();
+  host.remove();
+  serve({ "/api/guest/list": [ok({ items: [] }), ok({ items: [place(1, "[PLACE_ONE]")] })] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => to("/api/guest/list")).toHaveLength(1);
+  visible();
+  await expect.poll(() => titles()).toEqual(["[PLACE_ONE]"]);
+});
+
+// Fix re-review: a re-read that removes the focused Try again moves focus on, as a retry that worked does.
+test("G4 (T4.5): a reconnect that removes the focused Try again moves focus to the first new card", async () => {
+  serve({ "/api/guest/list": ["network", ok({ items: [place(1, "[PLACE_ONE]")] })] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => buttonNamed("Try again")).toBeTruthy();
+  buttonNamed("Try again")!.focus();
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => buttonNamed("Try again")).toBeUndefined();
+  await expect.poll(() => document.activeElement).toBe(placeCard("[PLACE_ONE]"));
+});
+
+test("G4 (T4.5): a failed Load more, then a reconnect that reads: the failure notice goes and Load more stays", async () => {
+  const p1 = places(1, 50);
+  serve({ "/api/guest/list": [ok({ items: p1 }), "network", ok({ items: p1 })] });
+  mount({ summary: WITH_TOGETHER, section: "together" });
+  await expect.poll(() => buttonNamed("Load more")).toBeTruthy();
+  await userEvent.click(buttonNamed("Load more")!);
+  await expect.poll(() => host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => host.querySelector('[role="alert"]')).toBeNull();
+  expect(buttonNamed("Load more")).toBeTruthy();
+  expect(titles()).toHaveLength(50);
 });
 
 // T3.1c G3 memory album (screens G3; editable copy §3.3; Q67, Q68): an opening page with the cover and contents, the

@@ -815,6 +815,68 @@
 .wideOnly {
   display: none;
 }
+/* T4.5 O4 map pins: the numbered plot (decorative; every slot is named in text) and its column. */
+.plot {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+}
+.plotLand {
+  fill: var(--bg);
+  stroke: var(--line);
+}
+.plot circle {
+  stroke-width: 2;
+}
+.plot text {
+  font-size: 16px;
+  font-family: var(--font-body);
+}
+.plotFree circle {
+  fill: var(--bg);
+  stroke: var(--line);
+}
+.plotFree text {
+  fill: var(--text);
+}
+.plotHeld circle {
+  fill: var(--text);
+  stroke: var(--text);
+}
+.plotHeld text {
+  fill: var(--bg);
+}
+.plotCurrent circle {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+.plotCurrent text {
+  fill: var(--text);
+  font-weight: 700;
+}
+.plotCandidate circle {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.plotCandidate text {
+  fill: var(--text-on-accent);
+  font-weight: 700;
+}
+.sideColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+/* Tablet (O4MapTab board: timeline 1fr, map 1.25fr side by side): the section list goes above both. */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .contentLayout:has(> .sideColumn) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+  .contentLayout:has(> .sideColumn) > nav {
+    grid-column: 1 / -1;
+  }
+}
 @media (max-width: 340px) {
   .dateGrid {
     grid-template-columns: minmax(0, 1fr);

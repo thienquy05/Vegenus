@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { displayDate, type Kind, type Row, type Section } from "@/lib/content";
 import type { CopyKey } from "./copy";
-import { Announcers, L, LogOut, T, post, useOnline } from "./parts";
+import { Announcers, L, LogOut, T, post, useOnline, type Vars } from "./parts";
+import { isFull, MapPanel, MapStatus, movable, MoveDialog, type Anchors } from "./pins";
 import s from "./owner.module.css";
 
 // O4 content list (owner UI "O4 Content list and O5 Item editor"; Q140): Memories newest first, Together oldest first,
@@ -30,10 +31,14 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
   const [alert, setAlert] = useState<CopyKey | null>(null);
   const [confirm, setConfirm] = useState<Row | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [anchors, setAnchors] = useState<Anchors>([]); // Together: the 40 map positions of the page (T4.5)
+  const [moving, setMoving] = useState<Row | null>(null);
+  const [vars, setVars] = useState<Vars>();
   const [wasOnline, setWasOnline] = useState(online);
   const refreshed = useRef(false); // a re-read after a 409: say so only once the new list is in
   const heading = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const mapHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => heading.current?.focus(), []);
   // Set after mount: a live region inserted with its text already in it is often not read.
@@ -44,7 +49,7 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
   }, [arrived]);
   useEffect(() => {
     let live = true;
-    void post<{ items: Row[] }>("/api/owner/items", { section }).then((r) => {
+    void post<{ items: Row[]; anchors?: Anchors }>("/api/owner/items", { section }).then((r) => {
       if (!live) return;
       const conflict = refreshed.current;
       refreshed.current = false;
@@ -53,6 +58,7 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
       if (r.status !== 200 || !Array.isArray(r.body?.items)) return setLoad("error");
       flushSync(() => {
         setRows(r.body!.items);
+        setAnchors(r.body!.anchors ?? []);
         setLoad("ready");
       });
       if (!conflict) return;
@@ -88,6 +94,8 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
       const version = r.body.version;
       setRows((all) => all.map((x) => (x.id === row.id ? { ...x, status: to, version, unpublished_changes: false } : x)));
       setStatus("content.statusDone");
+      // A Together publication may have taken a map slot: read the list again, quietly, to show it (T4.5).
+      if (section === "together") setRead((n) => n + 1);
     } else if (r.status === 409) {
       // Re-read in place, so the rows stay until the new ones arrive; which change happened is never said.
       refreshed.current = true;
@@ -110,6 +118,29 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
   const newKind: Kind = together ? "milestone" : "memory";
   const pick = rows.find((row) => row.id === selected) ?? rows[0];
   const statusOf = (row: Row): CopyKey => (row.status === "published" ? "content.published" : "content.draft");
+  const full = together && isFull(rows);
+  const closeMove = (id: string) => {
+    flushSync(() => setMoving(null));
+    document.getElementById(`move-${id}`)?.focus();
+  };
+  const aside = pick && (
+              <aside className={`${s.surface} ${s.stack} ${s.wideOnly}`} aria-labelledby="selected-title">
+                <h2 id="selected-title">
+                  <T k="content.selected" />
+                </h2>
+                <p className={s.small}>
+                  <T k="content.status" />
+                </p>
+                <p>
+                  <T k={statusOf(pick)} />
+                </p>
+                <h3 lang={pick.lang}>{pick.title}</h3>
+                <p>{displayDate(pick.event_date, pick.date_precision)}</p>
+                <p className={s.small}>
+                  <T k="content.previewHint" />
+                </p>
+              </aside>
+  );
   return (
     <div className={`${s.page} ${s.wide}`}>
       <header className={`${s.topbar} ${s.bar}`}>
@@ -121,7 +152,7 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
         </button>
       </header>
       <main className={s.main}>
-        <Announcers status={busy ? "content.statusPending" : !online ? "common.offline" : status} alert={alert} />
+        <Announcers status={busy ? "content.statusPending" : !online ? "common.offline" : status} alert={alert} vars={vars} />
         {!online && (
           <div id="offline-reason" className={s.notice}>
             <p>
@@ -141,7 +172,7 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
         )}
         {(alert || (status && !busy)) && load !== "accessLost" && (
           <p className={`${s.notice} ${s.status}`}>
-            <T k={alert ?? status!} />
+            <T k={alert ?? status!} vars={alert ? undefined : vars} />
           </p>
         )}
         {load === "loading" && (
@@ -208,6 +239,11 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
                   <L k="content.newItem" />
                 </button>
               </div>
+              {full && (
+                <p className={`${s.row} ${s.small}`}>
+                  <T k="together.map.full" />
+                </p>
+              )}
               {rows.length === 0 && (
                 <div className={`${s.row} ${s.stack}`}>
                   <p>
@@ -240,6 +276,7 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
                       </>
                     )}
                   </p>
+                  {together && <MapStatus row={row} />}
                   <div className={s.actions}>
                     <button type="button" className={s.secondary} disabled={blocked} aria-describedby={reason} onClick={() => onOpen({ id: row.id, kind: row.kind, section })}>
                       <L k="content.open" />
@@ -256,29 +293,71 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
                       <L k={row.status === "published" ? "content.unpublish" : "content.publish"} />
                       <span className={s.announcer} lang={row.lang}>{` ${row.title}`}</span>
                     </button>
+                    {together && movable(row) && !full && (
+                      <button
+                        type="button"
+                        id={`move-${row.id}`}
+                        className={s.secondary}
+                        disabled={blocked}
+                        aria-describedby={reason}
+                        onClick={() => setMoving(row)}
+                      >
+                        <L k="together.map.move" />
+                        <span className={s.announcer} lang={row.lang}>{` ${row.title}`}</span>
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}
             </section>
-            {pick && (
-              <aside className={`${s.surface} ${s.stack} ${s.wideOnly}`} aria-labelledby="selected-title">
-                <h2 id="selected-title">
-                  <T k="content.selected" />
-                </h2>
-                <p className={s.small}>
-                  <T k="content.status" />
-                </p>
-                <p>
-                  <T k={statusOf(pick)} />
-                </p>
-                <h3 lang={pick.lang}>{pick.title}</h3>
-                <p>{displayDate(pick.event_date, pick.date_precision)}</p>
-                <p className={s.small}>
-                  <T k="content.previewHint" />
-                </p>
-              </aside>
+            {together ? (
+              <div className={s.sideColumn}>
+                <MapPanel rows={rows} anchors={anchors} heading={mapHeading} />
+                {aside}
+              </div>
+            ) : (
+              aside
             )}
           </div>
+        )}
+        {moving && (
+          <MoveDialog
+            row={moving}
+            rows={rows}
+            anchors={anchors}
+            online={online}
+            onRows={(next, a) => {
+              setRows(next);
+              if (a) setAnchors(a);
+            }}
+            onSaved={(id, slot, version, open) => {
+              // The plot draws from `anchors` by slot, so the row needs only its slot and version.
+              const place = (all: Row[]) => all.map((x) => (x.id === id ? { ...x, version, map_slot: slot } : x));
+              // An answer for a dialog already closed only updates its row: whatever is open now keeps focus.
+              if (!open) return setRows(place);
+              flushSync(() => {
+                setRows(place);
+                setMoving(null);
+                setAlert(null);
+                setVars({ n: slot + 1 });
+                setStatus("together.map.saved");
+              });
+              document.getElementById(`move-${id}`)?.focus();
+            }}
+            onClose={() => closeMove(moving.id)}
+            onGone={() => {
+              flushSync(() => {
+                setMoving(null);
+                setAlert("content.listConflict");
+              });
+              mapHeading.current?.focus();
+            }}
+            onSignedOut={onSignedOut}
+            onAccessLost={() => {
+              setMoving(null);
+              setLoad("accessLost");
+            }}
+          />
         )}
         <dialog
           ref={dialog}

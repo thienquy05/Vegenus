@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { counter } from "@/lib/home";
 import type { Cred, GuestMediaRef, GuestSummary, GuestVariant } from "@/lib/guest";
 import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
@@ -229,10 +229,50 @@ type Item = {
   body: string | null; body_alt: string | null;
   event_date: string | null; date_precision: "day" | "month" | "year" | null; sort_order: number;
   media: (GuestMediaRef & { kind: string })[] | null;
+  map?: { x: number; y: number } | null; // T4.5: a Together place's pin in drawing basis points, null when list-only
 };
 type Entry = { id: string; display_name: string; body: string; lang: Lang; created_at: string };
 type Row = Item | Entry;
 const PAGE = 50; // the database's page size (list_items, list_entries)
+
+// G4's re-read (T4.5, MAP.md "Storage and reads"). Rows keep the server's cursor order, (sort_order, id).
+type Key = { sort: number; id: string };
+const keyOf = (r: Item): Key => ({ sort: r.sort_order, id: r.id });
+const cmp = (a: Key, b: Key) => a.sort - b.sort || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+type Refreshed = { rows: Item[]; end: Key | null; more: boolean; gone: Set<string> };
+
+// Reads the places again from the start until the window covers the loaded one (up to end), then, with next, the page
+// after it. A loaded place missing from the window is looked up on its own: still published, it stays in cursor order;
+// not_found withdraws it; a failed lookup keeps the old row (a partial read proves nothing). Gone throws (access lost).
+async function refreshPlaces(loaded: Item[], end: Key | null, next: boolean, cred?: Cred): Promise<Refreshed> {
+  const list = (after?: Key) => guestPost<{ items: Item[] }>("/api/guest/list", after ? { section: "together", after } : { section: "together" }, cred).then((r) => r.items);
+  let page = await list();
+  const window = [...page];
+  const last = () => keyOf(window.at(-1)!);
+  while (end && page.length === PAGE && cmp(last(), end) < 0) window.push(...(page = await list(last())));
+  if (next && page.length === PAGE) window.push(...(page = await list(last())));
+  const seen = new Set(window.map((r) => r.id));
+  const gone = new Set<string>();
+  // shortcut: one parallel lookup per missing place; pool them if owners withdraw many loaded places at once.
+  const kept = await Promise.all(
+    loaded
+      .filter((r) => !seen.has(r.id))
+      .map((r) =>
+        guestPost<{ item: Item }>("/api/guest/place", { id: r.id }, cred).then(
+          (x) => x.item,
+          (error) => {
+            if (error instanceof Gone) throw error;
+            if (!(error instanceof NotFound)) return r;
+            gone.add(r.id);
+            return null;
+          },
+        ),
+      ),
+  );
+  const rows = [...window, ...kept.filter((r) => r !== null)].sort((a, b) => cmp(keyOf(a), keyOf(b)));
+  // The window's own end, not a looked-up row's, is where the next Load more continues.
+  return { rows, end: window.length ? last() : null, more: page.length === PAGE, gone };
+}
 
 function guestDate(date: string, precision: "day" | "month" | "year", lang: Lang) {
   const parts = precision === "day" ? { day: "numeric", month: "long", year: "numeric" } : precision === "month" ? { month: "long", year: "numeric" } : { year: "numeric" };
@@ -277,25 +317,47 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
   }, [writing]);
   const leave = wordText(props, "wishes.button");
 
+  // G4 (T4.5): the end of the last read window, where Load more continues; reads counts G4 reads so a background
+  // re-read answered after a newer read is ignored (MAP.md: superseded responses).
+  const end = useRef<Key | null>(null);
+  const reads = useRef(0);
+  // A withdrawn place's open sheet closes onto the heading (MAP.md); the page itself stays.
+  const withdraw = useEffectEvent((gone: Set<string>) => {
+    if (!open || !gone.has(open)) return;
+    setOpen(null);
+    requestAnimationFrame(() => root.current?.querySelector("h1")?.focus());
+  });
+
   useEffect(() => {
     let live = true;
     const last = rows.at(-1);
     const after = !last || attempt === 0 ? undefined : wishes ? { created_at: (last as Entry).created_at, id: last.id } : { sort: (last as Item).sort_order, id: last.id };
-    const read = wishes
-      ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", after ? { after } : {}, cred).then((r) => r.entries)
-      : guestPost<{ items: Item[] }>("/api/guest/list", after ? { section, after } : { section }, cred).then((r) => r.items);
+    reads.current++;
+    // Together re-reads the loaded range on every Load more and Try again (MAP.md); the others append the next page.
+    const read: Promise<{ rows: Row[]; more: boolean; added: number; refreshed?: Refreshed }> = together
+      ? refreshPlaces(rows as Item[], end.current, rows.length > 0, cred).then((r) => ({ rows: r.rows, more: r.more, added: 0, refreshed: r }))
+      : (wishes
+          ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", after ? { after } : {}, cred).then((r) => r.entries)
+          : guestPost<{ items: Item[] }>("/api/guest/list", after ? { section, after } : { section }, cred).then((r) => r.items)
+        ).then((page) => ({ rows: after ? [...rows, ...page] : page, more: page.length === PAGE, added: page.length }));
     read
-      .then((page) => {
+      .then((r) => {
         if (!live) return;
-        firstNew.current = page.length ? (after ? rows.length : 0) : null;
-        setRows((old) => (after ? [...old, ...page] : page));
-        setMore(page.length === PAGE);
+        const had = new Set(rows.map((x) => x.id));
+        const first = r.rows.findIndex((x) => !had.has(x.id));
+        firstNew.current = first < 0 ? null : first;
+        setRows(r.rows);
+        setMore(r.more);
         setState("ready");
         setAsking(false);
+        if (r.refreshed) {
+          end.current = r.refreshed.end;
+          withdraw(r.refreshed.gone);
+        }
         if (wishes && after) {
           // Cleared first, so two loads of the same size are both announced.
           setAnnounce("");
-          setTimeout(() => live && setAnnounce(t("wishes.loaded", { n: page.length })), 50);
+          setTimeout(() => live && setAnnounce(t("wishes.loaded", { n: r.added })), 50);
         }
       })
       .catch((error) => {
@@ -310,6 +372,50 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
     // attempt drives every read: the first one, Load more and Try again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
+
+  // G4 (T4.5): reconnecting and coming back to the tab re-read the loaded range, also with a sheet open. Not while a
+  // Load more or Try again reads (it re-reads anyway); a failure keeps what is loaded, and only Gone ends the visit.
+  // Also after a failed or empty read: a re-read that works replaces the failure notice (Load more stays if there is more).
+  // Accepted: a back-forward restore fires pageshow and visibilitychange, so two re-reads start; the first is ignored.
+  const recheck = useEffectEvent(() => {
+    if (state === "loading") return;
+    const mine = ++reads.current;
+    refreshPlaces(rows as Item[], end.current, false, cred).then(
+      (r) => {
+        if (mine !== reads.current) return;
+        // The footer button may go: if it has focus, focus moves on as after a click (the effect below).
+        const footerButton = root.current?.querySelector(":scope > button");
+        if (footerButton && footerButton === document.activeElement) {
+          const had = new Set(rows.map((x) => x.id));
+          const first = r.rows.findIndex((x) => !had.has(x.id));
+          firstNew.current = first < 0 ? null : first;
+          clicked.current = true;
+        }
+        setRows(r.rows);
+        setMore(r.more);
+        setState("ready");
+        end.current = r.end;
+        withdraw(r.gone);
+      },
+      (error) => mine === reads.current && error instanceof Gone && onGone(),
+    );
+  });
+  useEffect(() => {
+    if (!together) return;
+    const counter = reads; // a counter, not a node: the cleanup bumps it so an answer after unmount changes nothing
+    const online = () => recheck();
+    const back = () => document.visibilityState === "visible" && recheck();
+    const restored = (event: PageTransitionEvent) => event.persisted && recheck();
+    addEventListener("online", online);
+    addEventListener("pageshow", restored);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      counter.current++;
+      removeEventListener("online", online);
+      removeEventListener("pageshow", restored);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [together]);
 
   // After a click whose button is gone (last page, or a retry that worked), focus goes on, not to the page.
   useEffect(() => {

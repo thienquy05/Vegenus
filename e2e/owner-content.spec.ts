@@ -140,3 +140,43 @@ test("the list and the editor pass axe at phone, tablet and laptop, and reflow a
     await removePhoto(seeded);
   }
 });
+
+// T4.5 (O4 Move pin; `.design/together/MAP.md`): publishing a Together place gives it a map slot in the database, and
+// Move pin puts it on a free slot through the real route and function. Each project works on its own page.
+test("Together: Publish places a pin, and Move pin puts it on a free slot", async ({ page }, info) => {
+  test.slow();
+  const project = info.project.name as keyof typeof PAGES;
+  const tag = randomUUID().slice(0, 8);
+  const ids = [randomUUID(), randomUUID()];
+  for (const [i, id] of ids.entries()) {
+    await sql`insert into public.items (id, page_id, kind, lang, title, event_date, date_precision)
+      values (${id}, ${PAGES[project]}, 'milestone', 'en', ${`Place ${i + 1} ${tag}`}, '2024-05-01', 'day')`;
+  }
+  try {
+    await signIn(page, project);
+    await page.getByRole("button", { name: /^Together/ }).click();
+    for (const i of [1, 2]) {
+      const place = row(page, `Place ${i} ${tag}`);
+      await place.getByRole("button", { name: /^Publish/ }).click();
+      await expect(place.getByRole("button", { name: /^Move pin/ })).toBeVisible();
+    }
+    const [placed] = await sql`select map_slot from public.items where id = ${ids[0]}`;
+    const one = row(page, `Place 1 ${tag}`);
+    await expect(one).toContainText(`Slot ${placed.map_slot + 1}`);
+    await one.getByRole("button", { name: /^Move pin/ }).click();
+    const dialog = page.getByRole("dialog");
+    const picker = dialog.getByLabel(/^Destination/);
+    await expect(picker).toBeFocused();
+    const free = Number(await picker.locator("option:not([disabled])", { hasText: "Available" }).first().getAttribute("value"));
+    await picker.selectOption(String(free));
+    await checkSizes(page, "O4 Move pin");
+    await dialog.getByRole("button", { name: /^Save/ }).click();
+    await expect(dialog).toBeHidden();
+    const [moved] = await sql`select map_slot from public.items where id = ${ids[0]}`;
+    expect(moved.map_slot).toBe(free);
+    await expect(one).toContainText(new RegExp(`Slot ${free + 1} /`)); // not a prefix of a longer number
+    await expect(one.getByRole("button", { name: /^Move pin/ })).toBeFocused();
+  } finally {
+    await sql`delete from public.items where id in ${sql(ids)}`;
+  }
+});

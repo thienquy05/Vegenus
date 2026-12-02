@@ -48,6 +48,7 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/guest/list": "guest",
   "/api/guest/wishes": "guest",
   "/api/guest/item": "guest",
+  "/api/guest/place": "guest",
   // A wish (T3.2): the same checks, by token or by a Published page's name; the database applies the limits.
   "/api/guest/wish": "guest",
   // Member sign-up, sign-in and reset (T3.6b): Origin and the guest header, then the code, link, password or token;
@@ -84,6 +85,7 @@ export const ROUTES: Record<string, RouteClass> = {
   "/api/owner/item": "owner",
   "/api/owner/item/get": "owner",
   "/api/owner/item/status": "owner",
+  "/api/owner/item/pin": "owner",
   "/api/owner/item/delete": "owner",
   "/api/owner/home": "owner",
   "/api/owner/home/get": "owner",
@@ -129,6 +131,7 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/guest/list": ["POST"],
   "/api/guest/wishes": ["POST"],
   "/api/guest/item": ["POST"],
+  "/api/guest/place": ["POST"],
   "/api/guest/wish": ["POST"],
   "/api/join/code": ["POST"],
   "/api/join/register": ["POST"],
@@ -158,6 +161,7 @@ export const HANDLER_METHODS: Record<string, string[]> = {
   "/api/owner/item": ["POST"],
   "/api/owner/item/get": ["POST"],
   "/api/owner/item/status": ["POST"],
+  "/api/owner/item/pin": ["POST"],
   "/api/owner/item/delete": ["POST"],
   "/api/owner/home": ["POST"],
   "/api/owner/home/get": ["POST"],
