@@ -36,6 +36,8 @@ export default defineConfig({
   testDir: "e2e",
   forbidOnly: true,
   retries: process.env.CI ? 1 : 0,
+  // A server that stops answering fails every later test on its timeout; stop early instead of running into the job limit.
+  maxFailures: process.env.CI ? 5 : 0,
   reporter: process.env.CI ? "github" : "list",
   globalSetup: "./e2e/global-setup.ts",
   use: { baseURL: "http://localhost:3000", trace: "retain-on-failure" },
@@ -60,7 +62,8 @@ export default defineConfig({
   ],
   projects: [
     { name: "chromium", use: { ...devices["Pixel 7"] }, testIgnore: /\.a11y\.ts$/ },
-    { name: "webkit", use: { ...devices["iPhone 15"] }, testIgnore: /\.a11y\.ts$/ },
+    // routes.spec.ts only sends HTTP requests (the `request` fixture never opens a browser), so it runs once, under Chromium.
+    { name: "webkit", use: { ...devices["iPhone 15"] }, testIgnore: [/\.a11y\.ts$/, /routes\.spec\.ts$/] },
     { name: "a11y", use: { ...devices["Pixel 7"] }, testMatch: /\.a11y\.ts$/ },
   ],
 });

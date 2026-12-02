@@ -117,10 +117,15 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      # WebKit runs about 35 % longer than Chromium, so only it is split (design 6 §4: shard a browser that runs long).
       matrix:
-        browser: [chromium, webkit]
+        include:
+          - { browser: chromium, shard: 1, shards: 1 }
+          - { browser: webkit, shard: 1, shards: 2 }
+          - { browser: webkit, shard: 2, shards: 2 }
     env:
       BROWSER: ${{ matrix.browser }}
+      SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,11 +146,11 @@ jobs:
       # Same service list as the db job (design 6 §4 keeps storage, auth, gateway).
       - run: npx supabase start -x studio,imgproxy,mailpit,logflare,vector,edge-runtime,supavisor,realtime
       - run: npm run build
-      - run: npx playwright test --project="$BROWSER"
+      - run: npx playwright test --project="$BROWSER" --shard="$SHARD"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: traces-${{ matrix.browser }}
+          name: traces-${{ matrix.browser }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
