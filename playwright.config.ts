@@ -62,7 +62,8 @@ export default defineConfig({
   ],
   projects: [
     { name: "chromium", use: { ...devices["Pixel 7"] }, testIgnore: /\.a11y\.ts$/ },
-    { name: "webkit", use: { ...devices["iPhone 15"] }, testIgnore: /\.a11y\.ts$/ },
+    // routes.spec.ts only sends HTTP requests (the `request` fixture never opens a browser), so it runs once, under Chromium.
+    { name: "webkit", use: { ...devices["iPhone 15"] }, testIgnore: [/\.a11y\.ts$/, /routes\.spec\.ts$/] },
     { name: "a11y", use: { ...devices["Pixel 7"] }, testMatch: /\.a11y\.ts$/ },
   ],
 });
