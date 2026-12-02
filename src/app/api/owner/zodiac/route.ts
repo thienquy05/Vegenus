@@ -3,6 +3,7 @@ import { answer, dbFailure, isUuid, isVersion, ownerAuth } from "@/lib/owner-api
 import { checkName } from "@/lib/setup";
 import { CALC_VERSION, chart, narrowing, validBirth } from "@/lib/zodiac/chart";
 import { seal } from "@/lib/zodiac/crypto";
+import { sky } from "@/lib/zodiac/sky";
 import { zodiacAnswer } from "@/lib/zodiac/owner";
 
 // Z1's save for one partner (data model §3.10 "Encryption"; PRD E40). The birth field picks the mode: absent keeps the
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
       calc_version: CALC_VERSION,
       narrowing: narrowing(birth, false),
       ...chart(birth),
+      birth_sky: sky(birth), // T4.4: the sky at birth (Q50), shown to guests only with details, after Publish
     };
   }
 

@@ -19,7 +19,7 @@ export const Scene = createContext<{ theme: string; mode: Mode }>({ theme: "a_dr
 const Live = dynamic(() => import("./three/motifs"), { ssr: false });
 
 // A chunk that cannot load leaves the 2D art (E17).
-class NoLive extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class NoLive extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };

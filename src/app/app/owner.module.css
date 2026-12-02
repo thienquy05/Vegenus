@@ -1541,3 +1541,50 @@ a.secondary {
   background: var(--accent);
   color: var(--text-on-accent);
 }
+
+/* T4.4 the sky at birth in 2D (.design/zodiac/sky Z1 boards): the Moon beside the line, then the list. */
+.sky {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--line);
+}
+.sky h4,
+.skyFacts p {
+  margin: 0;
+}
+.skyFacts {
+  display: grid;
+  gap: 12px;
+}
+.skyFacts [data-summary] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.skyFacts [data-summary] > div {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 7px;
+  min-width: 0;
+}
+.skyFacts [data-fun],
+.skyFacts [data-note] {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.skyFacts h4 {
+  margin: 0;
+}
+.skyFacts ul {
+  display: grid;
+  gap: 0.4em 1.4em;
+  margin: 0.4em 0 0;
+  padding-inline-start: 1.2em;
+}
+@media (min-width: 1050px) {
+  .skyFacts ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

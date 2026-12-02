@@ -11,8 +11,16 @@ import "../../../themes/neutral/tokens.css";
 type P = Record<string, unknown> & { slot: number; version: number | null; label: string };
 const empty = (slot: number): P => ({ slot, label: `[PARTNER_${slot === 1 ? "A" : "B"}]`, version: null, birth: null, unavailable: false, lunar: null, changed: false });
 const chart = { has_time: false, has_place: false, western_sign: 0, moon_sign: null, rising_sign: null, vn_year: 0, vn_month: 2, vn_day: 13, vn_hour: null, notes: ["cusp"], calc_version: 1, published_at: null };
+// T4.4: a saved record gets a sky (unless the key cannot open it); Publish fills a missing one, then stops a sky with
+// details even with the animal hidden, as owner_zodiac_publish does.
+const SKY = {
+  approximate: true,
+  moon: { phase: 1, illumination: 25, waxing: true, supermoon: false },
+  bodies: (["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune"] as const).map((body, i) => ({ body, lon: i * 30 + 10, sign: i })),
+  events: [],
+};
 type Reply = { status: number; body: unknown };
-let srv: { partners: P[]; default_system: string; published_at: string | null; narrowing: Record<number, number>; answer: Record<string, (Reply | Promise<Reply>)[]> };
+let srv: { partners: P[]; default_system: string; published_at: string | null; narrowing: Record<number, number>; answer: Record<string, (Reply | Promise<Reply>)[]>; sky: boolean };
 let sent: { url: string; body: Record<string, unknown> }[];
 const view = () => ({ zodiac: { default_system: srv.default_system, published_at: srv.published_at, partners: srv.partners } });
 function handle(url: string, body: Record<string, unknown>): Reply | Promise<Reply> {
@@ -25,7 +33,7 @@ function handle(url: string, body: Record<string, unknown>): Reply | Promise<Rep
     if (p.version !== body.base_version) return { status: 409, body: { error: "conflict" } };
     const next: P = { ...p, label: body.label as string, show_details: body.show_details, hide_animal: body.hide_animal, version: (p.version ?? 0) + 1, changed: true };
     if (body.birth === null) Object.assign(next, empty(i + 1), { label: body.label, version: next.version, changed: false });
-    else if (body.birth) Object.assign(next, chart, { birth: body.birth, lunar: { year: 1990, month: 2, day: 1, leap: false }, narrowing: srv.narrowing[i + 1] ?? 30 });
+    else if (body.birth) Object.assign(next, chart, { birth: body.birth, lunar: { year: 1990, month: 2, day: 1, leap: false }, narrowing: srv.narrowing[i + 1] ?? 30, birth_sky: srv.sky ? SKY : null });
     srv.partners[i] = next;
     return { status: 200, body: view() };
   }
@@ -36,8 +44,9 @@ function handle(url: string, body: Record<string, unknown>): Reply | Promise<Rep
   if (url === "/api/owner/zodiac/publish") {
     const versions = body.versions as Record<string, number | null>;
     if (srv.partners.some((p) => versions[p.slot] !== p.version)) return { status: 409, body: { error: "conflict" } };
+    srv.partners = srv.partners.map((p) => (p.birth && !p.birth_sky && srv.sky ? { ...p, birth_sky: SKY } : p));
     const days = (p: P) => (p.show_details ? 1 : (p.narrowing as number));
-    const narrow = srv.partners.filter((p) => p.birth && days(p) < 14 && !p.hide_animal && !(body.consent as number[]).includes(p.slot));
+    const narrow = srv.partners.filter((p) => p.birth && ((p.show_details && p.birth_sky) || (days(p) < 14 && !p.hide_animal)) && !(body.consent as number[]).includes(p.slot));
     if (narrow.length) return { status: 409, body: { error: "narrowing", partners: narrow.map((p) => ({ slot: p.slot, days: days(p) })) } };
     srv.published_at = "2026-11-29T10:00:00.000Z";
     srv.partners = srv.partners.map((p) => ({ ...p, changed: false, published_at: p.birth ? srv.published_at : null }));
@@ -55,7 +64,7 @@ let root: Root | null = null;
 let host: HTMLElement;
 const onBack = vi.fn();
 function mount(partners: P[] = [empty(1), empty(2)]) {
-  srv = { partners, default_system: "western", published_at: null, narrowing: {}, answer: {} };
+  srv = { partners, default_system: "western", published_at: null, narrowing: {}, answer: {}, sky: true };
   sent = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
@@ -265,9 +274,10 @@ test("a Publish conflict offers Reload in the publication panel; after it Publis
   expect(to("/api/owner/zodiac/publish").at(-1)).toMatchObject({ versions: { 1: 1, 2: 4 } });
 });
 
-test("details shown with the animal warn as an exact birthday, and say it comes from the details", async () => {
+test("details shown with the animal and no sky (the key could not open it) warn as an exact birthday from the details", async () => {
   mount();
   await ready();
+  srv.sky = false;
   await fill("zodiac-1-date", "1990-03-21");
   await userEvent.click(byId("zodiac-1-details"));
   await userEvent.click(byId("zodiac-1-save"));
@@ -320,4 +330,106 @@ test("while a save is in flight, Publish waits; a search with no match shows the
   await userEvent.type(byId("zodiac-2-place"), "qqqq");
   await expect.poll(() => text()).toContain("No matching places.");
   expect(byId("zodiac-2-places").hidden).toBe(true);
+});
+
+// T4.4: the sky at birth on Z1 (design 5 §5.4; .design/zodiac/sky Z1 boards and COPY.md).
+const saved = (slot: number, over: Record<string, unknown> = {}): P => ({
+  ...empty(slot), ...chart, version: 1, birth: { date: "1990-02-01" }, lunar: { year: 1990, month: 1, day: 7, leap: false }, narrowing: 30, changed: true, birth_sky: SKY, ...over,
+});
+const skyOf = (slot: number) => byId(`zodiac-${slot}-sky`);
+
+test("a saved partner shows the sky at birth in 2D, in both languages; the details warning names the sky", async () => {
+  mount();
+  await ready();
+  await fill("zodiac-1-date", "1990-02-01");
+  await userEvent.click(byId("zodiac-1-save"));
+  await expect.poll(() => skyOf(1)).toBeTruthy();
+  expect(skyOf(1).textContent).toContain("Sky at birth");
+  expect(skyOf(1).textContent).toContain("Moon phase: Waxing crescent.");
+  expect(skyOf(1).textContent).toContain("Pha Mặt Trăng: Trăng lưỡi liềm đầu tháng.");
+  expect(skyOf(1).textContent).toContain("These positions are estimated for midday.");
+  expect(skyOf(1).querySelectorAll("li")).toHaveLength(9);
+  expect(skyOf(1).querySelector("svg[data-moon]")).toBeTruthy();
+  expect(skyOf(2)).toBeNull(); // nothing saved, no sky
+  expect(byId("zodiac-1-details-risk").textContent).toContain("Details include the sky at birth, which reveals the exact birthday.");
+});
+
+test("a record saved before the sky says Publish calculates it", async () => {
+  mount([saved(1, { birth_sky: null }), empty(2)]);
+  await ready();
+  await expect.poll(() => skyOf(1)?.textContent).toContain("Publish calculates this sky if the saved birth data can be read.");
+  expect(skyOf(1).querySelector("li")).toBeNull();
+});
+
+test("a sky with details needs consent even with the animal hidden: the sky wording, no hide choice", async () => {
+  mount([saved(1, { show_details: true, hide_animal: true }), empty(2)]);
+  await ready();
+  await userEvent.click(byId("zodiac-publish"));
+  const dialog = byId<HTMLDialogElement>("zodiac-dialog");
+  await expect.poll(() => dialog.open).toBe(true);
+  expect(dialog.textContent).toContain("The sky at birth lets guests work out [PARTNER_A]’s exact birthday, including the year (1 possible date), even with the animal hidden.");
+  expect(dialog.textContent).not.toContain("This count uses the basic signs only.");
+  expect(has("zodiac-choice-1-hide")).toBe(false);
+  await userEvent.click(byId("zodiac-choice-1-consent"));
+  await userEvent.click(byId("zodiac-confirm-publish"));
+  await expect.poll(() => text()).toContain("Zodiac published.");
+  expect(to("/api/owner/zodiac/publish").at(-1)).toMatchObject({ versions: { 1: 1, 2: null }, consent: [1] });
+});
+
+test("mixed: a sky row asks consent only, a basic-sign row keeps both choices", async () => {
+  mount([saved(1, { show_details: true }), saved(2, { narrowing: 9 })]);
+  await ready();
+  await userEvent.click(byId("zodiac-publish"));
+  const dialog = byId<HTMLDialogElement>("zodiac-dialog");
+  await expect.poll(() => dialog.open).toBe(true);
+  expect(dialog.textContent).toContain("The sky at birth lets guests work out [PARTNER_A]’s exact birthday");
+  expect(dialog.textContent).toContain("Guests could narrow [PARTNER_B]’s birthday to 9 days");
+  expect(has("zodiac-choice-1-hide")).toBe(false);
+  expect(has("zodiac-choice-2-hide")).toBe(true);
+  await userEvent.click(byId("zodiac-choice-1-consent"));
+  await userEvent.click(byId("zodiac-choice-2-hide"));
+  await userEvent.click(byId("zodiac-confirm-publish"));
+  await expect.poll(() => text()).toContain("Zodiac published.");
+  expect(to("/api/owner/zodiac/publish").at(-1)).toMatchObject({ versions: { 1: 1, 2: 2 }, consent: [1] });
+});
+
+test("an older record with details: the 409 re-reads Z1, so the dialog names the sky; Cancel keeps the filled sky", async () => {
+  mount([saved(1, { show_details: true, birth_sky: null }), empty(2)]);
+  await ready();
+  await userEvent.click(byId("zodiac-publish"));
+  const dialog = byId<HTMLDialogElement>("zodiac-dialog");
+  await expect.poll(() => dialog.open).toBe(true);
+  expect(dialog.textContent).toContain("The sky at birth lets guests work out [PARTNER_A]’s exact birthday");
+  expect(has("zodiac-choice-1-hide")).toBe(false);
+  await userEvent.click([...dialog.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Cancel"))!);
+  await expect.poll(() => dialog.open).toBe(false);
+  expect(skyOf(1).textContent).toContain("Moon phase: Waxing crescent.");
+  expect(srv.published_at).toBeNull();
+});
+
+test("the re-read after a 409 shows a conflict, not the dialog, when another session saved meanwhile; Publish waits for the re-read", async () => {
+  mount([saved(1, { show_details: true, birth_sky: null }), empty(2)]);
+  await ready();
+  let release!: (r: Reply) => void;
+  srv.answer["/api/owner/zodiac/publish"] = [{ status: 409, body: { error: "narrowing", partners: [{ slot: 1, days: 1 }] } }];
+  srv.answer["/api/owner/zodiac/get"] = [new Promise<Reply>((r) => (release = r))];
+  await userEvent.click(byId("zodiac-publish"));
+  await expect.poll(() => to("/api/owner/zodiac/get").length).toBe(2); // the first load, then the re-read
+  await new Promise((r) => setTimeout(r, 100)); // let React commit what the 409 changed
+  expect(byId("zodiac-publish").getAttribute("aria-disabled")).toBe("true");
+  srv.partners[0] = { ...srv.partners[0], version: 2, birth_sky: SKY }; // saved elsewhere while Publish ran
+  release({ status: 200, body: view() });
+  await expect.poll(() => has("zodiac-publish-reload")).toBe(true); // the conflict's Reload
+  expect(byId<HTMLDialogElement>("zodiac-dialog")?.open ?? false).toBe(false);
+});
+
+test("the details warning names the sky only when a sky exists or can be calculated", async () => {
+  mount([saved(1, { unavailable: true, birth: null, birth_sky: null }), empty(2)]);
+  await ready();
+  await expect.poll(() => byId("zodiac-1-details-risk").textContent).toContain("Together these can reveal the exact birthday.");
+  expect(byId("zodiac-2-details-risk").textContent).toContain("Together these can reveal the exact birthday."); // nothing entered yet
+  await fill("zodiac-1-date", "1990-02-01"); // re-entered on the unreadable record: its save computes a sky
+  expect(byId("zodiac-1-details-risk").textContent).toContain("Details include the sky at birth, which reveals the exact birthday.");
+  await fill("zodiac-2-date", "1990-02-01");
+  expect(byId("zodiac-2-details-risk").textContent).toContain("Details include the sky at birth, which reveals the exact birthday.");
 });

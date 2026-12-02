@@ -10,7 +10,7 @@
 |---|---|---|---|
 | Home G1 | 1 | Approved 2026-10-24 (phone, tablet, laptop, four themes) | [screens](vegenus_screens.md) G1; [motion §4](vegenus_guest_motion.md#4-section-handoffs), [§10.2](vegenus_guest_motion.md#1022-section-signatures); PRD Q64 |
 | Menu | 2 | Rule final: circular fan everywhere; phone flips the page, tablet and laptop blur it; label review open | [theme system §2](vegenus_theme_system.md); [motion §3](vegenus_guest_motion.md#3-menu-choreography) |
-| Zodiac Z2 | 3 | Approved 2026-10-24 | [3D approach §5.1](vegenus_3d_approach.md), [theme system §6](vegenus_theme_system.md); tests in §5 below; PRD Q61-Q62 |
+| Zodiac Z2 | 3; sky at birth 18 | Approved 2026-10-24; sky at birth (Z2Sky, Z1Sky boards, canvas page 18) closed after two review rounds 2026-12-01, built in T4.4 | [3D approach §5.1-5.4](vegenus_3d_approach.md), [theme system §6](vegenus_theme_system.md); tests in §5 below; PRD Q50, Q61-Q62 |
 | Memories G2 | 4 | Approved; owner answered Q74 (2026-10-26): parallax and photo pan removed | progress 2026-10-24 "Memories v4" |
 | Memory detail G3 | 5 | Album direction chosen; Codex review clean (round 7); Q66 limits open | [screens](vegenus_screens.md) G3; PRD Q66-Q68 |
 | Together G4 | 6 | Approved v5.2, 2026-10-24; entrance proposed | PRD Q63; [motion §10.1](vegenus_guest_motion.md#101-together-signature-entrance--a-little-world-lands) |

@@ -1,6 +1,12 @@
 import type { NextRequest } from "next/server";
 import { answer, isUuid, isVersion, ownerAuth } from "@/lib/owner-api";
+import { open } from "@/lib/zodiac/crypto";
 import { zodiacAnswer } from "@/lib/zodiac/owner";
+import { sky, type BirthSky } from "@/lib/zodiac/sky";
+
+// T4.4: a stored record without a sky (saved before the sky existed) is opened here and its sky sent with Publish, so
+// it reaches guests at this Publish without another save; the record itself never leaves the route. A record that does
+// not open (key missing) sends no sky and Publish goes on without one. A partner publishing a sky always needs consent.
 
 // Z1 Publish (data model §3.10 "Publication boundary"): both partners' snapshots at once, on the draft's versions. The
 // database refuses a birthday guests could narrow to under 14 dates unless its slot is in consent or the animal is
@@ -15,5 +21,13 @@ export async function POST(request: NextRequest) {
     || new Set(consent).size !== consent.length || !isUuid(request_id)) {
     return answer(null, 400);
   }
-  return zodiacAnswer(await auth.rpc("owner_zodiac_publish", { versions, consent, request_id }));
+  const read = await auth.rpc("owner_zodiac");
+  if (read.error) return zodiacAnswer(read);
+  const skies: Record<number, BirthSky> = {};
+  for (const p of (read.data?.partners ?? []) as { slot: number; enc: string | null; key_id?: string; birth_sky?: unknown }[]) {
+    if (!p.enc || !p.key_id || p.birth_sky) continue;
+    const birth = open(Buffer.from(p.enc.slice(2), "hex"), p.key_id, read.data.page_id, p.slot); // enc is "\x…" hex
+    if (birth) skies[p.slot] = sky(birth);
+  }
+  return zodiacAnswer(await auth.rpc("owner_zodiac_publish", { versions, consent, request_id, skies }));
 }
