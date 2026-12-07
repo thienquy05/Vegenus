@@ -226,32 +226,13 @@
   --gs: 0.85;
   --go: 0.7;
 }
-/* PRD Q70 (T4.6 step 2): the three transitions under comparison, at rest invisible; each runs once per route interval
-   (guest-app.tsx `q70`). Positions come from transforms only. */
-.ground > b {
+/* PRD Q70 04 Motif Relay: one theme object carried from the section left to the section reached (guest-app.tsx
+   `runRelay`), at rest invisible. Positions come from transforms only. */
+.ground > [data-fx="relay"] {
   position: absolute;
   left: 0;
   top: 0;
   opacity: 0;
-}
-/* 01 Chapter Rail: one station per section on the way, joined by a line; the track slides through them. */
-.ground > [data-fx="rail"] {
-  width: 200vw;
-  height: 100%;
-  background:
-    radial-gradient(circle at 50% 38%, var(--fx-fill) 0 16vmin, transparent 16.5vmin) 0 0 / 100vw 100% repeat-x,
-    linear-gradient(transparent calc(38% - 1px), var(--fx-line) calc(38% - 1px) calc(38% + 1px), transparent calc(38% + 1px));
-}
-/* 02 Fan Portal: a doorway ring opening from the menu button. */
-.ground > [data-fx="portal"] {
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  border: 2px solid var(--fx-line);
-  background: radial-gradient(closest-side, transparent 55%, var(--fx-fill));
-}
-/* 04 Motif Relay: one theme object carried from the section left to the section reached. */
-.ground > [data-fx="relay"] {
   width: 88px;
   height: 88px;
   border-radius: 50%;

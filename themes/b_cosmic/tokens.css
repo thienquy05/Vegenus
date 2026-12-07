@@ -81,7 +81,7 @@
   --ground-1: rgb(143 160 255 / 6%);
   --ground-2: rgb(255 230 168 / 12%);
   --ground-3: rgb(143 160 255 / 14%);
-  /* PRD Q70 transitions (T4.6 step 2): a navy disc and line (--bg), darker than the glow it passes; passes the same stacked contrast check. */
+  /* PRD Q70 Motif Relay (T4.6 step 2): a navy disc and line (--bg), darker than the glow it passes; passes the same stacked contrast check. */
   --fx-fill: rgb(10 14 46 / 50%);
   --fx-line: rgb(10 14 46 / 30%);
   --ease: ease-in-out;

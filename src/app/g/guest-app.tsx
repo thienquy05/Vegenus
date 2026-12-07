@@ -88,47 +88,21 @@ class NoScene extends Component<{ children: ReactNode; onFail: () => void }, { f
 }
 const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-// PRD Q70 (T4.6 step 2): the three shortlisted section transitions, built side by side for the owner's comparison on real
-// phones; the two not chosen are removed at the end of T4.6. `?q70=rail|portal|relay` picks one for the visit (the device
-// stores nothing); 04 Motif Relay, the owner's lean, by default. Each is decor in the background layer, run once per
-// route interval and never delaying it. Caps from the comparison boards (canvas page 16), far and neighbouring sections,
-// scaled by the theme's pace (--dur-route against A's 480 ms).
-type Q70 = "rail" | "portal" | "relay";
-const CAP: Record<Q70, [number, number]> = { rail: [900, 540], portal: [640, 480], relay: [560, 440] };
-const readQ70 = (): Q70 => {
-  const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("q70");
-  return asked === "rail" || asked === "portal" ? asked : "relay";
-};
+// PRD Q70: 04 Motif Relay (owner, 2026-12-06, after comparing 01 Chapter Rail and 02 Fan Portal on the T4.6 build): one
+// object in the background layer carried from the origin's motif (or heading) to where the destination's will rest, run
+// once per route interval and never delaying it. Caps from the comparison boards (canvas page 16), far and neighbouring
+// sections, scaled by the theme's pace (--dur-route against A's 480 ms).
+const CAP: [number, number] = [560, 440];
 type Trip = { stops: number; from: DOMRect | null }; // sections on the way, both ends included; where the origin was drawn
 const anchorOf = () => (document.querySelector("main [data-motif]") ?? document.querySelector("main h1"))?.getBoundingClientRect() ?? null;
-function runQ70(kind: Q70, el: HTMLElement, trip: Trip, to: DOMRect | null, button: DOMRect | null) {
-  const duration = (CAP[kind][trip.stops > 2 ? 0 : 1] * msOf("--dur-route")) / 480;
+function runRelay(el: HTMLElement, trip: Trip, to: DOMRect | null) {
+  const duration = (CAP[trip.stops > 2 ? 0 : 1] * msOf("--dur-route")) / 480;
   el.getAnimations().forEach((a) => a.cancel());
   // The background is hidden (a narrow screen, the Zodiac night panel): nothing to show, nothing to hold the interval.
   if (!el.getClientRects().length || getComputedStyle(el).visibility === "hidden") return null;
-  if (kind === "rail") {
-    // Two stations wide whatever the trip: each hop slides one along, then jumps back to an identical station unseen.
-    const n = trip.stops;
-    const x = (k: number) => `translateX(${-k * innerWidth}px)`;
-    const span = 0.81 / (n - 1);
-    const frames: Keyframe[] = [{ transform: x(0), opacity: 0, offset: 0 }, { transform: x(0), opacity: 1, offset: 0.1 }];
-    for (let k = 1; k < n; k++) {
-      const arrived = 0.1 + span * k - (k < n - 1 ? span / 3 : 0); // move, then hold at a station
-      frames.push({ transform: x(1), offset: arrived });
-      if (k < n - 1) frames.push({ transform: x(0), offset: arrived }, { transform: x(0), offset: 0.1 + span * k });
-    }
-    frames.at(-1)!.opacity = 1;
-    frames.push({ transform: x(1), opacity: 0, offset: 1 });
-    return el.animate(frames.map((f) => ({ easing: "cubic-bezier(.45,0,.55,1)", ...f })), { duration });
-  }
   const size = el.offsetWidth;
   const at = (r: DOMRect | null, scale: number) =>
     `translate(${(r ? r.x + r.width / 2 : innerWidth / 2) - size / 2}px, ${(r ? r.y + r.height / 2 : innerHeight / 2) - size / 2}px) scale(${scale})`;
-  const easing = "cubic-bezier(.22,1,.36,1)";
-  if (kind === "portal") {
-    const wide = (2 * Math.hypot(innerWidth, innerHeight)) / size;
-    return el.animate([{ transform: at(button, 0.18), opacity: 0 }, { transform: at(button, 0.65), opacity: 0.8, offset: 0.25 }, { transform: at(button, wide), opacity: 0 }], { duration, easing });
-  }
   const fit = (r: DOMRect | null) => Math.min(2.5, Math.max(0.4, (r?.width ?? size) / size));
   const [s0, s1] = [fit(trip.from), fit(to)];
   const mid = `translate(${innerWidth * 0.45 - size / 2}px, ${innerHeight * 0.08 - size / 2}px) scale(0.85)`;
@@ -140,7 +114,7 @@ function runQ70(kind: Q70, el: HTMLElement, trip: Trip, to: DOMRect | null, butt
       { transform: at(to, s1), opacity: 1, offset: 0.82 },
       { transform: at(to, s1), opacity: 0 },
     ],
-    { duration, easing },
+    { duration, easing: "cubic-bezier(.22,1,.36,1)" },
   );
 }
 
@@ -200,9 +174,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [folding, setFolding] = useState(false);
   const [routing, setRouting] = useState(0);
   const fade = useRef<Animation | null>(null);
-  const [q70] = useState(readQ70);
   const trip = useRef<Trip>({ stops: 2, from: null });
-  const effect = useRef<Animation | null>(null); // the Q70 transition running
+  const effect = useRef<Animation | null>(null); // the relay (Q70) running
   const quiet = useRef(false); // the route's own focus move, which does not settle its interval
   const [settingsOpen, setSettingsOpen] = useState(false);
   // T3.6b: the account sheet (G21-G25, Account) and the G8 row that opened it (null: the menu).
@@ -518,8 +491,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     returning.forEach((a, i) => (a.currentTime = was[i] ?? 0));
     const run = main.animate([start, { ...start, offset: 0.2 }, { opacity: "1", transform: "none" }], { duration: msOf("--dur-route"), easing: token("--ease-route") || "ease-out" });
     fade.current = run;
-    const decor = shell.current?.querySelector<HTMLElement>(`[data-fx="${q70}"]`);
-    const fx = decor ? runQ70(q70, decor, trip.current, to, menuButton.current?.getBoundingClientRect() ?? null) : null;
+    const decor = shell.current?.querySelector<HTMLElement>('[data-fx="relay"]');
+    const fx = decor ? runRelay(decor, trip.current, to) : null;
     effect.current = fx;
     // The interval lasts until the content and the transition have both arrived (a far rail outlasts the route), so
     // the settle listeners and the resting stage stay for the whole of it.
@@ -546,7 +519,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       removeEventListener("focusin", focused, { capture: true });
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [routing, q70]);
+  }, [routing]);
 
   // Static or Reduce motion arriving mid-way (a live toggle, a downgrade) settles everything at once (§6).
   useEffect(() => {
@@ -704,8 +677,6 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         <i />
         <i />
         <i />
-        <b data-fx="rail" />
-        <b data-fx="portal" />
         <b data-fx="relay" />
       </div>
       {mode === "page" && (

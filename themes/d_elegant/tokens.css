@@ -75,7 +75,7 @@
   --ground-1: rgb(26 26 26 / 3%);
   --ground-2: rgb(26 26 26 / 5%);
   --ground-3: rgb(179 64 42 / 6%);
-  /* PRD Q70 transitions (T4.6 step 2): a gold disc (--line-gold) and an ink line (--line), both very faint; passes the same stacked contrast check. */
+  /* PRD Q70 Motif Relay (T4.6 step 2): a gold disc (--line-gold) and an ink line (--line), both very faint; passes the same stacked contrast check. */
   --fx-fill: rgb(146 113 50 / 6%);
   --fx-line: rgb(26 26 26 / 4%);
   --ease: ease-out;

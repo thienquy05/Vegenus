@@ -75,7 +75,7 @@
   --ground-2: rgb(255 156 191 / 3%);
   --ground-3: rgb(255 156 191 / 4%);
   --ground-4: rgb(255 217 230 / 2%);
-  /* PRD Q70 transitions (T4.6 step 2): a plum disc and line (--bg); passes the same stacked contrast check. */
+  /* PRD Q70 Motif Relay (T4.6 step 2): a plum disc and line (--bg); passes the same stacked contrast check. */
   --fx-fill: rgb(36 18 58 / 50%);
   --fx-line: rgb(36 18 58 / 30%);
   --ease: ease-in-out;

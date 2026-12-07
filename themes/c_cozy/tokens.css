@@ -75,7 +75,7 @@
   --ground-2: rgb(46 107 58 / 10%);
   --ground-3: rgb(185 85 58 / 10%);
   --ground-4: rgb(233 207 174 / 60%);
-  /* PRD Q70 transitions (T4.6 step 2): a paper-white disc (--surface) and a terracotta line (--accent); passes the same stacked contrast check. */
+  /* PRD Q70 Motif Relay (T4.6 step 2): a paper-white disc (--surface) and a terracotta line (--accent); passes the same stacked contrast check. */
   --fx-fill: rgb(255 255 255 / 24%);
   --fx-line: rgb(185 85 58 / 12%);
   --ease: ease-in-out;

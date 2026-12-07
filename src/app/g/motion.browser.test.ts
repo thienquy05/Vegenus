@@ -150,9 +150,10 @@ test.each(THEMES)("%s: the background shapes use the theme's colours and keep te
   };
   const kids = [...ground().children];
   const layers = kids.filter((el) => !el.hasAttribute("data-fx")).flatMap(colours);
-  // T4.6 step 2: the Q70 transition objects live in the same layer; one runs at a time, over any of the shapes.
+  // T4.6 step 2: the Q70 relay lives in the same layer and passes over any of the shapes (owner, 2026-12-06: Rail and
+  // Portal removed, so it is the only transition object there).
   const effects = kids.filter((el) => el.hasAttribute("data-fx")).map(colours);
-  expect(effects.length, "the three Q70 transitions").toBe(3);
+  expect(effects.length, "the relay alone").toBe(1);
   expect(layers.length).toBeGreaterThan(0);
   for (const c of [...layers, ...effects.flat()]) expect(palette.some((p) => p.r === c.r && p.g === c.g && p.b === c.b), `${JSON.stringify(c)} is a theme colour`).toBe(true);
   // Review (T4.6): shapes may overlap on some screen, so every combination of them, stacked, is checked.
@@ -419,16 +420,15 @@ test("a menu opened by a plain click mid-interval keeps the fan's motion", async
   expect(nav()!.getAnimations({ subtree: true }).some((a) => a.playState === "running"), "the fan is moving").toBe(true);
 });
 
-// T4.6 step 2 (PRD Q70): the three shortlisted section transitions, built side by side for the owner's comparison on real
-// phones: 01 Chapter Rail, 02 Fan Portal, 04 Motif Relay (the default, the owner's lean). `?q70=rail|portal|relay` on the
-// address picks one for the visit; nothing is stored. Each is decor in the background layer, run once per route interval
-// and never delaying it. Its cap comes from the comparison boards (canvas page 16), scaled by the theme's --dur-route.
+// T4.6 step 2 (PRD Q70): 04 Motif Relay, the owner's choice after comparing it with 01 Chapter Rail and 02 Fan Portal on
+// the build (2026-12-06; those two are removed). Decor in the background layer, run once per route interval and never
+// delaying it. Its cap comes from the comparison boards (canvas page 16), scaled by the theme's --dur-route.
 const fx = (name: string) => host.querySelector<HTMLElement>(`[data-fx="${name}"]`)!;
 const running = (name: string) => anims(fx(name)).filter((a) => a.playState === "running");
 const centre = (r: DOMRect) => [r.x + r.width / 2, r.y + r.height / 2];
 const frameOf = (a: Animation, i: number) => (a.effect as KeyframeEffect).getKeyframes().at(i)!;
 
-test("Q70 04 Motif Relay (default): one theme object travels from Home's motif to the destination's band, then fades", async () => {
+test("Q70 04 Motif Relay: one theme object travels from Home's motif to the destination's band, then fades", async () => {
   mount({}, "a_dreamy", FAN); // the fan, so the card steps back and comes back during the interval
   await ready();
   await userEvent.click(menu());
@@ -439,8 +439,6 @@ test("Q70 04 Motif Relay (default): one theme object travels from Home's motif t
   await frame();
   const card = main().parentElement!;
   expect(anims(card).length, "measuring left the card's return running").toBeGreaterThan(0);
-  expect(running("rail")).toHaveLength(0);
-  expect(running("portal")).toHaveLength(0);
   const [relay] = running("relay");
   expect(relay, "the relay runs").toBeTruthy();
   expect(relay.effect!.getComputedTiming().duration, "neighbours in the menu: the short cap").toBe(440);
@@ -459,47 +457,22 @@ test("Q70 04 Motif Relay (default): one theme object travels from Home's motif t
   expect(frameOf(relay, -1).opacity).toBe("0");
 });
 
-test("Q70 01 Chapter Rail: Home to Together passes Memories, one station each; the choice holds after the address changes", async () => {
-  mount({}, "a_dreamy", SUMMARY.sections, "?q70=rail");
-  await ready();
-  await choose("Together");
-  await frame();
-  expect(running("relay")).toHaveLength(0);
-  const [rail] = running("rail");
-  expect(rail, "the rail runs").toBeTruthy();
-  expect(rail.effect!.getComputedTiming().duration).toBe(900);
-  // Review: two stations wide whatever the trip (phone memory); each hop slides one along, then jumps back unseen.
-  expect(fx("rail").offsetWidth, "two stations").toBe(2 * innerWidth);
-  const xs = (rail.effect as KeyframeEffect).getKeyframes().map((f) => Math.round(new DOMMatrix(String(f.transform)).m41));
-  expect(xs.filter((x, i) => x === -innerWidth && xs[i + 1] !== -innerWidth), "two hops: Memories, then Together").toHaveLength(2);
-  expect(xs.at(-1), "ends on the arrival").toBe(-innerWidth);
-  rail.finish();
-  expect(location.search, "the address no longer carries the choice").toBe("");
-  await choose("Wishes");
-  await frame();
-  const [next] = running("rail");
-  expect(next, "still the rail").toBeTruthy();
-  expect(next.effect!.getComputedTiming().duration, "neighbours: the short cap").toBe(540);
+test("Q70 decided: Chapter Rail and Fan Portal are gone; their old addresses run the relay", async () => {
+  for (const asked of ["?q70=rail", "?q70=portal"]) {
+    mount({}, "a_dreamy", FAN, asked);
+    await ready();
+    expect([...ground().querySelectorAll("[data-fx]")].map((el) => el.getAttribute("data-fx")), asked).toEqual(["relay"]);
+    await choose("Memories");
+    await frame();
+    expect(running("relay"), asked).toHaveLength(1);
+    root?.unmount();
+    host.remove();
+    localStorage.clear();
+  }
 });
 
-test("Q70 02 Fan Portal: a doorway ring opens from the menu button", async () => {
-  mount({}, "a_dreamy", FAN, "?q70=portal");
-  await ready();
-  const [mx, my] = centre(menu().getBoundingClientRect());
-  await choose("Memories");
-  await frame();
-  const [portal] = running("portal");
-  expect(portal, "the portal runs").toBeTruthy();
-  expect(running("relay")).toHaveLength(0);
-  expect(portal.effect!.getComputedTiming().duration).toBe(480);
-  const m = new DOMMatrix(String(frameOf(portal, 0).transform));
-  const size = fx("portal").offsetWidth;
-  expect(m.m41 + size / 2).toBeCloseTo(mx, 0);
-  expect(m.m42 + size / 2).toBeCloseTo(my, 0);
-});
-
-test("Q70: an unknown choice falls back to the relay; the theme's pace scales the cap; a tap settles the transition", async () => {
-  mount({}, "d_elegant", FAN, "?q70=folio");
+test("Q70: the theme's pace scales the relay's cap; a tap settles it", async () => {
+  mount({}, "d_elegant", FAN);
   await ready();
   await choose("Memories");
   await frame();
@@ -509,17 +482,17 @@ test("Q70: an unknown choice falls back to the relay; the theme's pace scales th
   await expect.poll(() => relay.playState, { timeout: 150 }).toBe("finished");
 });
 
-test("Q70 review: a transition longer than the route keeps the interval (and the resting stage) until it ends, and a tap still settles it", async () => {
-  mount({}, "a_dreamy", FAN, "?q70=rail");
+test("Q70 review: a relay longer than the route keeps the interval (and the resting stage) until it ends, and a tap still settles it", async () => {
+  mount({}, "a_dreamy", FAN);
   await ready();
-  await choose("Wishes"); // Home to Wishes passes Memories: the far cap, 900 ms against A's 480 ms route
+  await choose("Wishes"); // Home to Wishes passes Memories: the far cap, 560 ms against A's 480 ms route
   await frame();
-  expect(running("rail")[0].effect!.getComputedTiming().duration).toBe(900);
+  expect(running("relay")[0].effect!.getComputedTiming().duration).toBe(560);
   await expect.poll(() => anims(main()).length, { timeout: 2000 }).toBe(0); // the content has arrived
-  expect(running("rail"), "the rail is still on its way").toHaveLength(1);
+  expect(running("relay"), "the relay is still on its way").toHaveLength(1);
   expect(document.documentElement.dataset.card, "the stage keeps resting under it").toBe("moved");
   document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-  expect(running("rail")).toHaveLength(0);
+  expect(running("relay")).toHaveLength(0);
   await expect.poll(() => document.documentElement.dataset.card).toBeUndefined();
 });
 
@@ -534,12 +507,12 @@ test("Q70 review: below 360 px, where the background is hidden, no transition ru
 });
 
 test("Q70 re-review: on the way to the Zodiac night panel, where the background is hidden, no transition runs or holds the interval", async () => {
-  mount({}, "a_dreamy", SUMMARY.sections, "?q70=rail");
+  mount({}, "a_dreamy", SUMMARY.sections);
   await ready();
-  await choose("Zodiac"); // far: the rail's 900 ms would outlast A's 480 ms route
+  await choose("Zodiac"); // far: the relay's 560 ms would outlast A's 480 ms route
   await frame();
   expect(main().getAnimations().length, "the interval itself still runs").toBeGreaterThan(0);
-  expect(anims(fx("rail"))).toHaveLength(0);
+  expect(anims(fx("relay"))).toHaveLength(0);
 });
 
 // T4.6 step 3 (guest motion §2.1, §4; tests §9 3, 4, 7): grouped reveals, the G2 → G3 handoff and its return, the
