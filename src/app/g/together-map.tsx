@@ -1,8 +1,9 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CopyKey } from "./copy";
 import s from "./guest.module.css";
+import { IMPACT, land, NARROW, type Intro } from "./landing";
 import { NoLive, Scene } from "./motif";
 import { ART, type ArtTheme } from "./together-art";
 
@@ -54,9 +55,29 @@ export function routeOf(points: Pin[], selected: string | null) {
 // The face with the route filled into its own dashed path, so it lies under the pins in the theme's route colour.
 export const faceWith = (k: ArtTheme, route: string) => ART[k].face.replace('<path d="{{ routeD }}"', `<path data-route="" d="${route}"`);
 
-export function TogetherMap({ pins, selected, t, onPick }: { pins: Pin[]; selected: string | null; t: T; onPick: (id: string) => void }) {
+// intro: Together's signature entrance due on this visit (guest motion §10.1), decided by the first read that answers
+// (`read`): it starts only if that read worked, never later; `onIntro` when it starts (the replay flags, §10.1.4).
+type Props = { pins: Pin[]; selected: string | null; t: T; onPick: (id: string) => void; intro?: Intro | null; read?: "loading" | "ready" | "error"; onIntro?: () => void };
+export function TogetherMap({ pins, selected, t, onPick, intro, read, onIntro }: Props) {
   const { theme, mode } = useContext(Scene);
   const box = useRef<HTMLDivElement>(null);
+  const [landing, setLanding] = useState<{ kind: Intro; effects: boolean } | null>(null);
+  const due = useRef(true);
+  const skip = useRef<HTMLButtonElement>(null);
+  const skipped = useRef(false); // Skip pressed (pointer, keyboard or a screen reader's click): focus goes to the heading
+  // Not while nobody can see it (a hidden tab, the menu or a sheet open), nor on an empty map: the welcome is kept.
+  const unseen = () => document.hidden || !!document.querySelector("dialog[open], #guest-nav:not([aria-hidden])");
+  const start = useEffectEvent(() => {
+    if (!intro || mode !== "page" || !pins.length || unseen()) return;
+    onIntro?.();
+    setLanding({ kind: intro, effects: intro === "full" && !matchMedia(NARROW).matches });
+  });
+  useLayoutEffect(() => {
+    if (!due.current || read === "loading") return;
+    due.current = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, when the first read answers: the entrance's start
+    if (read !== "error") start();
+  }, [read]);
 
   const [steps, setSteps] = useState(0); // 45° turns to the right; the live map turns the short way between them
   const [said, setSaid] = useState("");
@@ -66,13 +87,54 @@ export function TogetherMap({ pins, selected, t, onPick }: { pins: Pin[]; select
   // Back to front by depth; the open place last, so it stands in front.
   const ordered = points.toSorted((a, b) => Number(a.id === selected) - Number(b.id === selected) || a.y - b.y);
   const scale = headScale(points.length);
+  // §10.1.5: the entrance runs once, settled at once by a tap, a key, focus moved (not onto Skip) or a hidden tab; a
+  // drop to Static settles it from the shell. At rest everything is released, and Skip with focus hands it to the heading.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!landing || !el) return;
+    const html = document.documentElement;
+    html.dataset.landing = "together";
+    const button = skip.current; // always rendered in Page mode
+    const runs = land(el, k, landing.kind, pins.slice(0, 4).map((p) => p.id));
+    let live = true;
+    skipped.current = false;
+    // A press on Skip keeps focus where it is (no mousedown focus on a button about to hide) and hands it to the heading.
+    const settle = (event?: Event) => {
+      if (event?.type === "pointerdown" && skip.current?.contains(event.target as Node)) {
+        skipped.current = true;
+        event.preventDefault();
+      }
+      runs.forEach((a) => a.finish());
+    };
+    const focused = (event: FocusEvent) => event.target !== skip.current && settle();
+    const hidden = () => document.hidden && settle();
+    for (const name of ["pointerdown", "keydown"]) addEventListener(name, settle, { capture: true });
+    addEventListener("focusin", focused, { capture: true });
+    document.addEventListener("visibilitychange", hidden);
+    Promise.all(runs.map((a) => a.finished)).then(() => {
+      if (!live) return;
+      if (skipped.current || document.activeElement === skip.current) el.parentElement?.querySelector<HTMLElement>("h1")?.focus();
+      setLanding(null);
+    }, () => {});
+    return () => {
+      live = false;
+      for (const name of ["pointerdown", "keydown"]) removeEventListener(name, settle, { capture: true });
+      removeEventListener("focusin", focused, { capture: true });
+      document.removeEventListener("visibilitychange", hidden);
+      runs.forEach((a) => a.cancel());
+      delete html.dataset.landing;
+      // An engine that still focuses Skip on a press it was told to skip: Skip is about to hide, so the heading takes it.
+      if (button && document.activeElement === button) el.parentElement?.querySelector<HTMLElement>("h1")?.focus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the theme and pins at its start; G8 or a tap settles it first
+  }, [landing]);
   const turn = (by: number) => {
     setSteps(steps + by);
     setSaid(t("together.angle", { n: ((((steps + by) * 45) % 360) + 360) % 360 }));
   };
   return (
     <>
-      <div ref={box} className={s.map} data-map="" data-theme={theme} aria-hidden="true">
+      <div ref={box} className={s.map} data-map="" data-theme={theme} data-landing={landing ? "" : undefined} aria-hidden="true">
         {/* The whole 480 × 560 drawing with a margin: C and D draw from y 14 and A to y 512, so no art is cut off. */}
         <svg className={s.still} viewBox="-10 -10 500 580" focusable="false">
           {/* Constant approved markup from together-art.ts; the only inserted value is the route, built from numbers. */}
@@ -83,16 +145,26 @@ export function TogetherMap({ pins, selected, t, onPick }: { pins: Pin[]; select
             return (
               <g key={p.id} data-pin={p.id} data-selected={open ? "" : undefined} transform={`translate(${p.x} ${p.y})`}>
                 <ellipse rx={open ? 10 : 7} ry="4" fill={ink} opacity=".5" />
-                <g data-head="" transform={`scale(${scale})`}>
-                  <path d={`M0 0V-${height}`} stroke={ink} strokeWidth={open ? 4 : 2.5} />
-                  <g transform={`translate(0 -${height})`} stroke={ink} strokeWidth="2" fill={fill}>
-                    {EMBLEM[k]}
+                <g data-ornament="">
+                  <g data-head="" transform={`scale(${scale})`}>
+                    <path d={`M0 0V-${height}`} stroke={ink} strokeWidth={open ? 4 : 2.5} />
+                    <g transform={`translate(0 -${height})`} stroke={ink} strokeWidth="2" fill={fill}>
+                      {EMBLEM[k]}
+                    </g>
                   </g>
                 </g>
               </g>
             );
           })}
         </svg>
+        {landing && <i className={s.mapShadow} data-shadow="" />}
+        {landing?.effects && (
+          <div className={s.impact} data-impact="">
+            {IMPACT[k].map((part, i) => (
+              <i key={i} style={part.style} />
+            ))}
+          </div>
+        )}
         {mode === "page" && (
           <NoLive key={theme}>
             <LiveMap k={k} pins={pins} selected={selected} steps={steps} box={box} onPick={onPick} />
@@ -106,6 +178,19 @@ export function TogetherMap({ pins, selected, t, onPick }: { pins: Pin[]; select
           </button>
           <button type="button" className={s.secondary} aria-label={t("together.right")} onClick={() => turn(1)}>
             <svg viewBox="-12 -12 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M-7 1A7 7 0 1 0-4.9-5M-8-8V-3H-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" transform="scale(-1 1)" /></svg>
+          </button>
+          {/* Its box stays, hidden, outside the full entrance, so Skip coming and going never moves the places below. */}
+          <button
+            ref={skip}
+            type="button"
+            className={s.secondary}
+            style={landing?.kind === "full" ? undefined : { visibility: "hidden" }}
+            onClick={() => {
+              skipped.current = true;
+              box.current?.getAnimations({ subtree: true }).forEach((a) => a.finish());
+            }}
+          >
+            {t("together.skip")}
           </button>
           <span id="map-angle" className={s.visuallyHidden} role="status">
             {said}

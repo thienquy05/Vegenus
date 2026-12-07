@@ -109,7 +109,7 @@ afterEach(() => {
   delete (navigator as { onLine?: boolean }).onLine;
   delete (navigator as { languages?: readonly string[] }).languages;
   delete (navigator as { connection?: unknown }).connection;
-  document.documentElement.style.removeProperty("--dur-slow");
+  document.documentElement.style.removeProperty("--dur-menu");
 });
 const phone = (...languages: string[]) => Object.defineProperty(navigator, "languages", { configurable: true, get: () => languages });
 const text = () => host.textContent ?? "";
@@ -220,7 +220,7 @@ test("the menu: enabled sections and Settings, focus on the first item, the page
   expect(host.querySelector("main")?.closest("[inert]")).toBeTruthy();
   await userEvent.keyboard("{Escape}");
   expect(menu().getAttribute("aria-expanded")).toBe("false");
-  expect(host.querySelector("[inert]")).toBeNull();
+  expect(host.querySelector("main")?.closest("[inert]"), "the page is usable at once (the fan folds back inert, T4.6)").toBeNull();
   expect(document.activeElement).toBe(menu());
 });
 
@@ -576,7 +576,7 @@ test.each([
 
 test("Static (guest motion: 0 ms) turns off transitions like Reduce motion, without changing layout", async () => {
   working3d();
-  document.documentElement.style.setProperty("--dur-slow", "300ms"); // pinned, so the check does not depend on the theme
+  document.documentElement.style.setProperty("--dur-menu", "300ms"); // pinned, so the check does not depend on the theme
   const stepBack = () => getComputedStyle(host.querySelector("main")!.parentElement!).transitionDuration;
   localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
   serve();
@@ -631,7 +631,7 @@ test("the WebGL 2 probe runs after the page's content is on screen", async () =>
   const seen = modesSeen();
   serve();
   mount();
-  await expect.poll(() => seen).toContain("page");
+  await expect.poll(() => seen, { timeout: 3000 }).toContain("page"); // the probe waits up to 2 s for idle; a loaded run outlasts 1 s
   expect(contentShown.length).toBeGreaterThan(0);
   expect(contentShown.every(Boolean)).toBe(true);
 });
@@ -808,6 +808,7 @@ test("the open menu never overlaps two items: five items (with Sign in, T3.6b) f
   await expect.poll(() => menu()).toBeTruthy();
   await userEvent.click(menu());
   await expect.poll(() => host.querySelectorAll("#guest-nav li").length).toBe(5);
+  await Promise.all(host.querySelector("#guest-nav")!.getAnimations({ subtree: true }).map((a) => a.finished)); // in place (T4.6)
   const parts = [...host.querySelectorAll("#guest-nav li")].map((li) => [...li.querySelectorAll("span")].map((x) => x.getBoundingClientRect()));
   const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   const overlaps = parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => a.some((x) => b.some((y) => hit(x, y)))));
@@ -952,7 +953,7 @@ test("G8: the Theme group follows Language, applies and saves at once, and the s
   await expect.poll(() => menu()).toBeTruthy();
   await userEvent.click(menu());
   await userEvent.click(item("Settings"));
-  expect([...prompt()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["Language", "Theme", "View", "Menu corner"]);
+  expect([...prompt()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["Language", "Theme", "View", "Intro animations", "Menu corner"]);
   expect(radio("c_cozy").checked).toBe(true);
   await userEvent.click(radio("a_dreamy"));
   expect(document.documentElement.dataset.theme).toBe("a_dreamy");
@@ -1468,7 +1469,8 @@ test("G3 review: Play video can be tried again after its signing failed", async 
   await expect.poll(() => host.querySelector("main video")?.getAttribute("src")).toBe("/v.mp4");
 });
 
-test("G3 review: Back to Memories goes back through history; the browser Back from an album focuses the list heading", async () => {
+// T4.6 step 3 (guest motion §4): Back from an album restores the card that opened it (it was the list heading before).
+test("G3 review: Back to Memories goes back through history; the browser Back from an album focuses the card that opened it", async () => {
   serve({ "/api/guest/list": [ok({ items: [ALBUM] })], "/api/guest/item": [ok({ item: ALBUM })] });
   mount({ section: "memories" });
   const push = vi.spyOn(history, "pushState");
@@ -1478,13 +1480,13 @@ test("G3 review: Back to Memories goes back through history; the browser Back fr
   await userEvent.click([...host.querySelectorAll("main a")].find((a) => a.textContent === "Back to Memories")!);
   await expect.poll(() => heading()?.textContent).toBe("Memories");
   expect(push).toHaveBeenCalledTimes(1);
-  await expect.poll(() => document.activeElement).toBe(heading());
   await expect.poll(() => host.querySelector(`a[href="/g/memories/${M1}"]`)).toBeTruthy(); // the list reads its cards again
+  await expect.poll(() => document.activeElement).toBe(host.querySelector(`a[href="/g/memories/${M1}"]`));
   await userEvent.click(host.querySelector(`a[href="/g/memories/${M1}"]`)!);
   await expect.poll(() => heading()?.textContent).toBe("[TRIP]");
   history.back();
   await expect.poll(() => heading()?.textContent).toBe("Memories");
-  await expect.poll(() => document.activeElement).toBe(heading());
+  await expect.poll(() => document.activeElement).toBe(host.querySelector(`a[href="/g/memories/${M1}"]`));
   push.mockRestore();
   history.replaceState(null, "", "/");
 });
@@ -1633,6 +1635,7 @@ test("G6: the daily limit opens the notice with the come-back time; I understand
   await send();
   const notice = () => host.querySelector<HTMLElement>("[role=alertdialog]");
   await expect.poll(() => notice()?.querySelector("h2")?.textContent).toBe("Thank you for your kind wishes");
+  await expect.poll(() => (notice() as HTMLDialogElement).open).toBe(true); // showModal (and its focus) runs in an effect
   expect(notice()!.textContent).toMatch(/Come back at \d{2}:\d{2}/);
   expect(notice()!.textContent).toContain("In 1 h 0 min");
   expect(notice()!.textContent).toContain("People on the same Wi-Fi may share this limit.");
@@ -1734,7 +1737,7 @@ const notice = () => host.querySelector<HTMLElement>("[role=alertdialog]");
 
 test("G6 review: Escape in the notice closes the notice only, back to the kept draft with focus on Send", async () => {
   await hitLimit({ error: "rate_limited", retry_after: 600, shared: false });
-  await expect.poll(() => notice()).toBeTruthy();
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true); // open, not only mounted: showModal runs in an effect
   expect(notice()!.textContent).not.toContain("Wi-Fi");
   expect(notice()!.querySelector("#limit-description")?.textContent).toBe("Your wishes are waiting for approval; come back after this pause to leave a little more kindness.");
   await userEvent.keyboard("{Escape}");
@@ -1745,7 +1748,7 @@ test("G6 review: Escape in the notice closes the notice only, back to the kept d
 
 test("G6 review: a sheet or notice the browser closes itself (a back gesture) leaves the app able to open it again", async () => {
   await hitLimit({ error: "rate_limited", retry_after: 600, shared: false });
-  await expect.poll(() => notice()).toBeTruthy();
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true); // open, not only mounted: showModal runs in an effect
   (notice() as HTMLDialogElement).close();
   await expect.poll(() => notice()).toBeNull();
   expect(sheet()).not.toBeNull();
@@ -1760,7 +1763,7 @@ test("G6 review: View the wishes keeps the draft and its submission id for the n
   await userEvent.fill(field("wish-name"), "[GUEST]");
   await userEvent.fill(field("wish-body"), "[WISH_TEXT]");
   await send();
-  await expect.poll(() => notice()).toBeTruthy();
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true); // open, not only mounted: showModal runs in an effect
   await userEvent.click([...notice()!.querySelectorAll("button")].find((b) => b.textContent === "View the wishes")!);
   expect(sheet()).toBeNull();
   await userEvent.click(wishButton());
@@ -1772,7 +1775,7 @@ test("G6 review: View the wishes keeps the draft and its submission id for the n
 
 test("G6 review: on a shared network the notice never says your wishes are waiting", async () => {
   await hitLimit({ error: "rate_limited", retry_after: 600, shared: true });
-  await expect.poll(() => notice()).toBeTruthy();
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true); // open, not only mounted: showModal runs in an effect
   expect(notice()!.querySelector("#limit-description")?.textContent).toBe("This wish wasn’t sent. Come back after this pause to leave a little more kindness.");
   expect(notice()!.textContent).toContain("People on the same Wi-Fi may share this limit.");
 });
@@ -1859,7 +1862,7 @@ test("G6 review: a limit answer that arrives on the discard question returns foc
   await userEvent.click(inSheet("Close"));
   expect(sheet()!.textContent).toContain("Discard this unsent draft?");
   release();
-  await expect.poll(() => notice()).toBeTruthy();
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true); // open, not only mounted: showModal runs in an effect
   await userEvent.click([...notice()!.querySelectorAll("button")].find((b) => b.textContent === "I understand")!);
   expect(sheet()!.contains(document.activeElement)).toBe(true);
 });

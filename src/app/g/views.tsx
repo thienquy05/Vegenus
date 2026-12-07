@@ -1,12 +1,15 @@
 "use client";
-import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { counter } from "@/lib/home";
 import type { Cred, GuestMediaRef, GuestSummary, GuestVariant } from "@/lib/guest";
 import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
 import p from "../privacy/privacy.module.css";
 import { pickLang, type CopyKey, type Lang } from "./copy";
+import { msOf, token } from "./mode";
 import s from "./guest.module.css";
 import { MotifBox } from "./motif";
+import type { Intro } from "./landing";
+import { Signature, type Family } from "./signature";
 import { TogetherMap } from "./together-map";
 import { requestSignal } from "@/lib/ui";
 
@@ -158,7 +161,7 @@ const altOf = (m: GuestMediaRef, lang: Lang) => pickLang(lang, [[m.lang, m.alt],
 // from a published Home, which shows the fixed notices (Q83) where it has no photo or no note. A future start date
 // shows no counter. Shortcuts are plain links to the enabled sections, opened like the menu does.
 export type Shortcut = { name: "memories" | "together" | "guestbook"; href: string };
-export function HomeView(props: Props & { shortcuts: Shortcut[]; onGo: (name: Shortcut["name"]) => void }) {
+export function HomeView(props: Props & { shortcuts: Shortcut[]; onGo: (name: Shortcut["name"]) => void; intro?: Intro | null; onIntro?: () => void }) {
   const { summary, lang, cred, t, onGone, shortcuts, onGo } = props;
   const word = (key: string, vars?: Record<string, string | number>) => wording(props, key, vars);
   const home = summary.home;
@@ -176,6 +179,7 @@ export function HomeView(props: Props & { shortcuts: Shortcut[]; onGo: (name: Sh
       <header className={s.homeHead}>
         <h1 tabIndex={-1}>{summary.names.filter(Boolean).join(" & ")}</h1>
         {word("home.greeting")}
+        <Signature family="home" intro={props.intro} onIntro={props.onIntro} />
       </header>
       {pick && (
         <figure className={s.stackWrap}>
@@ -289,7 +293,13 @@ const fold = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").replace(/�
 
 // receipt: G7's optional cards (T3.7), given a way to hold the receipt's Back and Esc while they send.
 type Receipt = (onBusy: (busy: boolean) => void) => ReactNode;
-export function ListView(props: Props & { section: "memories" | "together" | "guestbook"; onOpen?: (id: string) => void; receipt?: Receipt }) {
+export function ListView(
+  props: Props & {
+    section: "memories" | "together" | "guestbook"; onOpen?: (id: string) => void; receipt?: Receipt; arrive?: boolean; restore?: { id: string; y: number } | null;
+    intro?: Intro | null; onIntro?: () => void; // the section's signature entrance due on this visit (guest motion §10.1, §10.2)
+    introOf?: (family: Family) => Intro | null; played?: (family: Family) => void; // G6's, decided when it opens (§10.2.2)
+  },
+) {
   const { section, lang, cred, t, onGone, onOpen } = props;
   const word = (key: string, vars?: Record<string, string | number>) => wording(props, key, vars);
   const online = useOnline();
@@ -308,6 +318,7 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
   const firstNew = useRef<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const [writing, setWriting] = useState(false); // G6 open
+  const [formIntro, setFormIntro] = useState<Intro | null>(null);
   const [draft, setDraft] = useState(() => freshDraft(props.summary)); // kept in memory while the sheet is closed by View the wishes
   const wishButton = useRef<HTMLButtonElement>(null);
   const wasWriting = useRef(false);
@@ -318,10 +329,42 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
   }, [writing]);
   const leave = wordText(props, "wishes.button");
 
+  // Guest motion §2.1 and §4 (T4.6 step 3), once per mount, when the first read has answered. Back from a memory puts
+  // the list where it was and focuses the card that opened it (the heading when the card is gone). A menu or shortcut
+  // arrival brings the first three cards in view in after the heading, one stagger apart; everything else is simply
+  // there, and a tap, a key, focus or scrolling settles them. Together's own entrance is T4.6 step 4.
+  const arrive = useRef(props.arrive && !together);
+  const restore = useRef(props.restore);
+  useLayoutEffect(() => {
+    const list = root.current;
+    if (state === "loading" || !list) return;
+    const back = restore.current;
+    restore.current = null;
+    if (back) {
+      const card = document.getElementById(`card-${back.id}`)?.closest("a");
+      if (card) scrollTo(0, back.y);
+      (card ?? list.querySelector<HTMLElement>("h1"))?.focus({ preventScroll: !!card });
+    }
+    if (!arrive.current) return;
+    arrive.current = false;
+    const near = [...list.querySelectorAll<HTMLElement>(`.${s.cards} > li`)].filter((li) => li.getBoundingClientRect().top < innerHeight).slice(0, 3);
+    const [step, from] = [msOf("--delay-stagger"), `translateY(${token("--motion-enter-distance") || "0px"})`];
+    const easing = token("--ease-route") || "ease-out";
+    const runs = near.map((li, i) => li.animate([{ opacity: "0", transform: from }, { opacity: "1", transform: "none" }], { duration: msOf("--dur-reveal"), delay: (i + 1) * step, easing, fill: "backwards" }));
+    if (!runs.length) return;
+    const events = ["pointerdown", "keydown", "focusin", "scroll"];
+    const settle = () => runs.forEach((a) => a.finish());
+    for (const name of events) addEventListener(name, settle, { capture: true });
+    const done = () => events.forEach((name) => removeEventListener(name, settle, { capture: true }));
+    Promise.all(runs.map((a) => a.finished)).then(done, done);
+    return done;
+  }, [state]); // once per mount: the refs say whether it is still due
+
   // G4 (T4.5): the end of the last read window, where Load more continues; reads counts G4 reads so a background
   // re-read answered after a newer read is ignored (MAP.md: superseded responses).
   const end = useRef<Key | null>(null);
   const reads = useRef(0);
+  const told = useRef(false); // §10.1.6: "Map ready. N places." once, when the places are first there
   // A withdrawn place's open sheet closes onto the heading (MAP.md); the page itself stays.
   const withdraw = useEffectEvent((gone: Set<string>) => {
     if (!open || !gone.has(open)) return;
@@ -354,6 +397,10 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
         if (r.refreshed) {
           end.current = r.refreshed.end;
           withdraw(r.refreshed.gone);
+          if (!told.current && r.rows.length) {
+            told.current = true;
+            setAnnounce(r.rows.length === 1 ? t("together.readyOne") : t("together.ready", { n: r.rows.length }));
+          }
         }
         if (wishes && after) {
           // Cleared first, so two loads of the same size are both announced.
@@ -451,10 +498,11 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
     <div className={s.section} ref={root}>
       <header>
         <h1 tabIndex={-1}>{t(`nav.${section}`)}</h1>
+        {!together && <Signature family={section as Family} intro={props.intro} onIntro={props.onIntro} />}
         {!together && <MotifBox kind="band" />}
         {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
         {wishes && (
-          <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => setWriting(true)}>
+          <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => { setFormIntro(props.introOf?.("form") ?? null); setWriting(true); }}>
             {leave?.text ?? t("wish.leave")}
           </button>
         )}
@@ -466,6 +514,9 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
           t={t}
           pins={(rows as Item[]).flatMap((r) => (r.map ? [{ id: r.id, ...r.map, thumb: thumbs[r.media?.find((m) => m.kind === "photo")?.id ?? ""] }] : []))}
           selected={open}
+          intro={props.intro}
+          read={state}
+          onIntro={props.onIntro}
           // A canvas tap opens the same sheet as the card; a place the search hides clears the search, so focus can return.
           onPick={(id) => {
             if (!shown.some((r) => r.id === id)) setQuery("");
@@ -535,6 +586,8 @@ export function ListView(props: Props & { section: "memories" | "together" | "gu
           {...props}
           draft={draft}
           setDraft={setDraft}
+          intro={formIntro}
+          onIntro={() => props.played?.("form")}
           onClose={(keep) => {
             if (!keep) setDraft(freshDraft(props.summary));
             setWriting(false);
@@ -572,7 +625,7 @@ const problemOf = (field: Field, value: string): CopyKey | undefined => {
   return n > FIELDS[field].cap ? FIELDS[field].long : undefined;
 };
 
-function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => void; onClose: (keep: boolean) => void; receipt?: Receipt }) {
+function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => void; onClose: (keep: boolean) => void; receipt?: Receipt; intro?: Intro | null; onIntro?: () => void }) {
   const { summary, lang, cred, t, onGone, draft, setDraft, onClose, receipt } = props;
   const [cardsBusy, setCardsBusy] = useState(false); // G26 sending from the receipt: Back and Esc wait
   const online = useOnline();
@@ -716,6 +769,8 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
           {t("settings.close")}
         </button>
       </div>
+      {/* G6's writing edge by the intro policy; G7's seal on each confirmed wish, outside the flags (§10.2.1). */}
+      {panel === "sent" ? <Signature key="sent" family="sent" intro="full" /> : <Signature key="form" family="form" intro={props.intro} onIntro={props.onIntro} />}
       {panel === "sent" && (
         <>
           <p lang={sentBody?.lang}>{sentBody?.text ?? t("wish.sentBody", { owner })}</p>
@@ -901,6 +956,7 @@ function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: 
   );
 }
 
+const ratio = (photo: { width: number | null; height: number | null }) => `${photo.width ?? 4} / ${photo.height ?? 3}`;
 function MemoryCard({ item, url, onExpired, lang }: { item: Item; url: Record<string, string>; onExpired: () => void; lang: Lang }) {
   const title = pickLang(lang, [[item.lang, item.title], [item.lang_alt, item.title_alt]]);
   const photo = item.media?.find((m) => m.kind === "photo");
@@ -908,8 +964,11 @@ function MemoryCard({ item, url, onExpired, lang }: { item: Item; url: Record<st
   return (
     // The id names the card's link (aria-labelledby): Chromium does not name a link from an article inside it.
     <article className={s.card} id={`card-${item.id}`}>
+      {/* T4.6 step 3 review: the thumbnail's box, from the photo's size, is kept (framed) until its address is signed, so the
+          list's layout is final at once: Back restores the guest's place and nothing shifts when the images arrive. */}
       {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
-      {photo && url[photo.id] && <img className={s.thumb} src={url[photo.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={photo.width ?? undefined} height={photo.height ?? undefined} onError={onExpired} />}
+      {photo && url[photo.id] && <img className={s.thumb} style={{ aspectRatio: ratio(photo) }} src={url[photo.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={photo.width ?? undefined} height={photo.height ?? undefined} onError={onExpired} />}
+      {photo && !url[photo.id] && <div className={`${s.thumb} ${s.thumbWaiting}`} style={{ aspectRatio: ratio(photo) }} />}
       {title && (
         <h2 className={s.cardTitle} lang={title.lang}>
           {title.text}
@@ -997,7 +1056,7 @@ const PER_PAGE = 4; // photos on a photo page after the cover (approved album, p
 // viewer, whose Escape returns focus to that photo. Video and voice are signed only when played (G2 -> G3 rule 2).
 // shortcut: one page at a time at every size and no page-turn effect; the laptop spread and the turn come with the
 // motion work.
-export function AlbumView(props: Props & { id: string; onBack: () => void }) {
+export function AlbumView(props: Props & { id: string; onBack: () => void; intro?: Intro | null; onIntro?: () => void }) {
   const { id, lang, cred, t, onGone, onBack } = props;
   const [item, setItem] = useState<Item | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
@@ -1108,6 +1167,7 @@ export function AlbumView(props: Props & { id: string; onBack: () => void }) {
         <h1 tabIndex={-1} lang={title?.lang}>
           {title?.text}
         </h1>
+        <Signature family="album" intro={props.intro} onIntro={props.onIntro} />
         {item.event_date && item.date_precision && <p className={s.small}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
         {title && title.lang !== lang && <p className={s.small}>{t("detail.original")}</p>}
       </header>

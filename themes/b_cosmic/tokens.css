@@ -21,6 +21,7 @@
   --dur-meteor: 2800ms;
 }
 [data-theme="b_cosmic"] {
+  --map-shadow: #05071a; /* Together's contact shadow while the map lands (guest motion §10.1.3) */
   --text-on-accent: #0a0e2e;
   --accent: #ffe6a8;
   --menu-button-bg: radial-gradient(circle at 35% 30%, #d6e4ff, #5b7cff 45%, #101a63);
@@ -56,6 +57,33 @@
   --radius-pill: 999px;
   --dur-fast: 300ms;
   --dur-slow: 1200ms;
+  /* Guest motion §6 (T4.6): the menu-to-section interval, the menu alone, a nearby group's reveal, its stagger and
+     entrance distance. Static and Reduce motion run none of them. */
+  --dur-route: 560ms;
+  --dur-menu: 360ms;
+  --dur-reveal: 320ms;
+  --delay-stagger: 45ms;
+  --motion-enter-distance: 12px;
+  --ease-route: cubic-bezier(.22,1,.36,1);
+  /* Section signature entrances (guest motion §10.2.1, T4.6 step 5): home, zodiac, memories, album, wishes, form edge, settings. */
+  --dur-intro-home: 960ms;
+  --dur-intro-zodiac: 900ms;
+  --dur-intro-memories: 600ms;
+  --dur-intro-album: 680ms;
+  --dur-intro-wishes: 560ms;
+  --dur-intro-form-edge: 260ms;
+  --dur-intro-settings: 220ms;
+  --ease-settle: cubic-bezier(.22,1,.36,1);
+  --ease-impact-overshoot: cubic-bezier(.34,1.56,.64,1); /* small decorative objects only, scale at most 1.04 */
+  --intro-return-ratio: .40; /* Always's return, opacity only */
+  /* The shared background's shapes (guest motion §5, T4.6), each faint enough that text keeps 4.5:1 over every ground
+     colour, also where shapes overlap (tested): the haze band and orbit line (--line), the stars (--accent-text). */
+  --ground-1: rgb(143 160 255 / 6%);
+  --ground-2: rgb(255 230 168 / 12%);
+  --ground-3: rgb(143 160 255 / 14%);
+  /* PRD Q70 Motif Relay (T4.6 step 2): a navy disc and line (--bg), darker than the glow it passes; passes the same stacked contrast check. */
+  --fx-fill: rgb(10 14 46 / 50%);
+  --fx-line: rgb(10 14 46 / 30%);
   --ease: ease-in-out;
   --ease-enter: ease-out;
   --shadow: none;
