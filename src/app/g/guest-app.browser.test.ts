@@ -1377,7 +1377,7 @@ test("G3: the message falls back to the original language with a note (Q67); the
   // The title fell back too: the note sits under it on the opening page (guest UI §6 "Missing translation").
   expect(heading()?.getAttribute("lang")).toBe("en");
   expect(host.querySelector("main header")?.textContent).toContain("Đang hiển thị ngôn ngữ gốc.");
-  await userEvent.click(button2("Trang sau"));
+  await userEvent.click(button2("Trang tiếp"));
   // One note per screen: the header's already covers the message (T3.3 review).
   expect(host.querySelector("main")?.textContent?.split("Đang hiển thị ngôn ngữ gốc.").length).toBe(2);
   expect([...host.querySelectorAll("main p")].find((p) => p.textContent === "[MESSAGE]")?.getAttribute("lang")).toBe("en");

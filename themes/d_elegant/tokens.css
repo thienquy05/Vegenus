@@ -115,6 +115,8 @@
   --chip-on-fg: #ffffff;
   --seg-on-bg: #b3402a; /* Settings' chosen pill: the accent (its chips are black) */
   --seg-on-fg: #ffffff;
+  --frame-bg: #ffffff; /* G3: the opening photo on a mat */
+  --frame-shadow: 0 0 0 1px #d9d4cc;
 }
 
 @media (prefers-reduced-motion: reduce) {

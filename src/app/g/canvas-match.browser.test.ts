@@ -24,13 +24,13 @@ const SUMMARY: GuestSummary = {
 
 let root: Root | null = null;
 let host: HTMLElement;
-function mount(theme: string, prefs: object = {}, section: Section = "home", items: object[] = [], extra: Partial<GuestSummary> = {}) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ urls: {}, items, entries: items }), { status: 200 })));
+function mount(theme: string, prefs: object = {}, section: Section = "home", items: object[] = [], extra: Partial<GuestSummary> = {}, item?: string) {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ urls: {}, items, entries: items, item: items[0] }), { status: 200 })));
   localStorage.setItem("vegenus_prefs", JSON.stringify({ theme, mode: "static", ...prefs }));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  root.render(createElement(GuestApp, { summary: { ...SUMMARY, ...extra }, section }));
+  root.render(createElement(GuestApp, { summary: { ...SUMMARY, ...extra }, section, item }));
 }
 afterEach(async () => {
   await page.viewport(414, 896);
@@ -191,4 +191,32 @@ test.each(THEMES)("%s: Wishes open with the intro card, then quote cards with a 
   const [words, name] = [card()!.querySelector("p")!, card()!.querySelector("h2, h3")!];
   expect(words.getBoundingClientRect().top, "the words come first").toBeLessThan(name.getBoundingClientRect().top);
   expect(card()!.querySelector("time")?.dateTime).toBe(wish.created_at);
+});
+
+// G3 boards: the back pill sits beside the corner logo; the memory is one page card (date, title, the framed photo, the
+// chapters as rows, a page number); the pager reads Trước / Trang n/m / Tiếp, Tiếp filled.
+test.each(THEMES)("%s: Memory detail is a page card with chapter rows, a back pill and the board's pager", async (theme) => {
+  await page.viewport(390, 844);
+  const id = "00000000-0000-0000-0000-0000000000b1";
+  const photo = (n: number) => ({ id: `00000000-0000-0000-0000-00000000c00${n}`, kind: "photo", width: 800, height: 600, alt: null, alt_alt: null });
+  const album = { id, lang: "vi", title: "[KỶ_NIỆM]", lang_alt: null, title_alt: null, body: "[LỜI_NHẮN]", body_alt: null, event_date: "2024-06-01", date_precision: "day", sort_order: 1, media: [photo(1), photo(2), photo(3)] };
+  mount(theme, { lang: "vi" }, "memories", [album], {}, id);
+  const h1 = () => host.querySelector<HTMLElement>("main h1");
+  await expect.poll(() => h1()?.textContent).toBe("[KỶ_NIỆM]");
+  const card = host.querySelector<HTMLElement>("main [data-album-card]")!;
+  expect(card?.contains(h1()), "the title is on the card").toBe(true);
+  expect(getComputedStyle(card).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  const rows = [...card.querySelectorAll<HTMLButtonElement>("[data-chapters] button")].map((b) => b.textContent);
+  expect(rows).toEqual(["Lời nhắn", "Ảnh · 3"]);
+  const back = [...host.querySelectorAll<HTMLAnchorElement>("main a")].find((a) => a.textContent === "Về Kỷ niệm")!;
+  const box = back.getBoundingClientRect();
+  expect(box.top, "beside the logo").toBeLessThan(80);
+  expect(box.left).toBeGreaterThanOrEqual(64);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const next = host.querySelector<HTMLButtonElement>("button[aria-label='Trang tiếp']")!;
+  expect(next.textContent).toBe("Tiếp");
+  expect(host.querySelector("button[aria-label='Trang trước']")?.textContent).toBe("Trước");
+  expect(getComputedStyle(next).backgroundColor, "Tiếp is filled").not.toBe(getComputedStyle(host.querySelector("button[aria-label='Trang trước']")!).backgroundColor);
+  rows[0] && card.querySelector<HTMLButtonElement>("[data-chapters] button")!.click();
+  await expect.poll(() => host.querySelector("button[aria-controls='album-contents']")?.textContent).toBe("Trang 2/3");
 });

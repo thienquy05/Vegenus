@@ -2434,3 +2434,139 @@
   font-size: 0.75rem;
   font-weight: 600;
 }
+
+/* T4.7 G3 boards: the back pill beside the corner logo; the memory as one page card (date, title, the theme's framed
+   photo, the chapters as rows, a page number at the foot); the pager's Tiếp filled. */
+.album > .back {
+  justify-self: start;
+  gap: var(--space-2);
+  margin: -72px 0 0 72px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  font-weight: 600;
+  text-decoration: none;
+}
+@media (min-width: 768px) {
+  .album > .back {
+    margin-top: -64px;
+  }
+}
+.albumCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 62dvh;
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--card-bg, var(--surface));
+  border: 1px solid var(--card-border, var(--surface-border));
+  box-shadow: var(--card-shadow, none);
+  color: var(--card-text, var(--text));
+}
+.albumCard header h1 {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1.15;
+}
+.albumMeta {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.albumCard .albumMeta,
+.albumCard .small,
+.folio {
+  color: var(--card-muted, var(--text-muted));
+}
+.albumCard .albumPage {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.albumCard .albumPage > .albumPhoto {
+  padding: var(--space-2);
+  background: var(--frame-bg, transparent);
+  box-shadow: var(--frame-shadow, none);
+  transform: rotate(var(--frame-tilt, 0deg));
+}
+.albumCard .albumPage > .albumPhoto img,
+.albumCard .albumPage > .albumPhoto .photoSlot {
+  width: 100%;
+  max-height: 26dvh;
+  object-fit: cover;
+}
+.albumCard .photoSlot {
+  display: grid;
+  place-items: center;
+  background: var(--slot-0, var(--surface-border));
+  color: var(--slot-icon, var(--text-muted));
+}
+.chapterRows {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chapterRows button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid currentColor;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.folio {
+  margin: auto 0 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-style: italic;
+}
+.folio span {
+  display: none;
+}
+:global([data-theme="b_cosmic"]) .folio {
+  font-style: normal;
+  letter-spacing: 0.16em;
+}
+:global([data-theme="b_cosmic"]) .folio span {
+  display: inline;
+}
+:global([data-theme="b_cosmic"]) .folio span::before {
+  content: " / ";
+}
+:global([data-theme="d_elegant"]) .folio::before {
+  content: "Nº ";
+}
+.albumNav {
+  align-items: center;
+}
+.albumNav button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-pill);
+}
+.albumNav button[aria-controls] {
+  justify-self: center;
+}
+.albumNav button:first-child {
+  background: none;
+}
+.albumNav button:last-child {
+  background: var(--chip-on-bg);
+  border-color: var(--chip-on-bg);
+  color: var(--chip-on-fg);
+}

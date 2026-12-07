@@ -375,10 +375,12 @@ function PlayIcon() {
     </svg>
   );
 }
-function ArrowIcon() {
+// The boards' line icons (decor beside a text label): arrows, the back chevron, the pager's drop mark.
+const LINE = { right: "M2 8 H13 M9 4 L13 8 L9 12", left: "M14 8 H3 M7 4 L3 8 L7 12", back: "M10 3 L5 8 L10 13", down: "M4 6 L8 10 L12 6" };
+function LineIcon({ d }: { d: keyof typeof LINE }) {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M2 8 H13 M9 4 L13 8 L9 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={LINE[d]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -727,7 +729,7 @@ export function ListView(
             {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
             <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => { setFormIntro(props.introOf?.("form") ?? null); setWriting(true); }}>
               {leave?.text ?? t("wish.leave")}
-              <ArrowIcon />
+              <LineIcon d="right" />
             </button>
             <p className={s.small}>{t("wishes.original")}</p>
           </div>
@@ -1356,6 +1358,7 @@ export function AlbumView(props: Props & { id: string; onBack: () => void; intro
 
   const back = (
     <a className={s.back} href={`${baseOf(cred)}/memories`} onClick={(event) => { event.preventDefault(); onBack(); }}>
+      <LineIcon d="back" />
       {t("detail.back")}
     </a>
   );
@@ -1405,7 +1408,9 @@ export function AlbumView(props: Props & { id: string; onBack: () => void; intro
           // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it
           <img src={shown[m.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={m.width ?? undefined} height={m.height ?? undefined} onError={reshown} />
         ) : (
-          <span className={s.photoSlot} style={{ aspectRatio: `${m.width ?? 4} / ${m.height ?? 3}` }} />
+          <span className={s.photoSlot} style={{ aspectRatio: `${m.width ?? 4} / ${m.height ?? 3}` }}>
+            <PictureIcon />
+          </span>
         )}
       </button>
     );
@@ -1414,68 +1419,93 @@ export function AlbumView(props: Props & { id: string; onBack: () => void; intro
   return (
     <div className={s.album} ref={root}>
       {back}
-      <header>
-        <h1 tabIndex={-1} lang={title?.lang}>
-          {title?.text}
-        </h1>
-        <Signature family="album" intro={props.intro} onIntro={props.onIntro} />
-        {item.event_date && item.date_precision && <p className={s.small}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
-        {title && title.lang !== lang && <p className={s.small}>{t("detail.original")}</p>}
-      </header>
-      <section className={s.albumPage} aria-label={chapterName[here.k]}>
-        {here.k === "open" && photos[0] && photoButton(photos[0], 0)}
-        {here.k === "msg" && (
-          <>
-            <h2>{t("detail.message")}</h2>
-            {/* One note per screen: the header's, shown on every page, already says it when the title fell back. */}
-            {note && note.lang !== lang && title?.lang === lang && <p className={s.small}>{t("detail.original")}</p>}
-            {note && <p lang={note.lang}>{note.text}</p>}
-            {voice && (
-              <div className={s.voice}>
-                <h3>{t("detail.voice")}</h3>
-                {voiceUrl[voice.id] ? (
-                  <audio controls autoPlay src={voiceUrl[voice.id]} onError={revoice} />
-                ) : (
-                  <button type="button" className={s.secondary} onClick={() => { setPlayVoice(true); retryVoice(); }}>
-                    {t("detail.playVoice")}
+      {/* G3 (T4.7 boards): the memory as one page card, with its page number at the foot. */}
+      <div className={s.albumCard} data-album-card="">
+        <header>
+          {item.event_date && item.date_precision && <p className={s.albumMeta}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
+          <h1 tabIndex={-1} lang={title?.lang}>
+            {title?.text}
+          </h1>
+          <Signature family="album" intro={props.intro} onIntro={props.onIntro} />
+          {title && title.lang !== lang && <p className={s.small}>{t("detail.original")}</p>}
+        </header>
+        <section className={s.albumPage} aria-label={chapterName[here.k]}>
+          {here.k === "open" && photos[0] && photoButton(photos[0], 0)}
+          {/* The opening page lists the other chapters as rows; a row turns to it and focus goes to the page label. */}
+          {here.k === "open" && chapters.length > 1 && (
+            <ul className={s.chapterRows} data-chapters="">
+              {chapters
+                .filter((c) => c.k !== "open")
+                .map((c) => (
+                  <li key={c.k}>
+                    <button type="button" onClick={() => { turn(c.at); label.current?.focus(); }}>
+                      {c.k === "ph" ? `${chapterName.ph} · ${photos.length}` : chapterName[c.k]}
+                      <LineIcon d="right" />
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {here.k === "msg" && (
+            <>
+              <h2>{t("detail.message")}</h2>
+              {/* One note per screen: the header's, shown on every page, already says it when the title fell back. */}
+              {note && note.lang !== lang && title?.lang === lang && <p className={s.small}>{t("detail.original")}</p>}
+              {note && <p lang={note.lang}>{note.text}</p>}
+              {voice && (
+                <div className={s.voice}>
+                  <h3>{t("detail.voice")}</h3>
+                  {voiceUrl[voice.id] ? (
+                    <audio controls autoPlay src={voiceUrl[voice.id]} onError={revoice} />
+                  ) : (
+                    <button type="button" className={s.secondary} onClick={() => { setPlayVoice(true); retryVoice(); }}>
+                      {t("detail.playVoice")}
+                    </button>
+                  )}
+                  {transcript && (
+                    <details>
+                      <summary>{t("detail.transcript")}</summary>
+                      <p lang={transcript.lang}>{transcript.text}</p>
+                    </details>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {here.k === "ph" && <div className={s.albumGrid}>{here.photos.map((m, j) => photoButton(m, here.from + j))}</div>}
+          {here.k === "vid" && video && (
+            <div className={s.video}>
+              {videoUrl[video.id] ? (
+                <video controls autoPlay src={videoUrl[video.id]} poster={poster[video.id]} width={video.width ?? undefined} height={video.height ?? undefined} onError={revideo} />
+              ) : (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
+                  {poster[video.id] && <img src={poster[video.id]} alt="" width={video.width ?? undefined} height={video.height ?? undefined} onError={reposter} />}
+                  <button type="button" className={s.primary} onClick={() => { setPlayVideo(true); retryVideo(); }}>
+                    {t("detail.playVideo")}
                   </button>
-                )}
-                {transcript && (
-                  <details>
-                    <summary>{t("detail.transcript")}</summary>
-                    <p lang={transcript.lang}>{transcript.text}</p>
-                  </details>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        {here.k === "ph" && <div className={s.albumGrid}>{here.photos.map((m, j) => photoButton(m, here.from + j))}</div>}
-        {here.k === "vid" && video && (
-          <div className={s.video}>
-            {videoUrl[video.id] ? (
-              <video controls autoPlay src={videoUrl[video.id]} poster={poster[video.id]} width={video.width ?? undefined} height={video.height ?? undefined} onError={revideo} />
-            ) : (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
-                {poster[video.id] && <img src={poster[video.id]} alt="" width={video.width ?? undefined} height={video.height ?? undefined} onError={reposter} />}
-                <button type="button" className={s.primary} onClick={() => { setPlayVideo(true); retryVideo(); }}>
-                  {t("detail.playVideo")}
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </section>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+        <p className={s.folio} aria-hidden="true">
+          {String(page + 1).padStart(2, "0")}
+          <span>{String(pages.length).padStart(2, "0")}</span>
+        </p>
+      </div>
       <nav className={s.albumNav} aria-label={t("detail.contents")}>
         <button type="button" className={s.secondary} aria-label={t("detail.prev")} aria-disabled={page === 0 || undefined} onClick={() => turn(page - 1)}>
-          ←
+          <LineIcon d="left" />
+          {t("detail.prevShort")}
         </button>
         <button ref={label} type="button" className={s.secondary} aria-expanded={contents} aria-controls="album-contents" onClick={() => setContents((x) => !x)}>
           {t("detail.page", { n: page + 1, total: pages.length })}
+          <LineIcon d="down" />
         </button>
         <button type="button" className={s.secondary} aria-label={t("detail.next")} aria-disabled={page === pages.length - 1 || undefined} onClick={() => turn(page + 1)}>
-          →
+          {t("detail.nextShort")}
+          <LineIcon d="right" />
         </button>
       </nav>
       {contents && (

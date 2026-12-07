@@ -114,6 +114,9 @@
   --card-muted: #6b4430;
   --chip-on-bg: #ffd36b; /* the pressed chip */
   --chip-on-fg: #4a2c1d;
+  --frame-bg: #ffffff; /* G3: the opening photo pinned a little crooked */
+  --frame-shadow: 0 0 0 2px #4a2c1d, 4px 6px 0 #4a2c1d;
+  --frame-tilt: -1.5deg;
 }
 
 @media (prefers-reduced-motion: reduce) {

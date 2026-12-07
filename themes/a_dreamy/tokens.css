@@ -114,6 +114,9 @@
   --chip-on-fg: var(--text-on-accent);
   --panel-bg: rgb(52 26 78 / 82%); /* G5 Wishes panels: the boards' dark glass, not the light photo card */
   --panel-border: rgb(255 255 255 / 22%);
+  --frame-bg: #ffffff; /* G3: the opening photo as a tilted polaroid */
+  --frame-shadow: 0 10px 24px rgb(74 36 89 / 28%);
+  --frame-tilt: 2deg;
 }
 
 @media (prefers-reduced-motion: reduce) {
