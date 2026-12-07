@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { counter } from "@/lib/home";
 import type { Cred, GuestMediaRef, GuestSummary, GuestVariant } from "@/lib/guest";
 import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
@@ -7,7 +7,7 @@ import p from "../privacy/privacy.module.css";
 import { pickLang, type CopyKey, type Lang } from "./copy";
 import { msOf, token } from "./mode";
 import s from "./guest.module.css";
-import { MotifBox } from "./motif";
+import { MotifBox, Scene } from "./motif";
 import type { Intro } from "./landing";
 import { Signature, type Family } from "./signature";
 import { TogetherMap } from "./together-map";
@@ -160,75 +160,231 @@ const altOf = (m: GuestMediaRef, lang: Lang) => pickLang(lang, [[m.lang, m.alt],
 // G1 (screens G1; owner UI "Guest Home states"): the couple title and greeting always; photos, note and counter only
 // from a published Home, which shows the fixed notices (Q83) where it has no photo or no note. A future start date
 // shows no counter. Shortcuts are plain links to the enabled sections, opened like the menu does.
-export type Shortcut = { name: "memories" | "together" | "guestbook"; href: string };
-export function HomeView(props: Props & { shortcuts: Shortcut[]; onGo: (name: Shortcut["name"]) => void; intro?: Intro | null; onIntro?: () => void }) {
-  const { summary, lang, cred, t, onGone, shortcuts, onGo } = props;
-  const word = (key: string, vars?: Record<string, string | number>) => wording(props, key, vars);
+const PILE = 5; // cards drawn in the pile or fan (boards)
+export function HomeView(
+  props: Props & { intro?: Intro | null; onIntro?: () => void },
+) {
+  const { summary, lang, cred, t, onGone } = props;
+  const { theme } = useContext(Scene);
   const home = summary.home;
   const picks = home?.picks ?? [];
-  const { urls, refresh } = useMedia(picks.map((p) => p.id), "display", cred, onGone);
+  const { urls, refresh } = useMedia(
+    picks.map((p) => p.id),
+    "display",
+    cred,
+    onGone,
+  );
   const [shown, setShown] = useState(0);
-  const note = home && pickLang(lang, [[home.lang, home.body], [home.lang_alt, home.body_alt]]);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const away = () => scrollY > 40 && setScrolled(true);
+    addEventListener("scroll", away, { passive: true });
+    return () => removeEventListener("scroll", away);
+  }, []);
+  const note =
+    home &&
+    pickLang(lang, [
+      [home.lang, home.body],
+      [home.lang_alt, home.body_alt],
+    ]);
   const count = home ? counter(home.start_date, summary.timezone) : null;
-  const pick = picks[shown % Math.max(picks.length, 1)];
+  const names = summary.names.filter(Boolean).join(" & ");
+  const at = shown % Math.max(picks.length, 1);
+  const pick = picks[at];
   const alt = pick && altOf(pick, lang);
-  const step = (by: number) => setShown((n) => (n + by + picks.length) % picks.length);
+  const step = (by: number) =>
+    setShown((n) => (n + by + picks.length) % picks.length);
+  const greeting = wordText(props, "home.greeting");
+  const days =
+    count?.kind === "day"
+      ? wordText(props, "home.days", { days: "\u0000" })
+      : null;
+  const cue = wordText(props, "home.scrollCue");
+  // The front card first (the pile's DOM order, so its picture is the button's); `order` keeps the fan's slots.
+  const cards = picks
+    .slice(0, PILE)
+    .map((p, i) => ({
+      p,
+      i,
+      pos:
+        (i - at + Math.min(picks.length, PILE)) % Math.min(picks.length, PILE),
+    }))
+    .sort((x, y) => x.pos - y.pos);
+  const number = (i: number) =>
+    theme === "d_elegant" ? `№ ${String(i + 1).padStart(2, "0")} · ` : "";
   return (
     <div className={s.home}>
-      <MotifBox kind="hero" />
+      <MotifBox />
       <header className={s.homeHead}>
-        <h1 tabIndex={-1}>{summary.names.filter(Boolean).join(" & ")}</h1>
-        {word("home.greeting")}
+        {theme === "d_elegant" && (
+          <p className={s.volume} aria-hidden="true">
+            <span>{t("home.volume")}</span>
+            {home?.start_date && (
+              <span>
+                {t("home.since", { year: home.start_date.slice(0, 4) })}
+              </span>
+            )}
+          </p>
+        )}
+        {greeting && (
+          <p className={s.eyebrow} lang={greeting.lang}>
+            {greeting.text}
+          </p>
+        )}
+        <h1 tabIndex={-1}>
+          {summary.names[0]}
+          {summary.names[0] && summary.names[1] && " "}
+          {summary.names[1] && (
+            <span className={s.amp}>
+              {summary.names[0] ? "& " : ""}
+              {summary.names[1]}
+            </span>
+          )}
+        </h1>
+        {days && (
+          <p className={s.counter} lang={days.lang}>
+            {days.text
+              .split("\u0000")
+              .map((part, n) =>
+                n
+                  ? [
+                      <b key="n">{count?.kind === "day" ? count.days : ""}</b>,
+                      part,
+                    ]
+                  : part,
+              )}
+          </p>
+        )}
         <Signature family="home" intro={props.intro} onIntro={props.onIntro} />
       </header>
       {pick && (
-        <figure className={s.stackWrap}>
-          <button id="photo-stack" type="button" className={s.stack} aria-label={urls[pick.id] && alt?.text ? undefined : t("home.photo", { n: (shown % picks.length) + 1, total: picks.length })} onClick={() => step(1)}>
-            {urls[pick.id] ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it
-              <img src={urls[pick.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={pick.width ?? undefined} height={pick.height ?? undefined} onError={refresh} />
-            ) : (
-              <span className={s.photoSlot} style={{ aspectRatio: `${pick.width ?? 4} / ${pick.height ?? 3}` }} />
-            )}
+        <section className={s.photos} aria-labelledby="photos-label">
+          <p id="photos-label" className={s.eyebrow}>
+            {t(`home.photos.${theme}` as CopyKey)}
+          </p>
+          <button
+            id="photo-stack"
+            type="button"
+            className={s.pile}
+            aria-label={
+              urls[pick.id] && alt?.text
+                ? undefined
+                : t("home.photo", { n: at + 1, total: picks.length })
+            }
+            onClick={() => step(1)}
+            onKeyDown={(e) => {
+              const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+              if (by) {
+                e.preventDefault();
+                step(by);
+              }
+            }}
+          >
+            {cards.map(({ p, i, pos }) => {
+              const a = altOf(p, lang);
+              return (
+                <figure
+                  key={p.id}
+                  className={s.photoCard}
+                  data-pos={pos}
+                  data-i={i}
+                  style={{ order: i }}
+                  aria-hidden={pos ? true : undefined}
+                >
+                  {urls[p.id] ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it
+                    <img
+                      src={urls[p.id]}
+                      alt={pos ? "" : (a?.text ?? "")}
+                      lang={a?.lang}
+                      width={p.width ?? undefined}
+                      height={p.height ?? undefined}
+                      onError={refresh}
+                    />
+                  ) : (
+                    <span className={s.pileSlot} data-slot={i % PILE}>
+                      <PictureIcon />
+                    </span>
+                  )}
+                  <figcaption aria-hidden="true" lang={a?.lang}>
+                    {number(i)}
+                    {a?.text ??
+                      t("home.photo", { n: i + 1, total: picks.length })}
+                  </figcaption>
+                </figure>
+              );
+            })}
           </button>
-          <div className={s.stackControls}>
-            {picks.length > 1 && (
-              <button type="button" className={s.secondary} aria-label={t("home.prev")} onClick={() => step(-1)}>
-                ‹
-              </button>
-            )}
-            <p id="photo-count" className={s.small} role="status">
-              {t("home.photo", { n: (shown % picks.length) + 1, total: picks.length })}
+          <p className={s.photoCount} aria-hidden="true">
+            <b>
+              {at + 1} / {picks.length}
+            </b>
+          </p>
+          <p id="photo-count" className={s.visuallyHidden} role="status">
+            {t("home.photo", { n: at + 1, total: picks.length })}
+          </p>
+          {wordText(props, "home.photoHint") && (
+            <p className={s.photoHint}>
+              {wordText(props, "home.photoHint")!.text}
             </p>
-            {picks.length > 1 && (
-              <button type="button" className={s.secondary} aria-label={t("home.next")} onClick={() => step(1)}>
-                ›
-              </button>
-            )}
-          </div>
-          <figcaption className={s.small}>{word("home.photoHint")}</figcaption>
-        </figure>
-      )}
-      {home && !pick && <p className={s.small}>{t("home.noPhotos")}</p>}
-      {home && (
-        <section className={s.note}>
-          {note ? <p lang={note.lang}>{note.text}</p> : <p className={s.small}>{t("home.noNote")}</p>}
-          {count?.kind === "day" && word("home.days", { days: count.days })}
+          )}
         </section>
       )}
-      {shortcuts.length > 0 && (
-        <nav aria-label={t("home.shortcuts")} className={s.shortcuts}>
-          {shortcuts.map((x) => (
-            <a key={x.name} href={x.href} onClick={(event) => { event.preventDefault(); onGo(x.name); }}>
-              {t(`nav.${x.name}`)}
-            </a>
-          ))}
-        </nav>
+      {home && !pick && <p className={s.noPhotos}>{t("home.noPhotos")}</p>}
+      {home && (
+        <section className={s.note} aria-labelledby="note-title">
+          {theme === "d_elegant" && (
+            <p className={s.noteHead} aria-hidden="true">
+              <span>{t("home.preface")}</span>
+              <span>{t("home.page2")}</span>
+            </p>
+          )}
+          <h2 id="note-title">{t(`home.hello.${theme}` as CopyKey)}</h2>
+          {note ? (
+            <p lang={note.lang}>{note.text}</p>
+          ) : (
+            <p className={s.small}>{t("home.noNote")}</p>
+          )}
+          <p className={s.noteSign}>{names}</p>
+        </section>
+      )}
+      {home && note && cue && !scrolled && (
+        <p className={s.scrollCue} aria-hidden="true" lang={cue.lang}>
+          {cue.text}
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <path
+              d="M3 6l5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        </p>
       )}
     </div>
   );
 }
 
+// The boards' empty picture mark on a photo slot.
+export function PictureIcon() {
+  return (
+    <svg
+      viewBox="0 0 56 44"
+      width="56"
+      height="44"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    >
+      <rect x="2" y="2" width="52" height="40" rx="4" />
+      <circle cx="40" cy="13" r="4" />
+      <path d="M4 38l14-14 10 10 6-6 18 14" />
+    </svg>
+  );
+}
 type Item = {
   id: string; lang: Lang; title: string | null; lang_alt: Lang | null; title_alt: string | null;
   body: string | null; body_alt: string | null;
@@ -497,9 +653,13 @@ export function ListView(
   return (
     <div className={s.section} ref={root}>
       <header>
-        <h1 tabIndex={-1}>{t(`nav.${section}`)}</h1>
+        <div className={s.sectionTitle}>
+          <p className={s.kicker} data-kicker="" aria-hidden="true">
+            {t("brand")}
+          </p>
+          <h1 tabIndex={-1}>{t(`nav.${section}`)}</h1>
+        </div>
         {!together && <Signature family={section as Family} intro={props.intro} onIntro={props.onIntro} />}
-        {!together && <MotifBox kind="band" />}
         {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
         {wishes && (
           <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => { setFormIntro(props.introOf?.("form") ?? null); setWriting(true); }}>

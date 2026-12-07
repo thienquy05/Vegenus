@@ -55,7 +55,12 @@ export function ZodiacView({ zodiac, lang, t, intro, onIntro }: { zodiac: { defa
   return (
     <div className={`${s.section} ${s.zodiac}`} ref={section}>
       <header>
-        <h1 tabIndex={-1}>{t("nav.zodiac")}</h1>
+        <div className={s.sectionTitle}>
+          <p className={s.kicker} data-kicker="" aria-hidden="true">
+            {t("brand")}
+          </p>
+          <h1 tabIndex={-1}>{t("nav.zodiac")}</h1>
+        </div>
         <p className={s.small}>{t("z2.fun")}</p>
         <Signature family="zodiac" intro={intro} onIntro={onIntro} />
       </header>

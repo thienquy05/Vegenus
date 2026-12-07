@@ -53,7 +53,7 @@ test("G1, the menu, G2, G3 and G4 for a token guest", async ({ page }) => {
   expect((await page.request.get("/g/wishes", { maxRedirects: 0 })).status()).toBe(404);
 
   await page.getByRole("button", { name: "Open menu" }).click();
-  await page.locator("#guest-nav").getByRole("link", { name: "Memories" }).click(); // not Home's shortcut
+  await page.locator("#guest-nav").getByRole("link", { name: "Memories" }).click();
   await expect(page).toHaveURL("/g/memories");
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();

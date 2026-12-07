@@ -53,7 +53,8 @@ test("two partners: heading, for-fun label, the owner's first system, six tiles 
   expect(tiles()[0].textContent).toContain("[PARTNER_A] · Aries");
   expect(tiles()[2].textContent).toContain("On the wheel");
   // the sign art is decorative here: the names are in the text
-  expect(host.querySelectorAll("img[alt='']").length).toBe(2);
+  // T4.7: counted in the page body; the menu button's logo picture is the theme's, not the zodiac's
+  expect(host.querySelectorAll("main img[alt='']").length).toBe(2);
 });
 
 test("a tile opens the message; Next turns it and announces title and position; Esc returns focus to the tile", async () => {
@@ -77,7 +78,7 @@ test("E57: enabled with nothing published shows one short message, no switch, no
   await expect.poll(() => text()).toContain("No Zodiac signs have been shared yet.");
   expect(tiles()).toHaveLength(0);
   expect(byId("z2-western")).toBeNull();
-  expect(host.querySelector("img")).toBeNull();
+  expect(host.querySelector("main img")).toBeNull();
 });
 
 test("one partner: their tiles and the pair-reading note", async () => {
@@ -276,7 +277,7 @@ test("theme test 9: the Zodiac page is a night panel in every theme, with the ap
     expect(own.getPropertyValue("--menu-button-bg"), theme).toBe(page.getPropertyValue("--menu-button-bg"));
     expect(own.getPropertyValue("--accent"), theme).toBe(page.getPropertyValue("--accent"));
     expect(own.backgroundImage, theme).toMatch(/sky-tall\.webp.*radial-gradient/); // the gradient shows if the image fails
-    const art = [...host.querySelectorAll<HTMLImageElement>("img[alt='']")].map((img) => img.getAttribute("src"));
+    const art = [...host.querySelectorAll<HTMLImageElement>("main img[alt='']")].map((img) => img.getAttribute("src"));
     expect(art).toHaveLength(2);
     expect(art.every((src) => /\.webp/.test(src!))).toBe(true);
     root!.unmount();

@@ -89,6 +89,34 @@
   --shadow: none;
 }
 
+/* T4.7 board looks (canvas "Theme Preview"): painted ground veil, hero glow and shadow, the menu logo glow,
+   Home photo cards, empty photo slots, the scroll cue and the hero motion timings. */
+[data-theme="b_cosmic"] {
+  --fab-glow: rgb(91 124 255 / 65%);
+  --art-veil: linear-gradient(180deg, rgb(5 7 26 / 25%) 0%, rgb(5 7 26 / 10%) 35%, rgb(5 7 26 / 45%) 62%, rgb(5 7 26 / 80%) 100%);
+  --hero-glow: rgb(91 124 255 / 65%);
+  --hero-shadow: rgb(91 124 255 / 65%);
+  --card-bg: #0f1546;
+  --card-border: 1px solid #8fa0ff;
+  --card-shadow: 0 0 28px rgb(91 124 255 / 45%);
+  --caption-color: #c6cbf5;
+  --slot-0: linear-gradient(160deg, #5b7cff, #0a0e2e);
+  --slot-1: linear-gradient(160deg, #e8679a, #1b2260);
+  --slot-2: linear-gradient(160deg, #ffe6a8, #3a3f8f);
+  --slot-3: linear-gradient(160deg, #8fa0ff, #101a63);
+  --slot-4: linear-gradient(160deg, #6b4bd6, #05071a);
+  --cue-bg: rgb(20 26 80 / 90%);
+  --cue-border: rgb(143 160 255 / 50%);
+  --cue-fade: rgb(5 7 26 / 92%);
+  --slot-icon: #fff;
+  --title-shadow: rgb(0 0 0 / 28%);
+  --home-eyebrow: #aab5ff;
+  --hero-glow-dur: 5s;
+  --hero-float-dur: 3.4s;
+  --hero-sway-dur: 14s;
+  --hero-shadow-dur: 1.6s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-theme="b_cosmic"] {
     --dur-fast: 0ms;

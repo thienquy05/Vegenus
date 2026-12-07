@@ -9,8 +9,9 @@ import type { Intro } from "./landing";
 import { Signature } from "./signature";
 import { chooseMode, hasWebgl2, msOf, token, type Mode } from "./mode";
 import { Scene } from "./motif";
-import { AlbumView, baseOf, HomeView, ListView, type Shortcut, useOnline } from "./views";
+import { AlbumView, baseOf, HomeView, ListView, useOnline } from "./views";
 import { ZodiacView } from "./zodiac";
+import { LOGO_ART } from "./theme-art";
 import s from "./guest.module.css";
 import "../../../themes/a_dreamy/tokens.css";
 import "../../../themes/b_cosmic/tokens.css";
@@ -38,6 +39,42 @@ const watchMotion = (onChange: () => void) => {
   media.addEventListener("change", onChange);
   return () => media.removeEventListener("change", onChange);
 };
+// T4.7: the boards' corner logo (the theme's picture; D a ribbon with its ampersand) turns into the theme's close mark
+// while the menu is open (CSS on aria-expanded). Decor: the button's label names it.
+// D's ribbon carries the ampersand as a drawn mark (boards), not as words: aria-hidden decoration.
+const RIBBON_MARK = "&";
+function Fab({ theme }: { theme: string }) {
+  const logo = LOGO_ART[theme];
+  const close = {
+    a_dreamy: <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="rgb(36 18 58 / 90%)" stroke="#ff9cbf" strokeWidth="1.5" /><path d="M15 15l14 14M29 15 15 29" stroke="#fff6f0" strokeWidth="2" strokeLinecap="round" /></svg>,
+    b_cosmic: <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#0f1546" stroke="#8fa0ff" strokeWidth="1.5" /><path d="M15 15l14 14M29 15 15 29" stroke="#ffe6a8" strokeWidth="2" strokeLinecap="round" /></svg>,
+    c_cozy: <svg width="46" height="46" viewBox="0 0 46 46"><rect x="3" y="2" width="40" height="38" rx="12" fill="#2e1a10" /><rect x="3" y="0" width="40" height="38" rx="12" fill="#4a2c1d" /><path d="M16 12l14 14M30 12 16 26" stroke="#ffd36b" strokeWidth="3" strokeLinecap="round" /></svg>,
+    d_elegant: <svg width="44" height="56" viewBox="0 0 44 56"><path d="M0 0 H44 V56 L22 46 L0 56 Z" fill="#1a1a1a" /><path d="M15 15l14 14M29 15 15 29" stroke="#f4f1ec" strokeWidth="1.6" strokeLinecap="square" /></svg>,
+  }[theme];
+  return (
+    <span className={s.fab} aria-hidden="true">
+      <span className={s.fabArt} data-fab="art">
+        {logo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a small static decor picture, already sized for the button
+          <img src={logo} alt="" width="56" height="56" />
+        ) : (
+          <svg width="44" height="76" viewBox="0 0 44 76">
+            <path d="M0 0 H44 V76 L22 62 L0 76 Z" fill="#1a1a1a" />
+            <path d="M5 0 V67 M39 0 V67" stroke="#f4f1ec" strokeOpacity=".35" strokeDasharray="1.5 3" />
+            <text x="22" y="42" textAnchor="middle" fill="#f4f1ec" fontFamily="var(--font-display)" fontStyle="italic" fontSize="26">
+              {RIBBON_MARK}
+            </text>
+            <circle cx="22" cy="53" r="2.6" fill="#b3402a" />
+          </svg>
+        )}
+      </span>
+      <span className={s.fabClose} data-fab="close">
+        {close}
+      </span>
+    </span>
+  );
+}
+
 // Only values this build knows: anything else saved on the device is ignored.
 export function readPrefs(): Prefs {
   try {
@@ -701,9 +738,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         aria-label={t(menuOpen ? "menu.close" : "menu.open")}
         onClick={() => (menuOpen ? closeMenu(true) : openMenu())}
       >
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d={menuOpen ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
-        </svg>
+        <Fab theme={theme} />
       </button>
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
       <div className={s.page} data-open={(menuOpen && placed && !listMode) || undefined} data-routing={routing > 0 || undefined} inert={menuOpen || undefined}>
@@ -728,8 +763,6 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               cred={cred}
               t={t}
               onGone={onGone}
-              shortcuts={BUILT.filter((x): x is Shortcut["name"] => x !== "home" && summary.sections.includes(x)).map((name) => ({ name, href: PATHS[name] }))}
-              onGo={go}
               intro={intro}
               onIntro={() => markPlayed("home")}
             />

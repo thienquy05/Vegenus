@@ -83,6 +83,35 @@
   --shadow: 0 6px 0 #e9cfae;
 }
 
+/* T4.7 board looks (canvas "Theme Preview"): painted ground veil, hero glow and shadow, the menu logo glow,
+   Home photo cards, empty photo slots, the scroll cue and the hero motion timings. */
+[data-theme="c_cozy"] {
+  --fab-glow: rgb(255 211 107 / 55%);
+  --art-veil: linear-gradient(180deg, rgb(255 241 222 / 62%) 0%, rgb(255 241 222 / 35%) 40%, rgb(255 241 222 / 5%) 100%);
+  --art-veil-wide: linear-gradient(90deg, rgb(255 241 222 / 62%) 0%, rgb(255 241 222 / 35%) 40%, rgb(255 241 222 / 5%) 100%);
+  --hero-glow: rgb(255 211 107 / 55%);
+  --hero-shadow: rgb(74 44 29 / 45%);
+  --card-bg: #fff;
+  --card-border: 2.5px solid #4a2c1d;
+  --card-shadow: 0 6px 0 #4a2c1d;
+  --slot-icon: #4a2c1d;
+  --caption-color: #4a2c1d;
+  --slot-0: #9ad7c9;
+  --slot-1: #f7a27c;
+  --slot-2: #ffd36b;
+  --slot-3: #c9b6ff;
+  --slot-4: #ffb3c1;
+  --cue-bg: #fff7c2;
+  --cue-border: #4a2c1d;
+  --cue-fade: rgb(255 241 222 / 95%);
+  --tape-bg: rgb(255 247 194 / 90%);
+  --sticky-bg: #fff7c2;
+  --hero-glow-dur: 2.6s;
+  --hero-float-dur: 1.6s;
+  --hero-sway-dur: 3.2s;
+  --hero-shadow-dur: 1.6s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-theme="c_cozy"] {
     --dur-fast: 0ms;

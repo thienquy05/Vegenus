@@ -51,15 +51,61 @@
   left: calc(16px + env(safe-area-inset-left));
   width: 56px;
   height: 56px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  border: 1px solid var(--menu-item-border);
-  background: var(--menu-button-bg);
+  background: transparent;
   color: var(--menu-button-fg);
   display: grid;
   place-items: center;
   cursor: pointer;
+  transition: transform var(--dur-fast) ease;
 }
-.menuButton[data-corner="right"] {
+.menuButton:active {
+  transform: scale(0.94);
+}
+/* T4.7: the corner logo and the close mark share the button; the open state swaps them (boards: art spins out). */
+.fab,
+.fabArt,
+.fabClose {
+  display: grid;
+  place-items: center;
+  grid-area: 1 / 1;
+}
+.fab {
+  grid-template-areas: "a";
+}
+.fabArt,
+.fabClose {
+  transition: transform var(--dur-route) var(--ease-route), opacity var(--dur-slow) ease;
+}
+.fabArt img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  filter: drop-shadow(0 4px 10px var(--fab-glow, transparent));
+}
+.fabClose {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.5);
+}
+.menuButton[aria-expanded="true"] .fabArt {
+  opacity: 0;
+  transform: rotate(150deg) scale(0.4);
+}
+.menuButton[aria-expanded="true"] .fabClose {
+  opacity: 1;
+  transform: none;
+}
+/* D's ribbon hangs from the top edge (boards: 56 × 84 at the top). */
+:global([data-theme="d_elegant"]) .menuButton {
+  top: env(safe-area-inset-top);
+  height: 84px;
+  border-radius: 0;
+  align-items: start;
+}:global([data-theme="d_elegant"]) .fabArt svg {
+  filter: drop-shadow(0 6px 8px var(--fab-shadow));
+}.menuButton[data-corner="right"] {
   left: auto;
   right: calc(16px + env(safe-area-inset-right));
 }
@@ -199,6 +245,11 @@
   opacity: var(--go);
   transition: transform var(--dur-route) var(--ease-route), opacity var(--dur-route) var(--ease-route);
 }
+/* T4.7: the boards' painted ground replaces these drawn shapes; they stay (hidden) so the section regroup keeps its
+   hooks, which now carry nothing visible. */
+.ground > i {
+  visibility: hidden;
+}
 .ground > i:nth-child(2) {
   --k: -0.6;
 }
@@ -242,7 +293,29 @@
 .shell[data-surface="night"] .ground {
   visibility: hidden;
 }
-/* In em, so 200 % text (a larger default font size) drops the decor as well as a narrow screen does. */
+/* T4.7: the boards' painted ground under each theme's veil (boards Home/HomeTab: the tall picture; HomeLap: the wide
+   one, with C and D veiling from the left), fixed behind the scrolling page. */
+.ground {
+  background: var(--art-veil), var(--art-tall) center / cover no-repeat, var(--bg);
+}
+@media (min-aspect-ratio: 1/1) {
+  .ground {
+    background-image: var(--art-veil-wide, var(--art-veil)), var(--art-wide);
+  }
+}
+:global([data-theme="a_dreamy"]) .ground {
+  --art-tall: url("../../../assets/theme-art/a_dreamy/ground-tall.webp");
+  --art-wide: url("../../../assets/theme-art/a_dreamy/ground-wide.webp");
+}:global([data-theme="b_cosmic"]) .ground {
+  --art-tall: url("../../../assets/theme-art/b_cosmic/ground-tall.webp");
+  --art-wide: url("../../../assets/theme-art/b_cosmic/ground-wide.webp");
+}:global([data-theme="c_cozy"]) .ground {
+  --art-tall: url("../../../assets/theme-art/c_cozy/ground-tall.webp");
+  --art-wide: url("../../../assets/theme-art/c_cozy/ground-wide.webp");
+}:global([data-theme="d_elegant"]) .ground {
+  --art-tall: url("../../../assets/theme-art/d_elegant/ground-tall.webp");
+  --art-wide: url("../../../assets/theme-art/d_elegant/ground-wide.webp");
+}/* In em, so 200 % text (a larger default font size) drops the decor as well as a narrow screen does. */
 @media (max-width: 22.4375em) {
   .ground {
     display: none;
@@ -255,36 +328,31 @@
   left: -55vmax;
   top: -35vmax;
   background: radial-gradient(closest-side, var(--ground-1), transparent);
-}
-:global([data-theme="a_dreamy"]) .ground > i:nth-child(2) {
+}:global([data-theme="a_dreamy"]) .ground > i:nth-child(2) {
   width: 90vmax;
   height: 70vmax;
   right: -45vmax;
   bottom: -30vmax;
   background: radial-gradient(closest-side, var(--ground-2), transparent);
-}
-:global([data-theme="a_dreamy"]) .ground > i:nth-child(3) {
+}:global([data-theme="a_dreamy"]) .ground > i:nth-child(3) {
   width: 44px;
   height: 44px;
   right: 5vw;
   top: 24vh;
   background: radial-gradient(closest-side, var(--ground-3), transparent);
-}
-:global([data-theme="a_dreamy"]) .ground > i:nth-child(4) {
+}:global([data-theme="a_dreamy"]) .ground > i:nth-child(4) {
   width: 28px;
   height: 28px;
   left: 4vw;
   bottom: 16vh;
   background: radial-gradient(closest-side, var(--ground-4), transparent);
-}
-/* B Cosmic: one haze band, a sparse fixed set of faint stars away from the reading column, an orbit line. */
+}/* B Cosmic: one haze band, a sparse fixed set of faint stars away from the reading column, an orbit line. */
 /* Full-screen shapes overhang the screen, so a section's regroup (scale, shift) never shows their edges. */
 :global([data-theme="b_cosmic"]) .ground > i:nth-child(1) {
   inset: -20%;
   border-radius: 0;
   background: linear-gradient(165deg, transparent 32%, var(--ground-1) 50%, transparent 68%);
-}
-:global([data-theme="b_cosmic"]) .ground > i:nth-child(2) {
+}:global([data-theme="b_cosmic"]) .ground > i:nth-child(2) {
   inset: -20%;
   border-radius: 0;
   background:
@@ -294,37 +362,32 @@
     radial-gradient(circle at 18% 60%, var(--ground-2) 1px, transparent 2px),
     radial-gradient(circle at 82% 70%, var(--ground-2) 1.5px, transparent 2.5px),
     radial-gradient(circle at 21% 80%, var(--ground-2) 1px, transparent 2px);
-}
-:global([data-theme="b_cosmic"]) .ground > i:nth-child(3) {
+}:global([data-theme="b_cosmic"]) .ground > i:nth-child(3) {
   width: 70vmax;
   height: 24vmax;
   right: -24vmax;
   top: 6vh;
   border: 1px solid var(--ground-3);
-}
-/* C Cozy: overlapping paper shapes in the margins and a soft leaf shadow. */
+}/* C Cozy: overlapping paper shapes in the margins and a soft leaf shadow. */
 :global([data-theme="c_cozy"]) .ground > i:nth-child(1) {
   width: 34vmax;
   height: 34vmax;
   left: -24vmax;
   top: 14vh;
   background: var(--ground-1);
-}
-:global([data-theme="c_cozy"]) .ground > i:nth-child(2) {
+}:global([data-theme="c_cozy"]) .ground > i:nth-child(2) {
   width: 26vmax;
   height: 26vmax;
   right: -19vmax;
   top: 46vh;
   background: var(--ground-2);
-}
-:global([data-theme="c_cozy"]) .ground > i:nth-child(3) {
+}:global([data-theme="c_cozy"]) .ground > i:nth-child(3) {
   width: 18vmax;
   height: 18vmax;
   left: 6vw;
   bottom: -13vmax;
   background: var(--ground-3);
-}
-:global([data-theme="c_cozy"]) .ground > i:nth-child(4) {
+}:global([data-theme="c_cozy"]) .ground > i:nth-child(4) {
   width: 60vmax;
   height: 40vmax;
   right: -22vmax;
@@ -333,28 +396,24 @@
     radial-gradient(ellipse 30% 22% at 30% 60%, var(--ground-4), transparent),
     radial-gradient(ellipse 24% 18% at 62% 40%, var(--ground-4), transparent),
     radial-gradient(ellipse 20% 16% at 48% 78%, var(--ground-4), transparent);
-}
-/* D Elegant: a faint broad tonal plane, one hairline arc and the motif's red dot in empty space; no drift. */
+}/* D Elegant: a faint broad tonal plane, one hairline arc and the motif's red dot in empty space; no drift. */
 :global([data-theme="d_elegant"]) .ground > i:nth-child(1) {
   inset: -20%;
   border-radius: 0;
   background: linear-gradient(115deg, transparent 58%, var(--ground-1) 58%);
-}
-:global([data-theme="d_elegant"]) .ground > i:nth-child(2) {
+}:global([data-theme="d_elegant"]) .ground > i:nth-child(2) {
   width: 90vmax;
   height: 90vmax;
   right: -58vmax;
   top: -34vmax;
   border: 1px solid var(--ground-2);
-}
-:global([data-theme="d_elegant"]) .ground > i:nth-child(3) {
+}:global([data-theme="d_elegant"]) .ground > i:nth-child(3) {
   width: 10px;
   height: 10px;
   right: 10vw;
   top: 32vh;
   background: var(--ground-3);
-}
-.page[data-open] {
+}.page[data-open] {
   transform: translate(4%, 2%) scale(0.6) rotate(-3deg);
   box-shadow: var(--menu-card-shadow);
   border-radius: var(--radius-md);
@@ -392,26 +451,205 @@
   }
 }
 
-/* G1 (boards Home/HomeTab/HomeLap, approved 2026-10-24): phone one column with the motif on top; tablet the words and
-   note beside the motif, photos below; laptop three parts: words and note, the motif, the photos. */
-.home {
-  display: grid;
-  gap: var(--space-5);
+/* G3 album: a photo whose picture has not loaded keeps its own shape. */
+.photoSlot {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 60dvh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: var(--line);
 }
-
-/* T4.3: the theme motif's box (3D approach §4.2). No background on it or its ancestors (the layer rule): the shared
-   canvas draws behind it. The 2D art fills it, and hides only while a View in the box is live. */
+/* T4.7: the theme motif (boards Home/HomeTab/HomeLap): the board's picture, 260 / 320 / 360 px, over a glow 1.15 times
+   its size and a contact shadow half as wide; in Page mode the boards' own float and sway (CSS 3D), per theme. */
 .motif {
   position: relative;
   pointer-events: none;
+  display: grid;
+  place-items: center;
+  --hero: 260px;
+  height: var(--hero);
+  perspective: 900px;
 }
-.motif[data-kind="hero"] {
-  height: clamp(220px, 40dvh, 380px);
+.motif > * {
+  grid-area: 1 / 1;
 }
-.motif[data-kind="band"] {
-  height: 160px;
-  max-width: 720px;
-  margin-block: var(--space-3);
+.heroGlow {
+  width: calc(var(--hero) * 1.15);
+  height: calc(var(--hero) * 1.15);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--hero-glow) 0%, transparent 66%);
+  filter: blur(8px);
+}
+.heroShadow {
+  align-self: end;
+  width: calc(var(--hero) * 0.5);
+  height: calc(var(--hero) * 0.108);
+  margin-bottom: calc(var(--hero) * -0.073);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--hero-shadow), transparent 70%);
+}
+.heroFloat,
+.heroSway {
+  display: block;
+}
+.heroSway {
+  transform-style: preserve-3d;
+}
+.heroSway img {
+  display: block;
+  width: var(--hero);
+  height: var(--hero);
+  object-fit: contain;
+}
+@media (min-width: 768px) {
+  .motif {
+    --hero: 320px;
+  }
+}
+@media (min-width: 1200px) {
+  .motif {
+    --hero: 360px;
+  }
+}
+/* Page mode only (Static and Reduce motion stop every animation in the shell, below). */
+:global(html[data-mode="page"]) .heroGlow {
+  animation: heroGlow var(--hero-glow-dur) ease-in-out infinite;
+}
+:global(html[data-mode="page"]) .heroFloat {
+  animation: heroFloat var(--hero-float-dur) ease-in-out infinite alternate;
+}
+:global(html[data-mode="page"]) .heroSway {
+  animation: heroSway var(--hero-sway-dur) ease-in-out infinite;
+}
+:global(html[data-mode="page"][data-theme="a_dreamy"]) .heroGlow {
+  animation: heroBeat var(--hero-glow-dur) ease-in-out infinite;
+}
+:global(html[data-mode="page"][data-theme="b_cosmic"]) .heroSway {
+  animation: heroTilt var(--hero-sway-dur) ease-in-out infinite;
+}
+:global(html[data-mode="page"][data-theme="c_cozy"]) .heroFloat {
+  animation: heroBob var(--hero-float-dur) cubic-bezier(0.5, 0, 0.5, 1) infinite alternate;
+}
+:global(html[data-mode="page"][data-theme="c_cozy"]) .heroSway {
+  animation: heroSquash var(--hero-sway-dur) ease-in-out infinite;
+}
+:global(html[data-mode="page"][data-theme="c_cozy"]) .heroShadow {
+  animation: heroShadow var(--hero-shadow-dur) cubic-bezier(0.5, 0, 0.5, 1) infinite alternate;
+}
+:global(html[data-mode="page"][data-theme="d_elegant"]) .heroFloat {
+  animation: none;
+}
+:global(html[data-mode="page"][data-theme="d_elegant"]) .heroSway {
+  animation: heroTurn var(--hero-sway-dur) ease-in-out infinite;
+}
+:global(html[data-mode="page"][data-theme="d_elegant"]) .heroShadow {
+  animation: heroBreathe var(--hero-shadow-dur) ease-in-out infinite;
+}
+@keyframes heroFloat {
+  to {
+    transform: translateY(-14px);
+  }
+}
+@keyframes heroSway {
+  0%,
+  100% {
+    transform: rotateY(-14deg) rotateZ(-2deg);
+  }
+  50% {
+    transform: rotateY(14deg) rotateZ(2deg);
+  }
+}
+@keyframes heroTilt {
+  0%,
+  100% {
+    transform: rotateX(8deg) rotateZ(-5deg);
+  }
+  50% {
+    transform: rotateX(-6deg) rotateZ(5deg);
+  }
+}
+@keyframes heroTurn {
+  0%,
+  100% {
+    transform: rotateY(-22deg);
+  }
+  50% {
+    transform: rotateY(22deg);
+  }
+}
+@keyframes heroSquash {
+  0%,
+  100% {
+    transform: rotateY(-8deg);
+  }
+  50% {
+    transform: rotateY(8deg);
+  }
+}
+@keyframes heroBob {
+  from {
+    transform: translateY(0) scaleY(0.97);
+  }
+  to {
+    transform: translateY(-16px) scaleY(1.02);
+  }
+}
+@keyframes heroShadow {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(0.78);
+    opacity: 0.3;
+  }
+}
+@keyframes heroBreathe {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scaleX(0.86);
+    opacity: 0.35;
+  }
+}
+@keyframes heroGlow {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+}
+@keyframes heroBeat {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.5;
+  }
+  14% {
+    transform: scale(1.1);
+    opacity: 0.95;
+  }
+  28% {
+    transform: scale(0.97);
+    opacity: 0.65;
+  }
+  42% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(0.92);
+    opacity: 0.5;
+  }
 }
 /* T4.5: G4's map box in the band's place, the v5.2 drawing's frame (500 × 580 with its margin). Capped in height on
    short screens; the drawing stays centred (meet). Transparent like the motif box, for the live map in Page mode. */
@@ -443,7 +681,6 @@
 }
 /* Not while the menu card is moved (guest motion §3) or Together's map lands (§10.1): the stage is hidden then, so the
    still shows in its place. */
-:global(html[data-mode="page"][data-scene="live"]:not([data-card]):not([data-landing])) .motif[data-drawn] .still,
 :global(html[data-mode="page"][data-scene="live"]:not([data-card]):not([data-landing])) .map[data-drawn] .still {
   visibility: hidden;
 }
@@ -475,99 +712,6 @@
   inset: 0;
   overflow: hidden;
 }
-@media (min-width: 768px) and (max-width: 1199px) {
-  .home {
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-  }
-  .home > * {
-    grid-column: 1 / -1;
-  }
-  .home > .homeHead,
-  .home > .note {
-    grid-column: 1;
-  }
-  .home > .note {
-    grid-row: 2; /* beside the motif, before the photos that come first in the DOM */
-  }
-  .home > .motif[data-kind="hero"] {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    height: auto;
-    aspect-ratio: 1;
-  }
-}
-.homeHead p {
-  color: var(--text-muted);
-  font-size: var(--fs-lg);
-}
-.stackWrap {
-  margin: 0;
-  display: grid;
-  gap: var(--space-2);
-  justify-items: center;
-}
-.stack {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: center;
-  width: min(100%, 420px);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--surface-border);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-.stack img,
-.photoSlot {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 60dvh;
-  object-fit: contain;
-  border-radius: var(--radius-sm);
-}
-.photoSlot {
-  background: var(--line);
-}
-.note {
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--surface-border);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-@media (min-width: 1200px) {
-  .home {
-    grid-template-columns: 1fr 1fr 1fr;
-    align-items: start;
-  }
-  .home > * {
-    grid-column: 1 / -1;
-  }
-  .home > .homeHead,
-  .home > .note {
-    grid-column: 1;
-  }
-  .home > .motif[data-kind="hero"] {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    height: auto;
-    aspect-ratio: 1;
-  }
-  .home > .note {
-    grid-row: 2;
-  }
-  .home > .stackWrap,
-  .home > .small /* the "no photos yet" line */ {
-    grid-column: 3;
-    grid-row: 1 / span 2;
-  }
-}
-
 /* G2 and G5: one reading column (tablet 720 px), laptop introduction beside the list. */
 .section > header p {
   color: var(--text-muted);
@@ -633,30 +777,6 @@
   color: var(--text);
   font: inherit;
   cursor: pointer;
-}
-/* G1: previous, the announced counter, next; then the section shortcuts (links, at least 44 px, no state). */
-.stackControls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-}
-.shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  grid-column: 1 / -1;
-}
-.shortcuts a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--surface-border);
-  background: var(--surface);
-  color: var(--text);
-  text-decoration: none;
 }
 /* G4: the search field and place cards (buttons), the sheet's photo. */
 .search input {
@@ -1226,8 +1346,7 @@
   border-radius: 1px;
   background: linear-gradient(90deg, transparent, var(--accent), transparent);
   opacity: 0.6;
-}
-:global([data-theme="a_dreamy"]) .sig > i:nth-child(2) {
+}:global([data-theme="a_dreamy"]) .sig > i:nth-child(2) {
   left: 45%;
   top: 3px;
   width: 8px;
@@ -1235,24 +1354,21 @@
   border-radius: 50%;
   background: var(--accent);
   opacity: 0.35;
-}
-/* B: an orbit arc and its star. */
+}/* B: an orbit arc and its star. */
 :global([data-theme="b_cosmic"]) .sig > i:nth-child(1) {
   inset: 0;
   border: 1px solid transparent;
   border-top-color: var(--accent);
   border-radius: 50%;
   opacity: 0.55;
-}
-:global([data-theme="b_cosmic"]) .sig > i:nth-child(2) {
+}:global([data-theme="b_cosmic"]) .sig > i:nth-child(2) {
   right: 18%;
   top: 1px;
   width: 4px;
   height: 4px;
   border-radius: 50%;
   background: var(--accent);
-}
-/* C: two paper tabs. */
+}/* C: two paper tabs. */
 :global([data-theme="c_cozy"]) .sig > i {
   top: 2px;
   width: 22px;
@@ -1260,30 +1376,733 @@
   border-radius: 3px 3px 0 0;
   background: var(--accent);
   opacity: 0.45;
-}
-:global([data-theme="c_cozy"]) .sig > i:nth-child(2) {
+}:global([data-theme="c_cozy"]) .sig > i:nth-child(2) {
   left: 28px;
   opacity: 0.3;
-}
-/* D: a hairline ending in a red dot; the line extends from its start. */
+}/* D: a hairline ending in a red dot; the line extends from its start. */
 :global([data-theme="d_elegant"]) .sig > i:nth-child(1) {
   inset: 6px 12px auto 0;
   height: 1px;
   background: var(--line);
   transform-origin: left;
-}
-:global([data-theme="d_elegant"]) .sig > i:nth-child(2) {
+}:global([data-theme="d_elegant"]) .sig > i:nth-child(2) {
   right: 0;
   top: 4px;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
-}
-/* G7: the second piece becomes the seal (the closed flap, the completed seal, the stamped check, the red seal). */
+}/* G7: the second piece becomes the seal (the closed flap, the completed seal, the stamped check, the red seal). */
 .sig[data-sig="sent"] > i:nth-child(2) {
   top: 1px;
   width: 12px;
   height: 12px;
   border-radius: 50%;
+}
+
+/* T4.7 G1 Home (boards Main/HomeB-D, HomeTab*, HomeLap*). Phone: one centred column, the motif from 70 px, the eyebrow,
+   title and counter, the photo pile with its count and hint, the note card, the scroll cue. Tablet: words and note
+   beside the motif, a fan of the photos below. Laptop: words and note, the motif, the pile. Theme looks below. */
+.home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: -18px; /* the motif starts at 70 px, inside the menu button's 88 px bar */
+}
+.homeHead {
+  margin-top: 38px;
+  max-width: 100%;
+}
+.eyebrow {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.shell .home h1 {
+  margin: 10px 0 0;
+  font-size: 52px;
+  line-height: 1.08;
+}
+.amp {
+  font-style: inherit;
+}
+.counter {
+  margin: 16px auto 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 22px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.counter b {
+  font-family: var(--font-display);
+  font-style: var(--display-style);
+  font-weight: inherit;
+  font-size: 30px;
+  color: var(--text);
+}
+.volume {
+  display: none;
+}
+.photos {
+  margin-top: 12px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.photos .eyebrow {
+  letter-spacing: 0.2em;
+}
+.pile {
+  position: relative;
+  display: block;
+  width: 240px;
+  height: 236px;
+  margin-top: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.photoCard {
+  position: absolute;
+  left: calc(50% - 94px);
+  top: 0;
+  width: 188px;
+  height: 226px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 12px 12px 0;
+  border-radius: 6px;
+  background: var(--card-bg);
+  border: var(--card-border, 0);
+  box-shadow: var(--card-shadow);
+  transition: transform var(--dur-route) var(--ease-route), opacity var(--dur-slow) ease;
+}
+.photoCard[data-pos="0"] {
+  transform: rotate(-3deg);
+  z-index: 5;
+}
+.photoCard[data-pos="1"] {
+  transform: translate(20px, -6px) rotate(6deg) scale(0.97);
+  z-index: 4;
+}
+.photoCard[data-pos="2"] {
+  transform: translate(-22px, -10px) rotate(-9deg) scale(0.94);
+  z-index: 3;
+}
+.photoCard[data-pos="3"],
+.photoCard[data-pos="4"] {
+  transform: translate(0, -12px) rotate(2deg) scale(0.9);
+  opacity: 0;
+  z-index: 2;
+}
+.photoCard img,
+.pileSlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--slot-h, 164px);
+  object-fit: cover;
+  border-radius: var(--slot-radius, 3px);
+  color: var(--slot-icon);
+}
+.pileSlot svg {
+  opacity: 0.9;
+}
+.photoCard figcaption {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: var(--caption-font, var(--font-display));
+  font-style: var(--caption-style, var(--display-style));
+  font-size: var(--caption-size, 19px);
+  letter-spacing: var(--caption-spacing, normal);
+  text-transform: var(--caption-case, none);
+  line-height: 1.15;
+  color: var(--caption-color);
+}
+.pileSlot[data-slot="0"] {
+  background: var(--slot-0);
+}
+.pileSlot[data-slot="1"] {
+  background: var(--slot-1);
+}
+.pileSlot[data-slot="2"] {
+  background: var(--slot-2);
+}
+.pileSlot[data-slot="3"] {
+  background: var(--slot-3);
+}
+.pileSlot[data-slot="4"] {
+  background: var(--slot-4);
+}
+.photoCount {
+  margin: 32px 0 0;
+  font-size: 14px;
+}
+.photoCount b {
+  font-weight: 600;
+}
+.photoHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.noPhotos {
+  margin: 24px 0 0;
+  color: var(--text-muted);
+}
+.note {
+  align-self: stretch;
+  margin-top: 24px;
+  padding: 22px 22px 20px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--note-shadow, none);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.note h2 {
+  margin: 0;
+  font-size: 30px;
+}
+.note p {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.noteHead {
+  display: none;
+}
+.shell .note .noteSign {
+  margin-top: 14px;
+  text-align: end;
+  font-family: var(--font-display);
+  font-style: var(--display-style);
+  font-size: 22px;
+  color: var(--text-muted);
+}
+.scrollCue {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  min-width: 236px;
+  height: 40px;
+  margin: 0;
+  padding: 0 16px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: var(--cue-bg);
+  border: 1.5px solid var(--cue-border);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.scrollCue::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 120px;
+  background: linear-gradient(180deg, transparent, var(--cue-fade));
+}
+
+/* Tablet: words and note in a column beside the 320 px motif, then the photos as a fan with the hint above. */
+@media (min-width: 768px) {
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-areas: "head motif" "note motif" "photos photos";
+    column-gap: 24px;
+    row-gap: 28px;
+    align-items: center;
+    text-align: start;
+    margin-top: 80px;
+  }
+  .home > .motif {
+    grid-area: motif;
+  }
+  .homeHead {
+    grid-area: head;
+    margin-top: 0;
+    align-self: end;
+  }
+  .shell .home h1 {
+    font-size: 60px;
+  }
+  .counter {
+    margin: 18px 0 0;
+  }
+  .note {
+    grid-area: note;
+    margin-top: 0;
+    align-self: start;
+  }
+  .photos,
+  .home > .noPhotos {
+    grid-area: photos;
+    margin-top: 28px;
+  }
+  .photos > .eyebrow {
+    display: none;
+  }
+  .photoHint {
+    order: -1;
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text);
+    opacity: 0.85;
+  }
+  .photoCount {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    margin: 0;
+  }
+  .pile {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    width: auto;
+    height: auto;
+    margin-top: 0;
+    padding-top: 46px;
+  }
+  .photoCard {
+    position: relative;
+    left: auto;
+    width: 172px;
+    height: auto;
+    flex: 0 0 auto;
+    margin-left: -52px;
+    opacity: 1;
+    transform: translateY(var(--fy)) rotate(var(--fr));
+    filter: saturate(0.8) brightness(0.92);
+    transition: transform var(--dur-route) var(--ease-route), filter var(--dur-slow) ease;
+  }
+  .photoCard[data-pos] {
+    opacity: 1;
+    transform: translateY(var(--fy)) rotate(var(--fr));
+    z-index: auto;
+  }
+  .photoCard[data-pos="0"] {
+    transform: translateY(-34px) scale(1.14);
+    z-index: 9;
+    filter: none;
+  }
+  .photoCard[data-i="0"] { --fr: -9deg; --fy: 14px; margin-left: 0; }
+  .photoCard[data-i="1"] { --fr: -4deg; --fy: 0px; }
+  .photoCard[data-i="2"] { --fr: 1deg; --fy: -6px; }
+  .photoCard[data-i="3"] { --fr: 5deg; --fy: 0px; }
+  .photoCard[data-i="4"] { --fr: 9deg; --fy: 14px; }
+}
+/* Laptop: three parts, words and note (440), the 360 px motif, the pile scaled 1.25 with the count and hint. */
+@media (min-width: 1200px) {
+  .main:has(> .home) {
+    max-width: 1340px;
+  }
+  .home {
+    grid-template-columns: minmax(0, 440px) 360px 340px;
+    grid-template-areas: "head motif photos" "note motif photos";
+    justify-content: center;
+    column-gap: 48px;
+    row-gap: 32px;
+    margin-top: 40px;
+  }
+  .shell .home h1 {
+    font-size: 76px;
+  }
+  .photos {
+    grid-area: photos;
+    margin-top: 0;
+  }
+  .photos > .eyebrow {
+    display: block;
+  }
+  .photoHint {
+    order: 0;
+    font-size: 12px;
+    letter-spacing: normal;
+    text-transform: none;
+    opacity: 1;
+    color: var(--text-muted);
+  }
+  .photoCount {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    margin: 0;
+  }
+  .pile {
+    display: block;
+    width: 300px;
+    height: 337px;
+    margin: 22px 0 22px;
+    padding: 0;
+  }
+  .photoCard,
+  .photoCard[data-pos] {
+    position: absolute;
+    left: calc(50% - 94px);
+    top: 40px;
+    width: 188px;
+    height: 226px;
+    margin: 0;
+    filter: none;
+    scale: 1.25;
+  }
+  .photoCard[data-pos="0"] {
+    transform: rotate(-3deg);
+    z-index: 5;
+  }
+  .photoCard[data-pos="1"] {
+    transform: translate(20px, -6px) rotate(6deg) scale(0.97);
+    z-index: 4;
+  }
+  .photoCard[data-pos="2"] {
+    transform: translate(-22px, -10px) rotate(-9deg) scale(0.94);
+    z-index: 3;
+  }
+  .photoCard[data-pos="3"],
+  .photoCard[data-pos="4"] {
+    transform: translate(0, -12px) rotate(2deg) scale(0.9);
+    opacity: 0;
+  }
+  .scrollCue {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .scrollCue {
+    display: none;
+  }
+}
+
+/* A Dreamy. */
+:global([data-theme="a_dreamy"]) .home h1 {
+  text-shadow: 0 2px 18px var(--title-shadow);
+}/* B Cosmic: no pill, the number in gold; glass cards with a blue glow. */
+:global([data-theme="b_cosmic"]) .home {
+  --slot-radius: 8px;
+  --caption-font: var(--font-body);
+  --caption-style: normal;
+  --caption-size: 13px;
+}:global([data-theme="b_cosmic"]) .home .photoCard {
+  border-radius: 12px;
+}:global([data-theme="b_cosmic"]) .home .eyebrow {
+  color: var(--home-eyebrow);
+  letter-spacing: 0.26em;
+}:global([data-theme="b_cosmic"]) .home .photos .eyebrow {
+  color: var(--text-muted);
+  letter-spacing: 0.2em;
+}:global([data-theme="b_cosmic"]) .shell .home h1,
+.shell:global([data-theme="b_cosmic"]) .home h1 {
+  font-size: 44px;
+  font-weight: 400;
+  margin-top: 12px;
+  text-shadow: 0 2px 18px var(--title-shadow);
+}:global([data-theme="b_cosmic"]) .counter {
+  margin-top: 14px;
+  padding: 0;
+  gap: 0.3em;
+  background: none;
+  border: 0;
+  font-size: 16px;
+}:global([data-theme="b_cosmic"]) .counter b {
+  color: var(--accent);
+}:global([data-theme="b_cosmic"]) .note {
+  border-radius: 20px;
+}:global([data-theme="b_cosmic"]) .note h2 {
+  font-size: 26px;
+}:global([data-theme="b_cosmic"]) .note p {
+  font-size: 15px;
+  line-height: 1.65;
+}:global([data-theme="b_cosmic"]) .shell .note .noteSign,
+.shell:global([data-theme="b_cosmic"]) .note .noteSign {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  color: var(--accent);
+}:global([data-theme="b_cosmic"]) .noteSign::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}/* C Cozy: hand lettering, a yellow sticky counter, white taped cards with a brown outline, a lined note. */
+:global([data-theme="c_cozy"]) .home {
+  --slot-radius: 4px;
+  --caption-font: var(--font-hand);
+  --caption-style: normal;
+  --caption-size: 20px;
+}:global([data-theme="c_cozy"]) .home .photoCard {
+  padding: 11px 11px 0;
+}:global([data-theme="c_cozy"]) .home .photoCard::before {
+  content: "";
+  position: absolute;
+  left: 62px;
+  top: -12px;
+  width: 64px;
+  height: 22px;
+  background: var(--tape-bg);
+  border: 1.5px solid var(--surface-border);
+  transform: rotate(-4deg);
+}:global([data-theme="c_cozy"]) .home .eyebrow {
+  font-family: var(--font-hand);
+  font-size: 26px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--accent);
+}:global([data-theme="c_cozy"]) .home .photos .eyebrow {
+  font-size: 22px;
+  letter-spacing: normal;
+}.shell:global([data-theme="c_cozy"]) .home h1,
+:global([data-theme="c_cozy"]) .shell .home h1 {
+  font-size: 42px;
+  font-weight: 600;
+  margin-top: 2px;
+}:global([data-theme="c_cozy"]) .counter {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 6px 16px;
+  transform: rotate(-2deg);
+  border: 0;
+  border-radius: 4px;
+  background: var(--sticky-bg);
+  box-shadow: 0 4px 0 var(--surface-border);
+  font-family: var(--font-hand);
+  font-size: 24px;
+  color: var(--text);
+}:global([data-theme="c_cozy"]) .counter b {
+  font: inherit;
+}:global([data-theme="c_cozy"]) .note {
+  margin-inline: 4px;
+  padding: 18px 20px 16px;
+  border-radius: 10px;
+  background-color: var(--sticky-bg);
+  background-image: repeating-linear-gradient(180deg, transparent 0, transparent 31px, var(--surface-border) 31px, var(--surface-border) 32px);
+  border: 2.5px solid var(--text);
+  box-shadow: 0 6px 0 var(--text);
+  transform: rotate(-1deg);
+}:global([data-theme="c_cozy"]) .note h2 {
+  font-size: 24px;
+  line-height: 32px;
+}:global([data-theme="c_cozy"]) .note p {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 21px;
+  line-height: 32px;
+}.shell:global([data-theme="c_cozy"]) .note .noteSign,
+:global([data-theme="c_cozy"]) .shell .note .noteSign {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-style: normal;
+  color: var(--accent);
+}:global([data-theme="c_cozy"]) .noteSign::before {
+  content: "♥ ";
+}/* D Elegant: a left-aligned title with the second name in italic over a hairline counter, the volume line, white
+   hairline cards numbered "№ 01", a square note with its preface line. */
+:global([data-theme="d_elegant"]) .home {
+  --slot-h: 170px;
+  --slot-radius: 0;
+  --caption-font: var(--font-hand);
+  --caption-style: normal;
+  --caption-size: 11px;
+  --caption-spacing: 0.12em;
+  --caption-case: uppercase;
+  margin-top: 16px;
+}:global([data-theme="d_elegant"]) .home .photoCard {
+  border-radius: 0;
+  padding: 10px 10px 0;
+}:global([data-theme="d_elegant"]) .home .photos .eyebrow {
+  color: var(--text-muted);
+}:global([data-theme="d_elegant"]) .volume {
+  order: -2;
+  display: flex;
+  justify-content: space-between;
+  align-self: stretch;
+  margin: -56px 0 0;
+  padding: 0 8px 26px 72px;
+  border-bottom: 1px solid var(--text);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}:global([data-theme="d_elegant"]) .homeHead {
+  display: contents;
+}:global([data-theme="d_elegant"]) .homeHead > .eyebrow {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}:global([data-theme="d_elegant"]) .home > .motif {
+  margin-top: 18px;
+}:global([data-theme="d_elegant"]) .home h1 {
+  align-self: stretch;
+  margin-top: 40px;
+  padding-inline: 12px;
+  text-align: start;
+  font-size: 44px;
+  font-weight: 400;
+  font-style: normal;
+}:global([data-theme="d_elegant"]) .amp {
+  font-style: italic;
+}:global([data-theme="d_elegant"]) .counter {
+  align-self: stretch;
+  display: flex;
+  gap: 12px;
+  margin: 18px 12px 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--text);
+  border-radius: 0;
+  background: none;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}:global([data-theme="d_elegant"]) .counter b {
+  font-style: normal;
+  font-size: 32px;
+  letter-spacing: normal;
+}:global([data-theme="d_elegant"]) .home .photos {
+  margin-top: 40px;
+}:global([data-theme="d_elegant"]) .note {
+  margin-inline: 12px;
+  padding: 24px 22px 20px;
+  border-radius: 0;
+  background: var(--paper);
+  border: 1px solid var(--text);
+}:global([data-theme="d_elegant"]) .noteHead {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 14px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}:global([data-theme="d_elegant"]) .note h2 {
+  font-size: 28px;
+  font-style: normal;
+}:global([data-theme="d_elegant"]) .note p {
+  font-size: 15px;
+  line-height: 1.7;
+}:global([data-theme="d_elegant"]) .shell .note .noteSign,
+.shell:global([data-theme="d_elegant"]) .note .noteSign {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 20px;
+  color: var(--text);
+}:global([data-theme="d_elegant"]) .noteSign::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}/* Board title sizes per theme on tablet and laptop; D keeps its head as one block there and drops the volume line. */
+@media (min-width: 768px) {
+  .shell:global([data-theme="b_cosmic"]) .home h1,
+  :global([data-theme="b_cosmic"]) .shell .home h1,
+  .shell:global([data-theme="c_cozy"]) .home h1,
+  :global([data-theme="c_cozy"]) .shell .home h1 {
+    font-size: 56px;
+  }  :global([data-theme="d_elegant"]) .home h1 {
+    font-size: 60px;
+    margin-top: 0;
+    padding-inline: 0;
+  }  :global([data-theme="d_elegant"]) .homeHead {
+    display: block;
+  }  :global([data-theme="d_elegant"]) .volume {
+    display: none;
+  }  :global([data-theme="d_elegant"]) .counter {
+    margin-inline: 0;
+  }  :global([data-theme="d_elegant"]) .note {
+    margin-inline: 0;
+  }  :global([data-theme="d_elegant"]) .home > .motif {
+    margin-top: 0;
+  }  :global([data-theme="d_elegant"]) .home .photos {
+    margin-top: 28px;
+  }}
+@media (min-width: 1200px) {
+  .shell:global([data-theme="b_cosmic"]) .home h1,
+  :global([data-theme="b_cosmic"]) .shell .home h1,
+  .shell:global([data-theme="c_cozy"]) .home h1,
+  :global([data-theme="c_cozy"]) .shell .home h1 {
+    font-size: 70px;
+  }  :global([data-theme="d_elegant"]) .home h1 {
+    font-size: 76px;
+  }}
+
+/* T4.7 G2/G5 boards: a section's title block sits in the top bar beside the corner logo (16 px from the top, 56 px tall;
+   tablet and laptop 64 px): the brand line in the display face over the title, 28 px on a phone, 40 px from 768 px. */
+.sectionTitle {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  margin: -72px 0 var(--space-4) 72px;
+}
+.shell[data-corner="right"] .sectionTitle {
+  margin-inline: 0 72px;
+}
+.kicker {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.375rem;
+  line-height: 1.1;
+  color: var(--text-muted);
+}
+.shell .sectionTitle h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.08;
+}
+@media (min-width: 768px) {
+  .sectionTitle {
+    min-height: 64px;
+    margin-top: -64px;
+  }
+  .shell .sectionTitle h1 {
+    font-size: 2.5rem;
+  }
 }

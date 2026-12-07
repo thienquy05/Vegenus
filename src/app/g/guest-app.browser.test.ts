@@ -153,29 +153,22 @@ test("G1: the photo stack advances on tap, with each photo's alt text in the sho
   expect(stack().querySelector("img")?.getAttribute("alt")).toBe("[ALT_2_VI]");
   expect(stack().querySelector("img")?.getAttribute("lang")).toBe("vi");
   expect(count()).toBe("Photo 2 of 2");
-  const nav = (label: string) => [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === label)!;
-  await userEvent.click(nav("Next photo"));
+  // T4.7: the boards have no ‹ › buttons; the pile itself steps with the arrow keys, both ways, wrapping.
+  stack().focus();
+  await userEvent.keyboard("{ArrowRight}");
   expect(count()).toBe("Photo 1 of 2");
-  await userEvent.click(nav("Previous photo"));
+  await userEvent.keyboard("{ArrowLeft}");
   expect(count()).toBe("Photo 2 of 2");
   expect(stack().querySelector("img")?.getAttribute("alt")).toBe("[ALT_2_VI]");
 });
 
-test("G1: section shortcuts link to the enabled sections (not Home or Settings) and open them like the menu", async () => {
+// T4.7: the approved boards have no section shortcuts on Home; the menu is the way to the sections.
+test("G1: Home shows no section shortcuts (boards); the menu lists the sections", async () => {
   serve({ "/api/guest/list": [ok({ items: [memory(1)] })] });
   mount();
-  const shortcuts = () => host.querySelector<HTMLElement>('nav[aria-label="Sections"]');
-  await expect.poll(() => shortcuts()).toBeTruthy();
-  const links = [...shortcuts()!.querySelectorAll("a")];
-  expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Memories", "/g/memories"], ["Wishes", "/g/wishes"]]);
-  await userEvent.click(links[0]);
-  await expect.poll(() => heading()?.textContent).toBe("Memories");
-  expect(document.activeElement).toBe(heading());
-  root?.unmount();
-  host.remove();
-  mount({ summary: { ...SUMMARY, sections: ["home"] } });
-  await expect.poll(() => heading()).toBeTruthy();
-  expect(shortcuts()).toBeNull();
+  await expect.poll(() => heading()?.textContent).toBe("[PARTNER_A] & [PARTNER_B]");
+  expect(host.querySelector('nav[aria-label="Sections"]')).toBeNull();
+  expect(host.querySelectorAll("main a")).toHaveLength(0);
 });
 
 test("G1: a published Home without photos or without a note shows the fixed notices (Q83); an unpublished one does not", async () => {
@@ -1001,11 +994,10 @@ test("the prompt's badge, help and status text are at least 16 px; the check mar
 const WITH_TOGETHER: GuestSummary = { ...SUMMARY, sections: ["home", "memories", "together", "guestbook"] };
 const place = (n: number, title: string, more: object = {}) => memory(n, { kind: "milestone", title, body: `[NOTE_${n}]`, ...more });
 
-test("G4: Together in the menu and shortcuts between Memories and Wishes, its own address", async () => {
+test("G4: Together in the menu between Memories and Wishes, its own address", async () => {
   serve({ "/api/guest/list": [ok({ items: [] })] });
   mount({ summary: WITH_TOGETHER });
-  await expect.poll(() => host.querySelector('nav[aria-label="Sections"]')).toBeTruthy();
-  expect([...host.querySelectorAll('nav[aria-label="Sections"] a')].map((a) => a.textContent)).toEqual(["Memories", "Together", "Wishes"]);
+  await expect.poll(() => heading()).toBeTruthy();
   await userEvent.click(menu());
   expect([...host.querySelectorAll("#guest-nav li")].map((li) => li.textContent)).toEqual(["Home", "Memories", "Together", "Wishes", "Sign in", "Settings"]); // T3.6b: Sign in before Settings
   await userEvent.click(item("Together"));

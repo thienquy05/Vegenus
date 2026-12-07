@@ -29,6 +29,8 @@ export const COPY = {
   "menu.open": ["Open menu", "Mở menu"],
   "menu.close": ["Close menu", "Đóng menu"],
   "nav.home": ["Home", "Trang chủ"],
+  // T4.7: the product name over each section title (boards); a name, the same in both languages.
+  "brand": ["Vegenus", "Vegenus"],
   "nav.memories": ["Memories", "Kỷ niệm"],
   "nav.together": ["Together", "Bên nhau"],
   "nav.guestbook": ["Wishes", "Lời chúc"],
@@ -134,6 +136,19 @@ export const COPY = {
   "home.noPhotos": ["Photos will appear here once the owners add them.", "Ảnh sẽ xuất hiện ở đây khi chủ trang thêm vào."],
   "home.noNote": ["The owners have not added a welcome note yet.", "Chủ trang chưa thêm lời nhắn chào mừng."],
   "home.photo": ["Photo {n} of {total}", "Ảnh {n}/{total}"],
+  // T4.7: each theme's own Home wording from the approved boards (photo label, the note's greeting; D's volume line).
+  "home.photos.a_dreamy": ["A few small moments", "Vài khoảnh khắc nhỏ"],
+  "home.photos.b_cosmic": ["The stars we kept", "Những vì sao đã lưu"],
+  "home.photos.c_cozy": ["a few photos we love", "mấy tấm ảnh tụi mình thích"],
+  "home.photos.d_elegant": ["Selected photos", "Tuyển tập ảnh"],
+  "home.hello.a_dreamy": ["Hello,", "Chào bạn,"],
+  "home.hello.b_cosmic": ["Hello, visitor,", "Chào người ghé thăm,"],
+  "home.hello.c_cozy": ["Hey there!", "Hello bạn nè!"],
+  "home.hello.d_elegant": ["Dear you,", "Gửi bạn,"],
+  "home.volume": ["Volume 01", "Tập 01"],
+  "home.since": ["Since {year}", "Từ {year}"],
+  "home.preface": ["Preface", "Lời ngỏ"],
+  "home.page2": ["P. 02", "Tr. 02"],
   "settings.close": ["Close", "Đóng"],
   "settings.language": ["Language", "Ngôn ngữ"],
   // T3.3 (editable copy §4 "Language availability"; the G8 language-not-set-up board).

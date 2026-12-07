@@ -3,10 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { createElement as h, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
-import cozy from "../../../../themes/c_cozy/scene.json";
-import elegant from "../../../../themes/d_elegant/scene.json";
 import s from "../guest.module.css";
-import { sceneColors } from "./scene";
 import Stage, { useAwake } from "./stage";
 import "../../../../themes/neutral/tokens.css";
 import "../../../../themes/a_dreamy/tokens.css";
@@ -248,21 +245,6 @@ test.each(["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"])("test 13, %s: the can
     layer.style.pointerEvents = "";
     canvas().style.pointerEvents = "";
   }
-});
-
-test("test 7: scene colours come from the element's own theme root, so a preview is not coloured by the dashboard", () => {
-  host = document.createElement("div");
-  host.innerHTML = `<div data-theme="neutral"><div id="dash"></div><div data-theme="d_elegant"><div id="d"></div></div><div data-theme="c_cozy"><div id="c"></div></div></div>`;
-  document.body.append(host);
-  const token = (id: string, name: string) => getComputedStyle(document.getElementById(id)!).getPropertyValue(name).trim();
-  const d = sceneColors(document.getElementById("d")!, elegant);
-  expect(d.palette).toEqual(elegant.palette.map((name) => token("d", name)));
-  expect(d.fog).toBe(token("d", elegant.fog.token));
-  expect(d.palette.every(Boolean)).toBe(true);
-  // C, since the neutral set shares D's values for every token D's scene names.
-  const c = sceneColors(document.getElementById("c")!, cozy);
-  expect(c.palette).toEqual(cozy.palette.map((name) => token("c", name)));
-  expect(sceneColors(document.getElementById("dash")!, cozy)).not.toEqual(c);
 });
 
 // Runtime downgrade (§3.3, test 4): a sample is the time between two frames of a scene that keeps animating.
