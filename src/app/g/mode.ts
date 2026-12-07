@@ -3,6 +3,13 @@
 // in-app browser) and 7 both give Page; the in-app check comes with World. `capped`: 3D failed on this device after the
 // last G8 pick (§3.3), so rules 3-7 give at most the lower mode, Static; a newer pick clears it (in storage).
 export type Mode = "page" | "static";
+
+// Guest motion §6 (T4.6): a theme's motion token, as written or in ms.
+export const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+export const msOf = (name: string) => {
+  const value = token(name);
+  return parseFloat(value) * (value.endsWith("ms") ? 1 : value.endsWith("s") ? 1000 : 1) || 0;
+};
 export type Signals = { webgl: boolean; reduce: boolean; pick?: Mode; saveData?: boolean; deviceMemory?: number; capped?: boolean };
 
 export function chooseMode({ webgl, reduce, pick, saveData, deviceMemory, capped }: Signals): { mode: Mode; locked?: "no3d" | "reduce" } {

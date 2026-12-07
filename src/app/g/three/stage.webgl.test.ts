@@ -121,6 +121,22 @@ test("an animating scene keeps rendering, rests after the idle time and wakes on
   expect(maxDelta).toBeLessThan(0.5);
 });
 
+// T4.6 (guest motion §3, §10.1): the canvas does not follow the menu's DOM card, so while the card is moved
+// (`html[data-card]`) or Together's map lands on its still (`html[data-landing]`) the scenes rest and the canvas is
+// hidden (the boxes show their stills); once that ends they resume.
+test.each(["card", "landing"] as const)("while html[data-%s] is set the scenes rest and the canvas is hidden; they resume after", async (flag) => {
+  await mount(true);
+  expect(await framesDuring(300)).toBeGreaterThan(3);
+  document.documentElement.dataset[flag] = "on";
+  await wait(100);
+  expect(await framesDuring(400)).toBe(0);
+  expect(getComputedStyle(canvas()).visibility).toBe("hidden");
+  delete document.documentElement.dataset[flag];
+  await expect.poll(async () => framesDuring(200), { timeout: 2000 }).toBeGreaterThan(3);
+  expect(getComputedStyle(canvas()).visibility).toBe("visible");
+  expect(maxDelta).toBeLessThan(0.5);
+});
+
 // A tab shown again (or a scroll) is not a discrete event, so React renders the woken scene in a later task; the next
 // animation frame can run first, with the scene still at rest. Seen once in a full-suite run.
 test("waking restarts the motion even when the first frame runs before the scene has re-rendered as awake", async () => {

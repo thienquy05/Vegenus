@@ -4,7 +4,7 @@ export type Pair = readonly [en: string, vi: string];
 
 // The notice version and its date. The database requires this version with each wish (privacy_notice_version());
 // a change that needs new consent bumps both, in a new migration.
-export const PRIVACY = { version: 2, updated: "2026-11-28" } as const;
+export const PRIVACY = { version: 2, updated: "2026-12-06" } as const;
 
 // The guest's saved settings on the device (the table's row; guest-app writes it, /privacy reads its language).
 export const PREFS_KEY = "vegenus_prefs";
@@ -289,8 +289,8 @@ export const NOTICE = {
         ],
         ["The page.", "Trang này."],
         [
-          "Language, theme, reduce motion and menu corner.",
-          "Ngôn ngữ, giao diện, giảm chuyển động và góc menu.",
+          "Language, theme, view mode, reduce motion, intro animations and menu corner.",
+          "Ngôn ngữ, giao diện, chế độ xem, giảm chuyển động, hiệu ứng mở đầu và góc menu.",
         ],
         [
           "Until cleared in the browser.",
@@ -300,6 +300,17 @@ export const NOTICE = {
           "Strictly necessary: preferences the visitor sets.",
           "Rất cần thiết: lựa chọn khách cài đặt.",
         ],
+      ],
+      [
+        ["vegenus:intro:… (local storage)", "vegenus:intro:… (lưu trữ cục bộ)"],
+        ["Browser storage, never sent", "Lưu trong trình duyệt, không gửi đi"],
+        ["The page.", "Trang này."],
+        [
+          "Which intro animations this page already showed on this device, one entry per page address. Used by \"First time only\".",
+          "Những hiệu ứng mở đầu trang này đã phát trên thiết bị này, mỗi địa chỉ trang một mục. Dùng cho \"Chỉ lần đầu\".",
+        ],
+        ["Until cleared in the browser.", "Đến khi xóa trong trình duyệt."],
+        ["Strictly necessary: carries out the visitor's intro choice.", "Rất cần thiết: thực hiện lựa chọn hiệu ứng mở đầu của khách."],
       ],
       [
         [

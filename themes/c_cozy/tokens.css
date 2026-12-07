@@ -1,5 +1,6 @@
 /* Theme C Cozy (design 4 §4). Fonts: self-hosted, at the end of this file (design 4 §8). */
 [data-theme="c_cozy"] {
+  --map-shadow: #4a2c1d; /* Together's contact shadow while the map lands (guest motion §10.1.3) */
   --color-scheme: light;
   color-scheme: light;
   --bg: #fff1de;
@@ -49,6 +50,34 @@
   --radius-pill: 999px;
   --dur-fast: 150ms;
   --dur-slow: 350ms;
+  /* Guest motion §6 (T4.6): the menu-to-section interval, the menu alone, a nearby group's reveal, its stagger and
+     entrance distance. Static and Reduce motion run none of them. */
+  --dur-route: 360ms;
+  --dur-menu: 280ms;
+  --dur-reveal: 240ms;
+  --delay-stagger: 35ms;
+  --motion-enter-distance: 8px;
+  --ease-route: cubic-bezier(.22,1,.36,1);
+  /* Section signature entrances (guest motion §10.2.1, T4.6 step 5): home, zodiac, memories, album, wishes, form edge, settings. */
+  --dur-intro-home: 760ms;
+  --dur-intro-zodiac: 720ms;
+  --dur-intro-memories: 520ms;
+  --dur-intro-album: 560ms;
+  --dur-intro-wishes: 460ms;
+  --dur-intro-form-edge: 220ms;
+  --dur-intro-settings: 180ms;
+  --ease-settle: cubic-bezier(.22,1,.36,1);
+  --ease-impact-overshoot: cubic-bezier(.34,1.56,.64,1); /* small decorative objects only, scale at most 1.04 */
+  --intro-return-ratio: .40; /* Always's return, opacity only */
+  /* The shared background's shapes (guest motion §5, T4.6), each faint enough that text keeps 4.5:1 over the ground,
+     also where shapes overlap (tested): paper shapes and the leaf shadow (--line), a green shape (--success), a terracotta one (--accent). */
+  --ground-1: rgb(233 207 174 / 55%);
+  --ground-2: rgb(46 107 58 / 10%);
+  --ground-3: rgb(185 85 58 / 10%);
+  --ground-4: rgb(233 207 174 / 60%);
+  /* PRD Q70 transitions (T4.6 step 2): a paper-white disc (--surface) and a terracotta line (--accent); passes the same stacked contrast check. */
+  --fx-fill: rgb(255 255 255 / 24%);
+  --fx-line: rgb(185 85 58 / 12%);
   --ease: ease-in-out;
   --ease-enter: cubic-bezier(0.34, 1.56, 0.64, 1);
   --shadow: 0 6px 0 #e9cfae;

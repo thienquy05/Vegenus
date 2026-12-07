@@ -161,11 +161,217 @@
   z-index: 20;
 }
 
-/* The page steps back: a tilted card on phones, a blur in place on tablet and laptop. */
+/* The page steps back: a tilted card on phones, a blur in place on tablet and laptop. It moves on the menu's interval
+   (guest motion §3), or on the route interval when a section was chosen; a change mid-way reverses from where it is. */
 .page {
   min-height: 100dvh; /* the step-back card scales from the screen's corner, not from the end of short content */
-  transition: transform var(--dur-slow) var(--ease), filter var(--dur-slow) var(--ease);
+  transition: transform var(--dur-menu) var(--ease-route), filter var(--dur-menu) var(--ease-route);
   transform-origin: 100% 100%;
+}
+.page[data-routing] {
+  transition-duration: var(--dur-route);
+}
+/* While the card is moved the fixed canvas cannot follow it: the stage rests and is hidden, each box shows its still. */
+:global(html[data-card]) .shell canvas,
+:global(html[data-landing]) .shell canvas {
+  visibility: hidden;
+}
+
+/* T4.6: the shared background (guest motion §5), one layer mounted for the whole visit, between the ground and the 3D
+   canvas. Shapes are the theme's own colours, faint enough that text keeps 4.5:1 over any ground colour (tested); a
+   section change regroups them over the route interval and content sections are quieter than Home. The Zodiac night
+   panel replaces it; narrow reflow drops it before any content shrinks. */
+.ground {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+  --gx: 0px;
+  --gy: 0px;
+  --gs: 1;
+  --go: 1;
+}
+.ground > i {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(calc(var(--gx) * var(--k, 1)), calc(var(--gy) * var(--k, 1))) scale(var(--gs));
+  opacity: var(--go);
+  transition: transform var(--dur-route) var(--ease-route), opacity var(--dur-route) var(--ease-route);
+}
+.ground > i:nth-child(2) {
+  --k: -0.6;
+}
+.ground > i:nth-child(3) {
+  --k: 0.4;
+}
+.ground > i:nth-child(4) {
+  --k: -1.2;
+}
+.ground[data-section="memories"] {
+  --gx: -4vw;
+  --gy: 3vh;
+  --gs: 0.9;
+  --go: 0.75;
+}
+.ground[data-section="together"] {
+  --gx: 4vw;
+  --gy: -2vh;
+  --gs: 0.92;
+  --go: 0.8;
+}
+.ground[data-section="guestbook"] {
+  --gx: -2vw;
+  --gy: -4vh;
+  --gs: 0.85;
+  --go: 0.7;
+}
+/* PRD Q70 (T4.6 step 2): the three transitions under comparison, at rest invisible; each runs once per route interval
+   (guest-app.tsx `q70`). Positions come from transforms only. */
+.ground > b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+/* 01 Chapter Rail: one station per section on the way, joined by a line; the track slides through them. */
+.ground > [data-fx="rail"] {
+  width: 200vw;
+  height: 100%;
+  background:
+    radial-gradient(circle at 50% 38%, var(--fx-fill) 0 16vmin, transparent 16.5vmin) 0 0 / 100vw 100% repeat-x,
+    linear-gradient(transparent calc(38% - 1px), var(--fx-line) calc(38% - 1px) calc(38% + 1px), transparent calc(38% + 1px));
+}
+/* 02 Fan Portal: a doorway ring opening from the menu button. */
+.ground > [data-fx="portal"] {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 2px solid var(--fx-line);
+  background: radial-gradient(closest-side, transparent 55%, var(--fx-fill));
+}
+/* 04 Motif Relay: one theme object carried from the section left to the section reached. */
+.ground > [data-fx="relay"] {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 1px solid var(--fx-line);
+  background: var(--fx-fill);
+}
+.shell[data-surface="night"] .ground {
+  visibility: hidden;
+}
+/* In em, so 200 % text (a larger default font size) drops the decor as well as a narrow screen does. */
+@media (max-width: 22.4375em) {
+  .ground {
+    display: none;
+  }
+}
+/* A Dreamy: a deep plum field and a rose field, two soft orbs near the edges. Colours: `--ground-n` in the theme. */
+:global([data-theme="a_dreamy"]) .ground > i:nth-child(1) {
+  width: 120vmax;
+  height: 80vmax;
+  left: -55vmax;
+  top: -35vmax;
+  background: radial-gradient(closest-side, var(--ground-1), transparent);
+}
+:global([data-theme="a_dreamy"]) .ground > i:nth-child(2) {
+  width: 90vmax;
+  height: 70vmax;
+  right: -45vmax;
+  bottom: -30vmax;
+  background: radial-gradient(closest-side, var(--ground-2), transparent);
+}
+:global([data-theme="a_dreamy"]) .ground > i:nth-child(3) {
+  width: 44px;
+  height: 44px;
+  right: 5vw;
+  top: 24vh;
+  background: radial-gradient(closest-side, var(--ground-3), transparent);
+}
+:global([data-theme="a_dreamy"]) .ground > i:nth-child(4) {
+  width: 28px;
+  height: 28px;
+  left: 4vw;
+  bottom: 16vh;
+  background: radial-gradient(closest-side, var(--ground-4), transparent);
+}
+/* B Cosmic: one haze band, a sparse fixed set of faint stars away from the reading column, an orbit line. */
+/* Full-screen shapes overhang the screen, so a section's regroup (scale, shift) never shows their edges. */
+:global([data-theme="b_cosmic"]) .ground > i:nth-child(1) {
+  inset: -20%;
+  border-radius: 0;
+  background: linear-gradient(165deg, transparent 32%, var(--ground-1) 50%, transparent 68%);
+}
+:global([data-theme="b_cosmic"]) .ground > i:nth-child(2) {
+  inset: -20%;
+  border-radius: 0;
+  background:
+    radial-gradient(circle at 20% 24%, var(--ground-2) 1.5px, transparent 2.5px),
+    radial-gradient(circle at 80% 21%, var(--ground-2) 1px, transparent 2px),
+    radial-gradient(circle at 77% 42%, var(--ground-2) 1.5px, transparent 2.5px),
+    radial-gradient(circle at 18% 60%, var(--ground-2) 1px, transparent 2px),
+    radial-gradient(circle at 82% 70%, var(--ground-2) 1.5px, transparent 2.5px),
+    radial-gradient(circle at 21% 80%, var(--ground-2) 1px, transparent 2px);
+}
+:global([data-theme="b_cosmic"]) .ground > i:nth-child(3) {
+  width: 70vmax;
+  height: 24vmax;
+  right: -24vmax;
+  top: 6vh;
+  border: 1px solid var(--ground-3);
+}
+/* C Cozy: overlapping paper shapes in the margins and a soft leaf shadow. */
+:global([data-theme="c_cozy"]) .ground > i:nth-child(1) {
+  width: 34vmax;
+  height: 34vmax;
+  left: -24vmax;
+  top: 14vh;
+  background: var(--ground-1);
+}
+:global([data-theme="c_cozy"]) .ground > i:nth-child(2) {
+  width: 26vmax;
+  height: 26vmax;
+  right: -19vmax;
+  top: 46vh;
+  background: var(--ground-2);
+}
+:global([data-theme="c_cozy"]) .ground > i:nth-child(3) {
+  width: 18vmax;
+  height: 18vmax;
+  left: 6vw;
+  bottom: -13vmax;
+  background: var(--ground-3);
+}
+:global([data-theme="c_cozy"]) .ground > i:nth-child(4) {
+  width: 60vmax;
+  height: 40vmax;
+  right: -22vmax;
+  top: -14vmax;
+  background:
+    radial-gradient(ellipse 30% 22% at 30% 60%, var(--ground-4), transparent),
+    radial-gradient(ellipse 24% 18% at 62% 40%, var(--ground-4), transparent),
+    radial-gradient(ellipse 20% 16% at 48% 78%, var(--ground-4), transparent);
+}
+/* D Elegant: a faint broad tonal plane, one hairline arc and the motif's red dot in empty space; no drift. */
+:global([data-theme="d_elegant"]) .ground > i:nth-child(1) {
+  inset: -20%;
+  border-radius: 0;
+  background: linear-gradient(115deg, transparent 58%, var(--ground-1) 58%);
+}
+:global([data-theme="d_elegant"]) .ground > i:nth-child(2) {
+  width: 90vmax;
+  height: 90vmax;
+  right: -58vmax;
+  top: -34vmax;
+  border: 1px solid var(--ground-2);
+}
+:global([data-theme="d_elegant"]) .ground > i:nth-child(3) {
+  width: 10px;
+  height: 10px;
+  right: 10vw;
+  top: 32vh;
+  background: var(--ground-3);
 }
 .page[data-open] {
   transform: translate(4%, 2%) scale(0.6) rotate(-3deg);
@@ -244,6 +450,7 @@
 }
 .mapTools {
   display: flex;
+  align-items: start; /* the reserved Skip box (T4.6) never stretches the turn buttons */
   gap: var(--space-2);
 }
 .still {
@@ -251,10 +458,41 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  transform-origin: 50% 70%;
 }
-:global(html[data-mode="page"][data-scene="live"]) .motif[data-drawn] .still,
-:global(html[data-mode="page"][data-scene="live"]) .map[data-drawn] .still {
+/* Not while the menu card is moved (guest motion §3) or Together's map lands (§10.1): the stage is hidden then, so the
+   still shows in its place. */
+:global(html[data-mode="page"][data-scene="live"]:not([data-card]):not([data-landing])) .motif[data-drawn] .still,
+:global(html[data-mode="page"][data-scene="live"]:not([data-card]):not([data-landing])) .map[data-drawn] .still {
   visibility: hidden;
+}
+/* T4.6 step 4 (guest motion §10.1.3): the entrance stays inside the map box; the slab presses and the pins unfold from
+   their feet; one prepainted contact shadow and the theme's impact sit at the slab's footprint, and go at rest. */
+.map[data-landing] {
+  overflow: hidden;
+}
+.map [data-art],
+.map [data-ornament] {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.mapShadow,
+.impact > i {
+  position: absolute;
+  left: 50%;
+  top: 72%;
+  translate: -50% -50%;
+  opacity: 0;
+}
+.mapShadow {
+  width: 70%;
+  aspect-ratio: 3;
+  background: radial-gradient(closest-side, var(--map-shadow), transparent);
+}
+.impact {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 @media (min-width: 768px) and (max-width: 1199px) {
   .home {
@@ -375,6 +613,9 @@
 .cardTitle {
   font-size: var(--fs-lg);
   margin: 0;
+}
+.thumbWaiting {
+  background: var(--surface-border);
 }
 .thumb {
   display: block;
@@ -894,7 +1135,7 @@
   height: 100%;
   overflow: visible;
 }
-:global(html[data-mode="page"][data-scene="live"]) .skyView[data-drawn] svg {
+:global(html[data-mode="page"][data-scene="live"]:not([data-card])) .skyView[data-drawn] svg {
   visibility: hidden;
 }
 .skyMeteor {
@@ -980,4 +1221,88 @@
   .skyView {
     display: none;
   }
+}
+
+/* Section signatures (guest motion §10.2.2, T4.6 step 5): one decorative pair per section whose resting pose is the
+   still, in Static too; in its own 14 px row beside the text, never behind it. The theme's own colours only. */
+.sig {
+  position: relative;
+  display: block;
+  height: 14px;
+  max-width: 12rem;
+  margin-block: var(--space-2);
+  pointer-events: none;
+  overflow: clip; /* a piece on its way in (B's turn, C's drop) never reaches the text around the row */
+}
+.sig > i {
+  position: absolute;
+  display: block;
+}
+/* A: a glass edge and its glint. */
+:global([data-theme="a_dreamy"]) .sig > i:nth-child(1) {
+  inset: 6px 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.6;
+}
+:global([data-theme="a_dreamy"]) .sig > i:nth-child(2) {
+  left: 45%;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.35;
+}
+/* B: an orbit arc and its star. */
+:global([data-theme="b_cosmic"]) .sig > i:nth-child(1) {
+  inset: 0;
+  border: 1px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  opacity: 0.55;
+}
+:global([data-theme="b_cosmic"]) .sig > i:nth-child(2) {
+  right: 18%;
+  top: 1px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* C: two paper tabs. */
+:global([data-theme="c_cozy"]) .sig > i {
+  top: 2px;
+  width: 22px;
+  height: 10px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  opacity: 0.45;
+}
+:global([data-theme="c_cozy"]) .sig > i:nth-child(2) {
+  left: 28px;
+  opacity: 0.3;
+}
+/* D: a hairline ending in a red dot; the line extends from its start. */
+:global([data-theme="d_elegant"]) .sig > i:nth-child(1) {
+  inset: 6px 12px auto 0;
+  height: 1px;
+  background: var(--line);
+  transform-origin: left;
+}
+:global([data-theme="d_elegant"]) .sig > i:nth-child(2) {
+  right: 0;
+  top: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* G7: the second piece becomes the seal (the closed flap, the completed seal, the stamped check, the red seal). */
+.sig[data-sig="sent"] > i:nth-child(2) {
+  top: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
 }

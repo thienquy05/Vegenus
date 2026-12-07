@@ -1,10 +1,13 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ZodiacShown } from "@/lib/guest";
 import { canChi, menh } from "@/lib/zodiac/names";
 import { ANIMALS, ELEMENT, MENH, SIGNS, reading, type System } from "@/lib/zodiac/reference";
 import type { CopyKey, Lang } from "./copy";
+import type { Intro } from "./landing";
+import { msOf } from "./mode";
+import { Signature } from "./signature";
 import { NoLive, Scene } from "./motif";
 import { SkyFacts, SkyWheel } from "./sky";
 import { VIETNAMESE_ART, WESTERN_ART } from "./zodiac-art";
@@ -16,7 +19,7 @@ const LiveSky = dynamic(() => import("./three/sky"), { ssr: false });
 // Z2 (T3.9c; .design/zodiac boards, REFERENCE.md; data model §3.10-§3.11; E57). Everything here comes from the published
 // snapshot in the page summary: no date, note or count ever reaches it. A hidden animal makes the reading Western.
 // ponytail: Previous and Next turn the message; the approved swipe gesture comes with the scene work.
-export function ZodiacView({ zodiac, lang, t }: { zodiac: { default_system: System; partners: ZodiacShown[] } | undefined; lang: Lang; t: Say }) {
+export function ZodiacView({ zodiac, lang, t, intro, onIntro }: { zodiac: { default_system: System; partners: ZodiacShown[] } | undefined; lang: Lang; t: Say; intro?: Intro | null; onIntro?: () => void }) {
   const partners = zodiac?.partners ?? [];
   const westernOnly = partners.some((p) => p.vn_year === null);
   const [chosen, setChosen] = useState<System>(zodiac?.default_system ?? "western");
@@ -26,6 +29,16 @@ export function ZodiacView({ zodiac, lang, t }: { zodiac: { default_system: Syst
   const opener = useRef<number | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  // Guest motion §4 Z2 (T4.6 step 3): Western ↔ Vietnamese changes the signs and the reading together with a short
+  // opacity change only (no spin, no recolouring); the sky keeps its phase. None in Static or Reduce motion.
+  const section = useRef<HTMLDivElement>(null);
+  const shown = useRef(system);
+  useLayoutEffect(() => {
+    if (shown.current === system) return;
+    shown.current = system;
+    if (document.documentElement.dataset.mode !== "page") return;
+    for (const group of section.current?.querySelectorAll(":scope > ul") ?? [] /* not the sky's facts */) group.animate([{ opacity: 0 }, { opacity: 1 }], { duration: msOf("--dur-reveal"), easing: "ease-out" });
+  }, [system]);
 
   useEffect(() => {
     const d = dialog.current;
@@ -40,10 +53,11 @@ export function ZodiacView({ zodiac, lang, t }: { zodiac: { default_system: Syst
   const tile = open === null ? null : tiles[open];
 
   return (
-    <div className={`${s.section} ${s.zodiac}`}>
+    <div className={`${s.section} ${s.zodiac}`} ref={section}>
       <header>
         <h1 tabIndex={-1}>{t("nav.zodiac")}</h1>
         <p className={s.small}>{t("z2.fun")}</p>
+        <Signature family="zodiac" intro={intro} onIntro={onIntro} />
       </header>
       {partners.length === 0 ? (
         <p>{t("z2.empty")}</p>

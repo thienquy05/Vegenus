@@ -51,12 +51,12 @@ test("the storage table names what the code sets (design §2: the final names co
   // Member sign-in and "Keep me signed in" (T3.6b) set their cookies now; no PKCE code-verifier cookie is ever set (sign-in
   // is by password, the reset link by token hash).
   expect(names).toEqual([GUEST_COOKIE, DEVICE_COOKIE, "sb-…-auth-token (owner)", "sb-…-auth-token (Member)", "sb-…-auth-token.0, .1 …",
-    KEEP_COOKIE, `${PREFS_KEY} (local storage)`, "vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)",
+    KEEP_COOKIE, `${PREFS_KEY} (local storage)`, "vegenus:intro:… (local storage)", "vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)",
     "vegenus_said (session storage)", "Guest link in memory", "Guest link in the address bar"]);
   // T3.7: the two receipt dismissals the guest app writes.
   expect(readFileSync("src/app/g/account.tsx", "utf8")).toMatch(/updates: "vegenus_updates_dismissed", invite: "vegenus_invite_dismissed"/);
   const table = pairs(NOTICE.table).flat().join(" ");
-  expect(table).not.toMatch(/code-verifier|intro|mở đầu|Settings|Cài đặt/);
+  expect(table).not.toMatch(/code-verifier|Settings|Cài đặt/);
   expect(pairs(NOTICE).flat().join(" ")).not.toMatch(/Phase \d|Giai đoạn|proposed name|tên đề xuất|will be confirmed|sẽ được xác nhận/);
 });
 
@@ -70,7 +70,7 @@ test("the table names the Member sign-in, Keep me signed in and the invite-code 
   expect(row("sb-…-auth-token (owner)")).toMatch(/30 days from sign-in/);
   expect(row(DEVICE_COOKIE)).toMatch(/invite-code tries/);
   expect(row(DEVICE_COOKIE)).toMatch(/mã mời/);
-  expect(PRIVACY).toEqual({ version: 2, updated: "2026-11-28" });
+  expect(PRIVACY).toEqual({ version: 2, updated: "2026-12-06" }); // T4.6: the intro row, no new consent, so no version bump
 });
 
 // Re-review: the sign-in rows say the session is necessary and the 30 days need consent.
@@ -96,6 +96,22 @@ test("T3.7: the notice says what the subscriber list does and which writes set t
   const limit = all.find(([en]) => en.startsWith("A random ID only for spam limits"))!;
   expect(limit[0]).toMatch(/3 email-updates sign-ups per device per 24 hours/);
   expect(limit[1]).toMatch(/3 lần đăng ký nhận tin qua email mỗi thiết bị trong 24 giờ/);
+});
+
+test("T4.6: the storage table lists the intro choice in the settings and the played intros per page, kept on the device", () => {
+  const prefs = NOTICE.table.rows.find((r) => r[0][0].startsWith(PREFS_KEY))!;
+  // Review: the view mode (and the downgrade that caps it) are kept there too.
+  expect(prefs[3]).toEqual(["Language, theme, view mode, reduce motion, intro animations and menu corner.", "Ngôn ngữ, giao diện, chế độ xem, giảm chuyển động, hiệu ứng mở đầu và góc menu."]);
+  const row = NOTICE.table.rows.find((r) => r[0][0].startsWith("vegenus:intro:"))!;
+  expect(row[0]).toEqual(["vegenus:intro:… (local storage)", "vegenus:intro:… (lưu trữ cục bộ)"]);
+  expect(row[1][0]).toMatch(/never sent/);
+  // Review: written by the page, not set by the visitor, and still written under Always (it serves First time only).
+  expect(row[3]).toEqual([
+    'Which intro animations this page already showed on this device, one entry per page address. Used by "First time only".',
+    'Những hiệu ứng mở đầu trang này đã phát trên thiết bị này, mỗi địa chỉ trang một mục. Dùng cho "Chỉ lần đầu".',
+  ]);
+  expect(row[5][0]).toBe("Strictly necessary: carries out the visitor's intro choice.");
+  expect(readFileSync("src/app/g/guest-app.tsx", "utf8")).toMatch(/`vegenus:intro:\$\{base\}:v1`/); // the key the guest app writes
 });
 
 test("T3.7: the storage table lists the two receipt dismissals, kept on the device and never sent", () => {

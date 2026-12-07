@@ -25,9 +25,12 @@ function Rest({ idle, root, children }: { idle: number; root: RefObject<HTMLElem
   const awake = useRef(true);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const html = document.documentElement;
     const wake = () => {
       clearTimeout(timer);
-      if (document.hidden) {
+      // The menu's DOM card is moved (guest motion §3, T4.6) or Together's map lands on its still (§10.1): the canvas is
+      // hidden, so rest too.
+      if (document.hidden || html.dataset.card || html.dataset.landing) {
         awake.current = false;
         return;
       }
@@ -40,9 +43,12 @@ function Rest({ idle, root, children }: { idle: number; root: RefObject<HTMLElem
     const redraw = new ResizeObserver(() => get().invalidate());
     for (const el of [root.current, ...(root.current?.querySelectorAll("main") ?? [])]) if (el) redraw.observe(el);
     for (const name of WAKE) addEventListener(name, wake, { capture: true, passive: true });
+    const card = new MutationObserver(wake);
+    card.observe(html, { attributes: true, attributeFilter: ["data-card", "data-landing"] });
     wake();
     return () => {
       clearTimeout(timer);
+      card.disconnect();
       redraw.disconnect();
       for (const name of WAKE) removeEventListener(name, wake, { capture: true });
     };

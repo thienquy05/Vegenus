@@ -5,7 +5,9 @@ import { Component, type ComponentType, type CSSProperties, type ReactNode, useC
 import type { Cred, GuestSummary } from "@/lib/guest";
 import { Auth, leave, post, ReceiptCards, shortName, takeSaid, UpdatesSheet, type Step } from "./account";
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
-import { chooseMode, hasWebgl2, type Mode } from "./mode";
+import type { Intro } from "./landing";
+import { Signature } from "./signature";
+import { chooseMode, hasWebgl2, msOf, token, type Mode } from "./mode";
 import { Scene } from "./motif";
 import { AlbumView, baseOf, HomeView, ListView, type Shortcut, useOnline } from "./views";
 import { ZodiacView } from "./zodiac";
@@ -28,7 +30,7 @@ const pathOf = (base: string, x: Section) => (x === "home" && base !== "/g" ? ba
 export const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"];
 
 // downgraded: 3D failed on this device after the last mode pick (3D approach §3.2 cap); a newer pick removes it.
-type Prefs = { lang?: Lang; theme?: string; motion?: "reduce" | "full"; corner?: "left" | "right"; mode?: Mode; downgraded?: true };
+type Prefs = { lang?: Lang; theme?: string; motion?: "reduce" | "full"; corner?: "left" | "right"; mode?: Mode; downgraded?: true; intro?: "always" | "first" | "off" };
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const noop = () => () => {};
 const watchMotion = (onChange: () => void) => {
@@ -47,6 +49,7 @@ export function readPrefs(): Prefs {
       corner: ["left", "right"].includes(raw.corner) ? raw.corner : undefined,
       mode: ["page", "static"].includes(raw.mode) ? raw.mode : undefined,
       downgraded: raw.downgraded === true || undefined,
+      intro: ["always", "first", "off"].includes(raw.intro) ? raw.intro : undefined,
     };
   } catch {
     return {};
@@ -85,6 +88,81 @@ class NoScene extends Component<{ children: ReactNode; onFail: () => void }, { f
 }
 const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+// PRD Q70 (T4.6 step 2): the three shortlisted section transitions, built side by side for the owner's comparison on real
+// phones; the two not chosen are removed at the end of T4.6. `?q70=rail|portal|relay` picks one for the visit (the device
+// stores nothing); 04 Motif Relay, the owner's lean, by default. Each is decor in the background layer, run once per
+// route interval and never delaying it. Caps from the comparison boards (canvas page 16), far and neighbouring sections,
+// scaled by the theme's pace (--dur-route against A's 480 ms).
+type Q70 = "rail" | "portal" | "relay";
+const CAP: Record<Q70, [number, number]> = { rail: [900, 540], portal: [640, 480], relay: [560, 440] };
+const readQ70 = (): Q70 => {
+  const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("q70");
+  return asked === "rail" || asked === "portal" ? asked : "relay";
+};
+type Trip = { stops: number; from: DOMRect | null }; // sections on the way, both ends included; where the origin was drawn
+const anchorOf = () => (document.querySelector("main [data-motif]") ?? document.querySelector("main h1"))?.getBoundingClientRect() ?? null;
+function runQ70(kind: Q70, el: HTMLElement, trip: Trip, to: DOMRect | null, button: DOMRect | null) {
+  const duration = (CAP[kind][trip.stops > 2 ? 0 : 1] * msOf("--dur-route")) / 480;
+  el.getAnimations().forEach((a) => a.cancel());
+  // The background is hidden (a narrow screen, the Zodiac night panel): nothing to show, nothing to hold the interval.
+  if (!el.getClientRects().length || getComputedStyle(el).visibility === "hidden") return null;
+  if (kind === "rail") {
+    // Two stations wide whatever the trip: each hop slides one along, then jumps back to an identical station unseen.
+    const n = trip.stops;
+    const x = (k: number) => `translateX(${-k * innerWidth}px)`;
+    const span = 0.81 / (n - 1);
+    const frames: Keyframe[] = [{ transform: x(0), opacity: 0, offset: 0 }, { transform: x(0), opacity: 1, offset: 0.1 }];
+    for (let k = 1; k < n; k++) {
+      const arrived = 0.1 + span * k - (k < n - 1 ? span / 3 : 0); // move, then hold at a station
+      frames.push({ transform: x(1), offset: arrived });
+      if (k < n - 1) frames.push({ transform: x(0), offset: arrived }, { transform: x(0), offset: 0.1 + span * k });
+    }
+    frames.at(-1)!.opacity = 1;
+    frames.push({ transform: x(1), opacity: 0, offset: 1 });
+    return el.animate(frames.map((f) => ({ easing: "cubic-bezier(.45,0,.55,1)", ...f })), { duration });
+  }
+  const size = el.offsetWidth;
+  const at = (r: DOMRect | null, scale: number) =>
+    `translate(${(r ? r.x + r.width / 2 : innerWidth / 2) - size / 2}px, ${(r ? r.y + r.height / 2 : innerHeight / 2) - size / 2}px) scale(${scale})`;
+  const easing = "cubic-bezier(.22,1,.36,1)";
+  if (kind === "portal") {
+    const wide = (2 * Math.hypot(innerWidth, innerHeight)) / size;
+    return el.animate([{ transform: at(button, 0.18), opacity: 0 }, { transform: at(button, 0.65), opacity: 0.8, offset: 0.25 }, { transform: at(button, wide), opacity: 0 }], { duration, easing });
+  }
+  const fit = (r: DOMRect | null) => Math.min(2.5, Math.max(0.4, (r?.width ?? size) / size));
+  const [s0, s1] = [fit(trip.from), fit(to)];
+  const mid = `translate(${innerWidth * 0.45 - size / 2}px, ${innerHeight * 0.08 - size / 2}px) scale(0.85)`;
+  return el.animate(
+    [
+      { transform: at(trip.from, s0), opacity: 1 },
+      { transform: at(trip.from, s0), opacity: 1, offset: 0.08 },
+      { transform: mid, opacity: 1, offset: 0.45 },
+      { transform: at(to, s1), opacity: 1, offset: 0.82 },
+      { transform: at(to, s1), opacity: 0 },
+    ],
+    { duration, easing },
+  );
+}
+
+type Pose = { transform: string; opacity: string };
+const FOLDED: Pose = { transform: "translate(0px, 0px) scale(0.6)", opacity: "0" }; // a fan item back at the menu button
+const poseOf = (li: Element): Pose => {
+  const now = getComputedStyle(li); // where it is drawn now, mid-way through a move or in place
+  return { transform: now.transform, opacity: now.opacity };
+};
+// The fan items on the menu's interval (§3), each from `from` to its place, or folded back to the button as the card
+// returns; a change mid-way starts from where the items are drawn, so it reverses. A fresh open brings them out in the
+// middle of the card's step-back.
+function moveFan(items: HTMLElement[], from: Pose[], fold: boolean, fresh = false) {
+  const duration = msOf("--dur-menu");
+  const easing = token("--ease-route") || "ease-out";
+  return items.map((li, i) => {
+    li.getAnimations().forEach((a) => a.cancel());
+    if (fold) return li.animate([from[i], FOLDED], { duration, easing, fill: "forwards" });
+    return li.animate([{ ...from[i], offset: 0 }], fresh ? { duration: duration / 2, delay: duration / 4, easing, fill: "backwards" } : { duration, easing });
+  });
+}
+
 type Entry = Section | "auth" | "settings";
 const ICONS: Record<Entry, ReactNode> = {
   home: <path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" />,
@@ -116,6 +194,16 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [section, setSection] = useState(initial);
   const [menuOpen, setMenuOpen] = useState(false);
   const [listMode, setListMode] = useState(false);
+  // T4.6 (guest motion §3): the fan measured (the card steps back only once fan or list is known), the fan folding back
+  // after a close, and the route interval running (its number, so a new choice restarts it).
+  const [placed, setPlaced] = useState(false);
+  const [folding, setFolding] = useState(false);
+  const [routing, setRouting] = useState(0);
+  const fade = useRef<Animation | null>(null);
+  const [q70] = useState(readQ70);
+  const trip = useRef<Trip>({ stops: 2, from: null });
+  const effect = useRef<Animation | null>(null); // the Q70 transition running
+  const quiet = useRef(false); // the route's own focus move, which does not settle its interval
   const [settingsOpen, setSettingsOpen] = useState(false);
   // T3.6b: the account sheet (G21-G25, Account) and the G8 row that opened it (null: the menu).
   const [auth, setAuth] = useState<{ step: Step | "updates"; opener: string | null } | null>(null);
@@ -134,6 +222,18 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const nav = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const focusHeading = useRef(false);
+  // Guest motion §4 G2 → G3 (T4.6 step 3): the card that opened a memory and where the list was, for Back; the next
+  // album mount fades its surface in (the detail shows a larger image than the card, so there is no image carry).
+  const returnTo = useRef<{ id: string; y: number } | null>(null);
+  const [restore, setRestore] = useState<{ id: string; y: number } | null>(null); // what the list back from an album restores
+  const [arrival, setArrival] = useState(false); // the section shown was reached from the menu or a shortcut, in Page
+  // Guest motion §10.1.4 (T4.6 step 4): the section intro due on this arrival, the intros played in this visit (Always),
+  // which also stands in for the page's flags on this device when storage is blocked.
+  const [intro, setIntro] = useState<Intro | null>(null);
+  const [albumIntro, setAlbumIntro] = useState<Intro | null>(null); // G3's (§10.2.2): one family flag for every memory
+  const [settingsIntro, setSettingsIntro] = useState<Intro | null>(null); // G8's, when opened from the menu
+  const played = useRef(new Set<string>());
+  const surface = useRef(false);
   const wasOpen = useRef(false);
   const promptDialog = useRef<HTMLDialogElement>(null);
   const [preview, setPreview] = useState<string | null>(null); // the prompt's choice before Continue
@@ -184,7 +284,10 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const { mode, locked } = chooseMode({ webgl, reduce, pick: prefs?.mode, capped: prefs?.downgraded, saveData: device?.connection?.saveData, deviceMemory: device?.deviceMemory });
   const t = (key: CopyKey, vars?: Record<string, string | number>) => say(key, lang, vars);
   const online = useOnline();
-  const onGone = useCallback(() => setGone(true), []);
+  const onGone = useCallback(() => {
+    setGone(true);
+    setMenuOpen(false); // nothing of the page stays: no open menu, its Escape listener or a moved card (§7)
+  }, []);
   // The prompt opens as a native modal on the checked card; Continue, Not now, Close and Escape all end on Home's heading.
   const promptWasOpen = useRef(false);
   useEffect(() => {
@@ -251,52 +354,214 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       const found = album ? "memories" : BUILT.find((x) => pathOf(base, x) === location.pathname);
       if (found) setSection(found);
       setDetail(album ? album[1] : null);
-      focusHeading.current = !album; // an album focuses its own heading once read
+      setArrival(false); // Back and Forward restore, never replay an entrance (guest motion §4)
+      setIntro(null);
+      setAlbumIntro(null);
+      // The list back from an album restores its card (guest motion §4), as often as Back and Forward come back to it; the
+      // point is dropped once history leaves Memories. An album focuses its own heading once read.
+      if (found !== "memories") returnTo.current = null;
+      const point = !album && found === "memories" ? returnTo.current : null;
+      setRestore(point);
+      focusHeading.current = !album && !point;
       setVisits((n) => n + 1);
     };
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, [remembered, base]);
 
+  // An open fan folds back (inert, hidden from assistive technology) and goes when folded; Static and the list go at once.
   const closeMenu = useCallback((refocus: boolean) => {
+    const fan = nav.current;
+    if (fan && !fan.inert && fan.className === s.fan && document.documentElement.dataset.mode === "page") {
+      const items = [...fan.querySelectorAll("li")];
+      const moves = moveFan(items, items.map(poseOf), true);
+      setFolding(true);
+      Promise.all(moves.map((a) => a.finished)).then(() => setFolding(false), () => {}); // a reopen cancels the fold
+    }
     setMenuOpen(false);
     setListMode(false);
+    setPlaced(false);
     if (refocus) menuButton.current?.focus();
   }, []);
+  const openMenu = () => {
+    setFolding(false);
+    setMenuOpen(true);
+  };
 
   // Open: focus the first item; a fan with an item off screen or two items touching becomes the labelled list
-  // (theme system §2 Fallback), measured before paint so the fan never flashes.
+  // (theme system §2 Fallback), measured before paint so the fan never flashes. Reopened while folding (the screen may
+  // have turned meanwhile), the places are measured again and the items come out from where they are drawn.
   useLayoutEffect(() => {
     if (!menuOpen || !nav.current) return;
+    const lis = [...nav.current.querySelectorAll("li")];
+    const midway = lis.some((li) => li.getAnimations().length) ? lis.map(poseOf) : null;
+    lis.forEach((li) => li.getAnimations().forEach((a) => a.cancel())); // measure the places, not the motion
     // Each item's bubble and label; they never touch another item's.
-    const items = [...nav.current.querySelectorAll("li")].map((li) => [...li.querySelectorAll("a > span, button > span")].map((x) => x.getBoundingClientRect()));
+    const items = lis.map((li) => [...li.querySelectorAll("a > span, button > span")].map((x) => x.getBoundingClientRect()));
     const outside = (r: DOMRect) => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
     const clash = items.some((a, i) => items.slice(i + 1).some((b) => a.some((x) => b.some((y) => overlap(x, y)))));
     if (!listMode && (items.flat().some(outside) || clash)) setListMode(true);
+    else if (!listMode && document.documentElement.dataset.mode === "page") moveFan(lis, midway ?? lis.map(() => FOLDED), false, !midway);
+    setPlaced(true);
+    quiet.current = true; // the menu's own focus move does not settle a running interval (or the fan coming out)
     nav.current.querySelector<HTMLElement>("a, button")?.focus();
+    quiet.current = false;
     const escape = (event: KeyboardEvent) => event.key === "Escape" && closeMenu(true);
     addEventListener("keydown", escape);
     return () => removeEventListener("keydown", escape);
   }, [menuOpen, listMode, closeMenu]);
 
+  // Only the flags, under a page-scoped key; nothing about the guest or the content (§10.1.4, privacy design §2).
+  const introKey = `vegenus:intro:${base}:v1`;
+  const seen = (): string[] => {
+    try {
+      const flags = JSON.parse(localStorage.getItem(introKey) ?? "{}")?.seen;
+      return Array.isArray(flags) ? flags : [];
+    } catch {
+      return [];
+    }
+  };
+  // First time only: once per page on this device; Always: in full once per visit, then the short settle; Off: none.
+  const introFor = (x: string): Intro | null => {
+    const choice = prefs?.intro ?? "first";
+    if (choice === "off") return null;
+    if (choice === "always") return played.current.has(x) ? "short" : "full";
+    return seen().includes(x) || played.current.has(x) ? null : "full"; // `played`: a write that failed this visit
+  };
+  // Seen when it starts (a skip counts too).
+  const markPlayed = (x: string) => {
+    played.current.add(x);
+    const flags = [...new Set([...seen(), x])];
+    try {
+      localStorage.setItem(introKey, JSON.stringify({ seen: flags }));
+    } catch {
+      // blocked or full storage: `played` keeps it for the visit
+    }
+  };
+
   const go = (next: Section) => {
+    const moving = next !== section || detail !== null;
+    returnTo.current = null;
+    setRestore(null);
     closeMenu(false);
     focusHeading.current = true;
     setSection(next);
     setDetail(null);
     setVisits((n) => n + 1); // choosing the section already shown still moves focus to its heading
     if (!remembered && location.pathname !== PATHS[next]) history.pushState(null, "", PATHS[next]);
+    setArrival(moving && mode === "page");
+    setIntro(moving && mode === "page" ? introFor(next) : null);
+    if (moving && mode === "page") {
+      // Static and Reduce motion: 0 ms, no interval (§6). The way there, measured before the origin goes: the sections
+      // passed in menu order and where the origin's motif (or heading) is drawn now, on the stepped-back card or not.
+      const order = BUILT.filter((x) => summary.sections.includes(x));
+      const [a, b] = [order.indexOf(section), order.indexOf(next)];
+      trip.current = { stops: a < 0 || b < 0 ? 2 : Math.max(2, Math.abs(a - b) + 1), from: anchorOf() };
+      setRouting((n) => n + 1);
+    }
   };
   // G3 from a memory card: its own address (not in a visit run from memory); the album focuses its heading once read.
+  // The album's Back row: through history when the album has its entry; in a visit run from memory (no entry) the same
+  // restore as Back; from a directly opened album, the list as from the menu.
+  const backFromAlbum = () => {
+    const point = returnTo.current;
+    if (history.state?.album) history.back();
+    else if (!point) go("memories");
+    else {
+      returnTo.current = null;
+      setDetail(null);
+      setArrival(false);
+      setRestore(point);
+    }
+  };
   const openAlbum = (id: string) => {
+    returnTo.current = { id, y: scrollY };
+    surface.current = mode === "page";
+    setIntro(null); // the list's own entrance is spent: the way back never replays it
+    setAlbumIntro(mode === "page" ? introFor("album") : null);
     setDetail(id);
     if (!remembered) history.pushState({ album: true }, "", `${base}/memories/${id}`);
   };
+  useLayoutEffect(() => {
+    const main = shell.current?.querySelector("main");
+    if (!detail || !surface.current || !main) return;
+    surface.current = false;
+    main.animate([{ opacity: "0" }, { opacity: "1" }], { duration: msOf("--dur-reveal"), easing: token("--ease-route") || "ease-out" });
+  }, [detail]);
   useEffect(() => {
     if (!focusHeading.current) return;
     focusHeading.current = false;
+    quiet.current = true;
     document.querySelector<HTMLElement>("main h1")?.focus();
+    quiet.current = false;
   }, [visits]);
+
+  // The route interval (guest motion §3, §7): the route, history and focus have already changed; the destination's
+  // content fades in from 20 % of `--dur-route` while the card expands, then stays still. A new choice restarts it from
+  // the content's current opacity (latest destination wins); a tap, a key, focus moved by the guest, a hidden tab or Back
+  // settles it at once. Nothing waits for it: route, history and focus have already changed.
+  useLayoutEffect(() => {
+    const main = shell.current?.querySelector("main");
+    if (!routing || !main) return;
+    // A new choice brings new content, so it fades in from the start; the tap or key that made it has already settled
+    // the interval before (latest destination wins).
+    const start = { opacity: "0", transform: `translateY(${token("--motion-enter-distance") || "0px"})` };
+    fade.current?.cancel();
+    // The Q70 transition ends where the destination will rest, measured before the content's entrance offset: the
+    // card's own return is seeked to its end and back in this task (a seek, not finish(), which would end the CSS
+    // transition for good; the finished check a seek queues runs after the restore, so no event fires).
+    const card = main.parentElement!;
+    const returning = card.getAnimations();
+    const was = returning.map((a) => a.currentTime);
+    returning.forEach((a) => (a.currentTime = Number(a.effect?.getComputedTiming().endTime ?? 0)));
+    const to = anchorOf();
+    returning.forEach((a, i) => (a.currentTime = was[i] ?? 0));
+    const run = main.animate([start, { ...start, offset: 0.2 }, { opacity: "1", transform: "none" }], { duration: msOf("--dur-route"), easing: token("--ease-route") || "ease-out" });
+    fade.current = run;
+    const decor = shell.current?.querySelector<HTMLElement>(`[data-fx="${q70}"]`);
+    const fx = decor ? runQ70(q70, decor, trip.current, to, menuButton.current?.getBoundingClientRect() ?? null) : null;
+    effect.current = fx;
+    // The interval lasts until the content and the transition have both arrived (a far rail outlasts the route), so
+    // the settle listeners and the resting stage stay for the whole of it.
+    Promise.all([run.finished, fx?.finished]).then(() => {
+      if (fade.current !== run) return;
+      fade.current = null;
+      setRouting(0);
+    }, () => {});
+    // Settling ends the card's own return and the fan's fold too, so the live Views never come back over a moving card.
+    const settle = () => {
+      run.finish();
+      effect.current?.finish();
+      main.parentElement?.getAnimations().forEach((a) => a.finish());
+      nav.current?.getAnimations({ subtree: true }).forEach((a) => a.finish());
+    };
+    const focused = () => !quiet.current && settle();
+    const hidden = () => document.hidden && settle();
+    const events = ["pointerdown", "keydown", "popstate"];
+    for (const name of events) addEventListener(name, settle, { capture: true });
+    addEventListener("focusin", focused, { capture: true });
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      for (const name of events) removeEventListener(name, settle, { capture: true });
+      removeEventListener("focusin", focused, { capture: true });
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [routing, q70]);
+
+  // Static or Reduce motion arriving mid-way (a live toggle, a downgrade) settles everything at once (§6).
+  useEffect(() => {
+    if (mode === "page") return;
+    shell.current?.getAnimations({ subtree: true }).forEach((a) => a.finish()); // fades, Q70, menu, entrances, signatures (G8 too)
+  }, [mode]);
+
+  // While the card is moved the stage rests and each motif box shows its still (§3; `three/stage.tsx`, CSS).
+  const moved = !gone && ((menuOpen && placed && !listMode) || folding || routing > 0);
+  useEffect(() => {
+    if (!moved) return;
+    const html = document.documentElement;
+    html.dataset.card = "moved";
+    return () => void delete html.dataset.card;
+  }, [moved]);
 
   useEffect(() => {
     const d = dialog.current;
@@ -415,7 +680,10 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             onClick={() => {
               closeMenu(false);
               if (name === "auth") openAuth(account ? "account" : "signin", null);
-              else showSettings();
+              else {
+                setSettingsIntro(mode === "page" ? introFor("settings") : null);
+                showSettings();
+              }
             }}
           >
             {inner}
@@ -431,13 +699,22 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
 
   return (
     <div ref={shell} className={s.shell} data-corner={corner} data-surface={section === "zodiac" ? "night" : undefined}>
+      <div className={s.ground} data-ground="" data-section={section} aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+        <b data-fx="rail" />
+        <b data-fx="portal" />
+        <b data-fx="relay" />
+      </div>
       {mode === "page" && (
         <NoScene onFail={downgrade}>
           <Stage eventSource={shell} onFail={downgrade} />
         </NoScene>
       )}
-      {menuOpen && (
-        <nav id="guest-nav" ref={nav} aria-labelledby="guest-menu" className={listMode ? s.list : s.fan}>
+      {(menuOpen || folding) && (
+        <nav id="guest-nav" ref={nav} aria-labelledby="guest-menu" className={listMode ? s.list : s.fan} inert={!menuOpen || undefined} aria-hidden={!menuOpen || undefined}>
           <ul>{items.map(entry)}</ul>
         </nav>
       )}
@@ -451,14 +728,14 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         aria-expanded={menuOpen}
         aria-controls="guest-nav"
         aria-label={t(menuOpen ? "menu.close" : "menu.open")}
-        onClick={() => (menuOpen ? closeMenu(true) : setMenuOpen(true))}
+        onClick={() => (menuOpen ? closeMenu(true) : openMenu())}
       >
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <path d={menuOpen ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
         </svg>
       </button>
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
-      <div className={s.page} data-open={menuOpen || undefined} inert={menuOpen || undefined}>
+      <div className={s.page} data-open={(menuOpen && placed && !listMode) || undefined} data-routing={routing > 0 || undefined} inert={menuOpen || undefined}>
         <Scene.Provider value={{ theme, mode }}>
         <main className={s.main}>
           {saying && (
@@ -482,11 +759,13 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               onGone={onGone}
               shortcuts={BUILT.filter((x): x is Shortcut["name"] => x !== "home" && summary.sections.includes(x)).map((name) => ({ name, href: PATHS[name] }))}
               onGo={go}
+              intro={intro}
+              onIntro={() => markPlayed("home")}
             />
           ) : section === "memories" && detail ? (
-            <AlbumView key={detail} id={detail} summary={summary} lang={lang} cred={cred} t={t} onGone={onGone} onBack={() => (history.state?.album ? history.back() : go("memories"))} />
+            <AlbumView key={detail} id={detail} summary={summary} lang={lang} cred={cred} t={t} onGone={onGone} onBack={backFromAlbum} intro={albumIntro} onIntro={() => markPlayed("album")} />
           ) : section === "zodiac" ? (
-            <ZodiacView zodiac={summary.zodiac} lang={lang} t={t} />
+            <ZodiacView zodiac={summary.zodiac} lang={lang} t={t} intro={intro} onIntro={() => markPlayed("zodiac")} />
           ) : (
             <ListView
               key={section}
@@ -497,19 +776,26 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               t={t}
               onGone={onGone}
               onOpen={openAlbum}
+              arrive={arrival}
+              intro={intro}
+              onIntro={() => markPlayed(section)}
+              introOf={introFor}
+              played={markPlayed}
+              restore={section === "memories" ? restore : null}
               receipt={(onBusy) => <ReceiptCards lang={lang} t={t} cred={cred} signedIn={!!account} timezone={summary.timezone} onBusy={onBusy} onGone={onGone} />}
             />
           )}
         </main>
         </Scene.Provider>
       </div>
-      <dialog ref={dialog} className={s.sheet} aria-labelledby="settings-title" onClose={() => setSettingsOpen(false)}>
+      <dialog ref={dialog} className={s.sheet} aria-labelledby="settings-title" onClose={() => { setSettingsOpen(false); setSettingsIntro(null); }}>
         <div className={s.sheetHead}>
           <h2 id="settings-title">{t("nav.settings")}</h2>
           <button type="button" className={s.secondary} onClick={() => setSettingsOpen(false)}>
             {t("settings.close")}
           </button>
         </div>
+        <Signature family="settings" intro={settingsIntro} onIntro={() => markPlayed("settings")} />
         {/* A language whose wording is not all published is shown disabled, with the notice (E54). */}
         <fieldset className={s.group} aria-describedby={summary.languages_ready.length < 2 ? "lang-notice" : undefined}>
           <legend>{t("settings.language")}</legend>
@@ -560,6 +846,16 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             <p className={s.small}>{t("settings.usingDevice")}</p>
           )}
         </div>
+        {/* Guest motion §10.1.4: kept while Static or Reduce motion stops the intros from playing. */}
+        <fieldset className={s.group}>
+          <legend>{t("settings.intro")}</legend>
+          {(["always", "first", "off"] as const).map((v) => (
+            <label key={v} className={s.row}>
+              <input id={`intro-${v}`} type="radio" name="intro" checked={(prefs.intro ?? "first") === v} onChange={() => change({ intro: v })} />
+              <span>{t(v === "always" ? "settings.introAlways" : v === "first" ? "settings.introFirst" : "settings.introOff")}</span>
+            </label>
+          ))}
+        </fieldset>
         <fieldset className={s.group}>
           <legend>{t("settings.corner")}</legend>
           {(["left", "right"] as const).map((c) => (
