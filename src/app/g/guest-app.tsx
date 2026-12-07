@@ -409,7 +409,9 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     // Each item's bubble and label; they never touch another item's.
     const items = lis.map((li) => [...li.querySelectorAll("a > span, button > span")].map((x) => x.getBoundingClientRect()));
     const outside = (r: DOMRect) => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
-    const clash = items.some((a, i) => items.slice(i + 1).some((b) => a.some((x) => b.some((y) => overlap(x, y)))));
+    // The bubbles are round: two touch when their centres are closer than a bubble, not when their boxes' corners meet.
+    const round = (x: DOMRect, y: DOMRect) => Math.hypot(x.x - y.x, x.y - y.y) < x.width;
+    const clash = items.some((a, i) => items.slice(i + 1).some((b) => a.some((x, m) => b.some((y, n) => (m === 0 && n === 0 ? round(x, y) : overlap(x, y))))));
     if (!listMode && (items.flat().some(outside) || clash)) setListMode(true);
     else if (!listMode && document.documentElement.dataset.mode === "page") moveFan(lis, midway ?? lis.map(() => FOLDED), false, !midway);
     setPlaced(true);
@@ -666,12 +668,16 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const account = summary.account ?? null;
   const items: Entry[] = [...BUILT.filter((x) => summary.sections.includes(x)), "auth", "settings"];
   const step = items.length > 1 ? 90 / (items.length - 1) : 0;
+  // The boards fan six items on a 200 px quarter arc. A seventh (Sign in, Q77) gets a taller arc and a wider last step,
+  // where the labels hang lowest, so no bubble or label touches another on a 390 px phone (T4.7).
+  const seven = items.length === 7;
+  const [rx, ry] = seven ? [214, 262] : [200, 200];
   const entry = (name: Entry, i: number) => {
-    const angle = (i * step * Math.PI) / 180;
+    const angle = ((seven ? [0, 14, 28, 42, 57, 72, 90][i] : i * step) * Math.PI) / 180;
     // --c/--s place the label outward along the radius, as on the approved menu boards.
     const style = {
-      "--x": `${Math.round(Math.cos(angle) * 200) * (corner === "right" ? -1 : 1)}px`,
-      "--y": `${Math.round(Math.sin(angle) * 200)}px`,
+      "--x": `${Math.round(Math.cos(angle) * rx) * (corner === "right" ? -1 : 1)}px`,
+      "--y": `${Math.round(Math.sin(angle) * ry)}px`,
       "--c": Math.cos(angle).toFixed(3),
       "--s": Math.sin(angle).toFixed(3),
     } as CSSProperties;

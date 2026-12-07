@@ -31,6 +31,14 @@ export const COPY = {
   "nav.home": ["Home", "Trang chủ"],
   // T4.7: the product name over each section title (boards); a name, the same in both languages.
   "brand": ["Vegenus", "Vegenus"],
+  // T4.7 G2 boards: the year chips, the year groups and the card badges.
+  "memories.filter": ["Filter by year", "Lọc theo năm"],
+  "memories.all": ["All", "Tất cả"],
+  "memories.undated": ["No date", "Chưa có ngày"],
+  "memories.one": ["1 memory", "1 kỷ niệm"],
+  "memories.count": ["{n} memories", "{n} kỷ niệm"],
+  "memories.photos": ["{n} photos", "{n} ảnh"],
+  "memories.video": ["Video", "Video"],
   "nav.memories": ["Memories", "Kỷ niệm"],
   "nav.together": ["Together", "Bên nhau"],
   "nav.guestbook": ["Wishes", "Lời chúc"],

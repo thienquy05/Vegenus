@@ -367,6 +367,13 @@ export function HomeView(
 }
 
 // The boards' empty picture mark on a photo slot.
+function PlayIcon() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M2 1 L9 5 L2 9 Z" fill="currentColor" />
+    </svg>
+  );
+}
 export function PictureIcon() {
   return (
     <svg
@@ -461,6 +468,8 @@ export function ListView(
   const online = useOnline();
   const wishes = section === "guestbook";
   const together = section === "together";
+  const memories = section === "memories";
+  const [year, setYear] = useState<string | null>(null); // G2's year chip, null for All
   const copyKey = wishes ? "wishes" : section; // the editable wording's prefix (editable copy §3)
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null); // the place shown in the sheet
@@ -503,7 +512,7 @@ export function ListView(
     }
     if (!arrive.current) return;
     arrive.current = false;
-    const near = [...list.querySelectorAll<HTMLElement>(`.${s.cards} > li`)].filter((li) => li.getBoundingClientRect().top < innerHeight).slice(0, 3);
+    const near = [...list.querySelectorAll<HTMLElement>(`.${s.cards} > li, .${s.memoryGrid} > li`)].filter((li) => li.getBoundingClientRect().top < innerHeight).slice(0, 3);
     const [step, from] = [msOf("--delay-stagger"), `translateY(${token("--motion-enter-distance") || "0px"})`];
     const easing = token("--ease-route") || "ease-out";
     const runs = near.map((li, i) => li.animate([{ opacity: "0", transform: from }, { opacity: "1", transform: "none" }], { duration: msOf("--dur-reveal"), delay: (i + 1) * step, easing, fill: "backwards" }));
@@ -647,6 +656,39 @@ export function ListView(
     setOpen(null);
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-place="${id}"]`)?.focus());
   };
+  const cardOf = (row: Row) => (
+    together ? (
+              <PlaceCard item={row as Item} url={thumbs} onExpired={rethumb} lang={lang} onOpen={() => setOpen(row.id)} />
+            ) : "display_name" in row ? (
+              <article className={s.card} tabIndex={-1}>
+                <h2 className={s.cardTitle}>{row.display_name}</h2>
+                <p lang={row.lang}>{row.body}</p>
+              </article>
+            ) : (
+              <a
+                className={s.cardLink}
+                href={`${baseOf(cred)}/memories/${row.id}`}
+                aria-labelledby={`card-${row.id}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onOpen?.(row.id);
+                }}
+              >
+                <MemoryCard item={row} url={thumbs} onExpired={rethumb} lang={lang} t={t} />
+              </a>
+            )
+  );
+  // G2 (T4.7 boards): the memories grouped by year, in the list's order; a memory without a date in its own group.
+  const groups = memories
+    ? (shown as Item[]).reduce<{ y: string; rows: Item[] }[]>((acc, r) => {
+        const y = r.event_date?.slice(0, 4) ?? "";
+        const g = acc.find((x) => x.y === y);
+        if (g) g.rows.push(r);
+        else acc.push({ y, rows: [r] });
+        return acc;
+      }, [])
+    : [];
+  const picked = groups.some((g) => g.y === year) ? year : null;
   const footer = state === "error" || more || asking;
   const label = more ? t("list.more") : t("state.retry");
 
@@ -693,32 +735,43 @@ export function ListView(
       )}
       {state === "ready" && rows.length === 0 && word(`${copyKey}.empty`)}
       {together && <p role="status">{rows.length > 0 && shown.length === 0 ? t("together.noMatch") : ""}</p>}
-      <ul className={s.cards}>
-        {shown.map((row) => (
-          <li key={row.id}>
-            {together ? (
-              <PlaceCard item={row as Item} url={thumbs} onExpired={rethumb} lang={lang} onOpen={() => setOpen(row.id)} />
-            ) : "display_name" in row ? (
-              <article className={s.card} tabIndex={-1}>
-                <h2 className={s.cardTitle}>{row.display_name}</h2>
-                <p lang={row.lang}>{row.body}</p>
-              </article>
-            ) : (
-              <a
-                className={s.cardLink}
-                href={`${baseOf(cred)}/memories/${row.id}`}
-                aria-labelledby={`card-${row.id}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  onOpen?.(row.id);
-                }}
-              >
-                <MemoryCard item={row} url={thumbs} onExpired={rethumb} lang={lang} />
-              </a>
-            )}
-          </li>
-        ))}
-      </ul>
+      {memories && groups.length > 0 && (
+        <div role="group" aria-label={t("memories.filter")} className={s.yearChips}>
+          <button type="button" aria-pressed={picked === null} onClick={() => setYear(null)}>
+            {t("memories.all")}
+            <span>{shown.length}</span>
+          </button>
+          {groups.map((g) => (
+            <button key={g.y} type="button" aria-pressed={picked === g.y} onClick={() => setYear(g.y)}>
+              {g.y || t("memories.undated")}
+              <span>{g.rows.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {memories &&
+        groups
+          .filter((g) => picked === null || g.y === picked)
+          .map((g) => (
+            <section key={g.y} className={s.yearGroup} aria-labelledby={`year-${g.y || "none"}`}>
+              <h2 id={`year-${g.y || "none"}`} className={s.yearHead}>
+                {g.y || t("memories.undated")}
+                <span>{g.rows.length === 1 ? t("memories.one") : t("memories.count", { n: g.rows.length })}</span>
+              </h2>
+              <ul className={s.memoryGrid}>
+                {g.rows.map((row) => (
+                  <li key={row.id}>{cardOf(row)}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+      {!memories && (
+        <ul className={s.cards}>
+          {shown.map((row) => (
+            <li key={row.id}>{cardOf(row)}</li>
+          ))}
+        </ul>
+      )}
       {state === "loading" && <p role="status">{t("state.loading")}</p>}
       {state === "error" && online && <p role="alert">{t("state.readFailed")}</p>}
       {footer && (
@@ -1117,9 +1170,11 @@ function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: 
 }
 
 const ratio = (photo: { width: number | null; height: number | null }) => `${photo.width ?? 4} / ${photo.height ?? 3}`;
-function MemoryCard({ item, url, onExpired, lang }: { item: Item; url: Record<string, string>; onExpired: () => void; lang: Lang }) {
+function MemoryCard({ item, url, onExpired, lang, t }: { item: Item; url: Record<string, string>; onExpired: () => void; lang: Lang; t: T }) {
   const title = pickLang(lang, [[item.lang, item.title], [item.lang_alt, item.title_alt]]);
   const photo = item.media?.find((m) => m.kind === "photo");
+  const photos = item.media?.filter((m) => m.kind === "photo").length ?? 0;
+  const video = item.media?.some((m) => m.kind === "video");
   const alt = photo && pickLang(lang, [[item.lang, photo.alt], [item.lang_alt, photo.alt_alt]]);
   return (
     // The id names the card's link (aria-labelledby): Chromium does not name a link from an article inside it.
@@ -1129,10 +1184,22 @@ function MemoryCard({ item, url, onExpired, lang }: { item: Item; url: Record<st
       {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
       {photo && url[photo.id] && <img className={s.thumb} style={{ aspectRatio: ratio(photo) }} src={url[photo.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={photo.width ?? undefined} height={photo.height ?? undefined} onError={onExpired} />}
       {photo && !url[photo.id] && <div className={`${s.thumb} ${s.thumbWaiting}`} style={{ aspectRatio: ratio(photo) }} />}
+      {/* T4.7 boards: a memory without a photo yet keeps the card's picture place, the theme's empty slot. */}
+      {!photo && (
+        <span className={`${s.thumb} ${s.pileSlot}`} data-slot={item.sort_order % PILE}>
+          <PictureIcon />
+        </span>
+      )}
+      {(photos > 1 || video) && (
+        <span className={s.cardBadge}>
+          {video ? <PlayIcon /> : null}
+          {video ? t("memories.video") : t("memories.photos", { n: photos })}
+        </span>
+      )}
       {title && (
-        <h2 className={s.cardTitle} lang={title.lang}>
+        <h3 className={s.cardTitle} lang={title.lang}>
           {title.text}
-        </h2>
+        </h3>
       )}
       {item.event_date && item.date_precision && <p className={s.small}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
     </article>

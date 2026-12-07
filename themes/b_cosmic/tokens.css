@@ -115,6 +115,10 @@
   --hero-float-dur: 3.4s;
   --hero-sway-dur: 14s;
   --hero-shadow-dur: 1.6s;
+  --card-text: #eef0ff; /* a card's title and words on the card colour */
+  --card-muted: #c6cbf5;
+  --chip-on-bg: var(--accent); /* the pressed chip */
+  --chip-on-fg: var(--text-on-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

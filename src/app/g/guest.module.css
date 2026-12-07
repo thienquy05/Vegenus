@@ -2106,3 +2106,160 @@
     font-size: 2.5rem;
   }
 }
+
+/* T4.7 G2 boards: the year chips (a pill bar, the pressed one in the accent), the year heading with its count, and the
+   memory cards as the theme's photo cards in a grid: two columns on a phone, three on a tablet, four on a laptop. */
+.yearChips {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0 0 var(--space-4);
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  scrollbar-width: none;
+}
+.yearChips button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.yearChips button span {
+  font-size: var(--fs-xs);
+  opacity: 0.8;
+}
+.yearChips button[aria-pressed="true"] {
+  background: var(--chip-on-bg);
+  color: var(--chip-on-fg);
+  font-weight: 600;
+}
+.yearGroup + .yearGroup {
+  margin-top: var(--space-5);
+}
+.shell .yearHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  font-size: 1.375rem;
+}
+.yearHead span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  justify-content: flex-end;
+  font-family: var(--font-body);
+  font-style: normal;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.yearHead span::before {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.memoryGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.memoryGrid .card {
+  position: relative;
+  padding: 8px 8px 10px;
+  border-radius: 6px;
+  background: var(--card-bg);
+  border: var(--card-border, 0);
+  box-shadow: var(--card-shadow);
+  color: var(--card-text);
+}
+.memoryGrid .thumb {
+  margin-bottom: 8px;
+  border-radius: var(--slot-radius, 3px);
+}
+.memoryGrid .pileSlot {
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+.memoryGrid .cardTitle {
+  font-family: var(--caption-font, var(--font-display));
+  font-style: var(--caption-style, var(--display-style));
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  color: var(--card-text);
+}
+.memoryGrid .small {
+  margin: 2px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--card-muted);
+}
+.cardBadge {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--scrim);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+@media (min-width: 768px) {
+  .memoryGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+}
+@media (min-width: 1200px) {
+  .memoryGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+:global([data-theme="b_cosmic"]) .memoryGrid .card {
+  border-radius: 12px;
+}
+:global([data-theme="c_cozy"]) .memoryGrid .card {
+  border-radius: 10px;
+}
+:global([data-theme="d_elegant"]) .memoryGrid .card {
+  border-radius: 0;
+}
+.memoryGrid .pileSlot svg {
+  width: 32px;
+  height: 32px;
+}
+:global([data-theme="c_cozy"]) .memoryGrid .card::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: calc(50% - 24px);
+  top: -9px;
+  width: 48px;
+  height: 16px;
+  background: var(--tape-bg);
+  border: 1.5px solid var(--surface-border);
+  transform: rotate(-4deg);
+}
+:global([data-theme="d_elegant"]) .memoryGrid .small {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}

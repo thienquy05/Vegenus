@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { GuestSummary } from "@/lib/guest";
-import { GuestApp } from "./guest-app";
+import { GuestApp, type Section } from "./guest-app";
 import { LOGO_ART, MOTIF_ART } from "./theme-art";
 
 // T4.7 (match the canvas): the shared parts every guest board draws the same way in its theme, the corner logo that
@@ -24,13 +24,13 @@ const SUMMARY: GuestSummary = {
 
 let root: Root | null = null;
 let host: HTMLElement;
-function mount(theme: string, prefs: object = {}, section = "home") {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ urls: {}, items: [], wishes: [] }), { status: 200 })));
+function mount(theme: string, prefs: object = {}, section: Section = "home", items: object[] = [], extra: Partial<GuestSummary> = {}) {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ urls: {}, items, wishes: [] }), { status: 200 })));
   localStorage.setItem("vegenus_prefs", JSON.stringify({ theme, mode: "static", ...prefs }));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  root.render(createElement(GuestApp, { summary: SUMMARY, section }));
+  root.render(createElement(GuestApp, { summary: { ...SUMMARY, ...extra }, section }));
 }
 afterEach(async () => {
   await page.viewport(414, 896);
@@ -103,4 +103,47 @@ test.each(THEMES)("%s: a section's header is the brand line over the title, besi
     root?.unmount();
     host.remove();
   }
+});
+
+// G2 boards: year chips with counts (a pressed filter), the memories grouped by year under "[year] — n kỷ niệm", in a
+// two-column grid of photo cards (an empty photo slot when a memory has no photo yet), a photo-count badge.
+const mem = (n: number, date: string | null, media: object[] = []) => ({
+  id: `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`, kind: "memory", lang: "vi", title: `[KỶ_NIỆM_${n}]`, body: null,
+  lang_alt: null, title_alt: null, body_alt: null, event_date: date, date_precision: date && "day", sort_order: n, media,
+});
+const photo = (n: number) => ({ id: `00000000-0000-0000-0000-0000000001${String(n).padStart(2, "0")}`, kind: "photo", alt: null, alt_alt: null, lang: "vi", lang_alt: null, width: 4, height: 5 });
+test.each(THEMES)("%s: Memories are year groups of photo cards, two columns on a phone, filtered by the year chips", async (theme) => {
+  await page.viewport(390, 844);
+  const items = [mem(1, "2024-03-01", [photo(1), photo(2), photo(3)]), mem(2, "2024-01-09"), mem(3, "2023-05-02", [photo(4)])];
+  mount(theme, { lang: "vi" }, "memories", items);
+  const chips = () => [...host.querySelectorAll<HTMLButtonElement>('main [role="group"] button')];
+  await expect.poll(() => chips().length).toBe(3);
+  expect(host.querySelector('main [role="group"]')?.getAttribute("aria-label")).toBe("Lọc theo năm");
+  expect(chips().map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Tất cả3", "true"], ["20242", "false"], ["20231", "false"]]);
+  const groups = () => [...host.querySelectorAll("main section > h2")].map((h) => h.textContent);
+  expect(groups()).toEqual(["20242 kỷ niệm", "20231 kỷ niệm"]);
+  const cards = [...host.querySelectorAll<HTMLElement>("main section li")];
+  expect(cards).toHaveLength(3);
+  const [a, b] = cards.map((c) => c.getBoundingClientRect());
+  expect(Math.abs(a.top - b.top), "two cards side by side").toBeLessThan(2);
+  expect(b.left).toBeGreaterThan(a.right - 1);
+  expect(cards[0].textContent).toContain("3 ảnh");
+  expect(cards[1].querySelector("[data-slot]"), "no photo yet: the empty slot").toBeTruthy();
+  chips()[2].click();
+  await expect.poll(() => groups()).toEqual(["20231 kỷ niệm"]);
+  expect(chips()[2].getAttribute("aria-pressed")).toBe("true");
+});
+
+// Menu boards: the items fan out on a quarter arc from the corner logo, each label outward, on a phone too. Seven items
+// (five sections, Sign in, Settings; Q77 added Sign in to the boards' six) still fan, nothing touching or off screen.
+test.each(THEMES)("%s: the seven-item menu opens as the fan on a 390 × 844 phone", async (theme) => {
+  await page.viewport(390, 844);
+  mount(theme, { mode: "page", lang: "vi" }, "home", [], { sections: ["home", "memories", "together", "guestbook", "zodiac"] }); // the longer labels
+  await expect.poll(() => menu()).toBeTruthy();
+  menu().click();
+  const items = () => [...host.querySelectorAll<HTMLElement>("#guest-nav li")];
+  await expect.poll(() => items().length).toBe(7);
+  await expect.poll(() => host.querySelector("#guest-nav")?.querySelector("li") && getComputedStyle(items()[0]).position).toBe("fixed");
+  const boxes = items().flatMap((li) => [...li.querySelectorAll("a > span, button > span")].map((x) => x.getBoundingClientRect()));
+  expect(boxes.every((r) => r.left >= 0 && r.top >= 0 && r.right <= 390 && r.bottom <= 844), "on screen").toBe(true);
 });
