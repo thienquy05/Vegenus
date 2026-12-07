@@ -1719,11 +1719,11 @@
     z-index: 9;
     filter: none;
   }
-  .photoCard[data-i="0"] { --fr: -9deg; --fy: 14px; margin-left: 0; }
-  .photoCard[data-i="1"] { --fr: -4deg; --fy: 0px; }
-  .photoCard[data-i="2"] { --fr: 1deg; --fy: -6px; }
-  .photoCard[data-i="3"] { --fr: 5deg; --fy: 0px; }
-  .photoCard[data-i="4"] { --fr: 9deg; --fy: 14px; }
+  .photoCard[data-f="0"] { --fr: -9deg; --fy: 14px; margin-left: 0; }
+  .photoCard[data-f="1"] { --fr: -4deg; --fy: 0px; }
+  .photoCard[data-f="2"] { --fr: 1deg; --fy: -6px; }
+  .photoCard[data-f="3"] { --fr: 5deg; --fy: 0px; }
+  .photoCard[data-f="4"] { --fr: 9deg; --fy: 14px; }
 }
 /* Laptop: three parts, words and note (440), the 360 px motif, the pile scaled 1.25 with the count and hint. */
 @media (min-width: 1200px) {
@@ -2281,7 +2281,7 @@
   position: relative;
   flex: 1 1 0;
   justify-content: center;
-  min-width: min(max-content, 100%);
+  min-width: fit-content;
   min-height: 44px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);

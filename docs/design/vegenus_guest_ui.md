@@ -296,3 +296,27 @@ The basic set of Phase 4 (Q57): each theme's motif in a box on Home and under th
 | Theme switched in G8 | The motif and its colours change at once to the new theme's |
 
 Motion: no entrance animation of its own; the idle motion only, which Reduce motion and Static never start. Accessibility: `aria-hidden="true"` and `pointer-events: none` on the box, so taps, scrolling and pinch-zoom reach the page; the canvas is behind the DOM and nothing opaque sits between them (design 5 tests 12, 13).
+
+## 15. Match the canvas — T4.7 (built 2026-12-06 to 2026-12-07; owner review open)
+
+The built guest screens were redone to look like the "Theme Preview" boards in the four themes. The boards win over the earlier
+written specifications where they differ; the full record (every decision, test run and review finding) is the T4.7 log in
+[progress](../vegenus_progress.md). This section supersedes §14 where it says so.
+
+| Part | What the guest sees now |
+|---|---|
+| Ground | The theme's painted picture (`assets/theme-art/<theme>/ground-tall` on phone and tablet, `ground-wide` on laptop); the earlier drawn shapes are hidden |
+| Menu button | The theme's logo picture in the corner (D: its ribbon with the ampersand, drawn in code), the close mark when open; seven items fan on a phone on a taller arc, else the list |
+| Home G1 | The motif picture (`motif.webp`) replaces §14's 3D motif and 2D art in every mode: floating in CSS in Page mode with motion allowed, still otherwise; the photo pile or fan (five cards from the front pick, arrow keys on the stack button); no section shortcuts and no previous/next buttons (the boards draw none) |
+| Section header | The kicker "Vegenus" and the section name beside the corner logo; §14's bands under the Memories and Wishes headings are gone |
+| Memories G2 | Year chips (a pressed filter, each named "year, count"), year headings, a 2 / 3 / 4-column grid of photo cards with photo-count or video badges, an empty slot without a photo |
+| Memory detail G3 | The back pill beside the logo; one page card (date, title, the theme's framed opening photo, the other chapters as rows, a page number); the pager "Previous / Page n of m / Next" with Next filled |
+| Wishes G5 | An intro card (eyebrow, headline, intro, the full-width write button, the original-language note); each wish a quote card with its language badge |
+| Settings G8 | Every choice a row of pills over the kept native radios; Reduce motion a switch |
+| Daily limit (board 14) | A centered notice card with board 14's line drawing for the theme, one full-width button, View the wishes as a link row |
+| Privacy (board 17) | The contents as numbered, ruled rows; the standalone page keeps its neutral look (privacy design §3.1) |
+| Zodiac, Together | Unchanged: the newer Zodiac sky (T4.4) and Together map (T4.5) boards win over the older per-theme boards |
+
+Left out on purpose: the boards' sample counts and Sort on Wishes, the place and video length on Memory detail (no such data).
+Open for the owner: Home's previous/next photo buttons, a visible section handoff on the painted ground in Page mode, and the
+tablet/laptop two-page spread of Memory detail (Codex would keep or build all three).

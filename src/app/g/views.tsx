@@ -204,10 +204,13 @@ export function HomeView(
   const hint = wordText(props, "home.photoHint");
   // The front card first (the pile's DOM order, so its picture is the button's); `order` keeps the fan's slots.
   // A window of up to five picks from the front one, so a sixth or seventh pick comes to the front too (T4.7 review).
-  const cards = Array.from({ length: Math.min(picks.length, PILE) }, (_, pos) => {
+  // `f`, the card's place left to right in the tablet fan, is its rank among the drawn picks (re-review: by pick number,
+  // picks 6 and 7 had no fan slot).
+  const window_ = Array.from({ length: Math.min(picks.length, PILE) }, (_, pos) => {
     const i = (at + pos) % picks.length;
     return { p: picks[i], i, pos };
   });
+  const cards = window_.map((c) => ({ ...c, f: window_.filter((d) => d.i < c.i).length }));
   const number = (i: number) =>
     theme === "d_elegant" ? `№ ${String(i + 1).padStart(2, "0")} · ` : "";
   return (
@@ -278,7 +281,7 @@ export function HomeView(
               }
             }}
           >
-            {cards.map(({ p, i, pos }) => {
+            {cards.map(({ p, i, pos, f }) => {
               const a = altOf(p, lang);
               return (
                 <figure
@@ -286,7 +289,8 @@ export function HomeView(
                   className={s.photoCard}
                   data-pos={pos}
                   data-i={i}
-                  style={{ order: i }}
+                  data-f={f}
+                  style={{ order: f }}
                   aria-hidden={pos ? true : undefined}
                 >
                   {urls[p.id] ? (
@@ -642,15 +646,15 @@ export function ListView(
     if (!clicked.current || state === "loading") return;
     if (more || state === "error") return void (clicked.current = false);
     clicked.current = false;
-    // Memories are grouped and filtered by year, so the first new card is found by its id; hidden by the year filter,
+    // Memories are grouped and filtered by year, so the first new card the filter shows is found by id; with none shown,
     // focus goes to the pressed chip (T4.7 review).
-    const id = firstNew.current === null ? null : rows[firstNew.current]?.id;
+    const from = firstNew.current;
     const target =
-      id == null
+      from === null
         ? root.current?.querySelector("h1")
         : memories
-          ? (root.current?.querySelector(`a[aria-labelledby="card-${id}"]`) ?? root.current?.querySelector('[aria-pressed="true"]'))
-          : root.current?.querySelectorAll("li > :first-child")[firstNew.current!];
+          ? (rows.slice(from).map((r) => root.current?.querySelector(`a[aria-labelledby="card-${r.id}"]`)).find(Boolean) ?? root.current?.querySelector('[aria-pressed="true"]'))
+          : root.current?.querySelectorAll("li > :first-child")[from];
     (target as HTMLElement | null | undefined)?.focus();
   }, [state, more, rows, memories]);
 

@@ -253,7 +253,8 @@ test.each(THEMES)("%s: the daily limit is a centered notice card with one full-w
   // Codex review: the board's own line drawing above the title, decor, its colours from the theme.
   const art = card()!.querySelector("[data-notice-art]")!;
   expect(art?.getAttribute("aria-hidden")).toBe("true");
-  expect(art.querySelector("svg path")).toBeTruthy();
+  const drawn = [...art.querySelectorAll("svg[data-art]")].filter((g) => getComputedStyle(g).display !== "none");
+  expect(drawn.map((g) => g.getAttribute("data-art")), "only the theme's own drawing").toEqual([theme[0]]);
   expect(art.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
   expect(art.getBoundingClientRect().bottom).toBeLessThanOrEqual(card()!.querySelector("h2")!.getBoundingClientRect().top);
 });
@@ -302,6 +303,7 @@ test("A: the focus ring shows on the light album card", async () => {
   const row = () => host.querySelector<HTMLButtonElement>("[data-chapters] button");
   await expect.poll(() => row()).toBeTruthy();
   row()!.focus();
+  expect(row()!.matches(":focus-visible"), "the ring is drawn").toBe(true);
   const card = host.querySelector<HTMLElement>("[data-album-card]")!;
   expect(getComputedStyle(row()!).outlineColor).not.toBe(getComputedStyle(card).backgroundColor);
 });
@@ -360,4 +362,61 @@ test.each(THEMES)("%s: the menu button's drawing takes its colours from the them
   expect(menu().innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
   const amp = menu().querySelector("svg text");
   if (amp) expect(getComputedStyle(amp).fontFamily, "D's ampersand in the display face").toBe(getComputedStyle(document.documentElement).getPropertyValue("--font-display").trim());
+});
+
+// Re-review of the fixes (2026-12-07).
+test("Home with seven photos on a tablet: every card of the fan keeps its tilt after a tap, the fan starts at the left", async () => {
+  await page.viewport(820, 1180);
+  mount("a_dreamy", { lang: "vi" }, "home", [], { home: { ...SUMMARY.home!, picks: [1, 2, 3, 4, 5, 6, 7].map(pick) } });
+  const stack = () => host.querySelector<HTMLButtonElement>("#photo-stack");
+  await expect.poll(() => stack()).toBeTruthy();
+  const cards = () => [...host.querySelectorAll<HTMLElement>("figure[data-pos]")];
+  for (let k = 0; k < 5; k++) stack()!.click();
+  await expect.poll(() => host.querySelector("[data-pos='0']")?.getAttribute("data-i")).toBe("5");
+  expect(cards().map((c) => getComputedStyle(c).transform).filter((t) => t === "none"), "no flat card").toEqual([]);
+  const first = cards().sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
+  expect(getComputedStyle(first).marginLeft, "the leftmost card has no overlap margin").toBe("0px");
+});
+
+test("Load more under a year filter: focus goes to the first new card the filter shows", async () => {
+  await page.viewport(390, 844);
+  const first = Array.from({ length: 50 }, (_, n) => mem(n + 1, "2023-05-02"));
+  let lists = 0;
+  mount("a_dreamy", { lang: "vi" }, "memories");
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const body = String(url).includes("/api/guest/list") ? { items: lists++ === 0 ? first : [mem(51, "2024-01-01"), mem(52, "2023-02-02")] } : { urls: {} };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }));
+  const chip = () => [...host.querySelectorAll<HTMLButtonElement>('main [role="group"] button')].find((b) => b.textContent?.startsWith("2023"));
+  await expect.poll(() => chip()).toBeTruthy();
+  chip()!.click();
+  const more = () => [...host.querySelectorAll<HTMLButtonElement>("main button")].find((b) => b.textContent === "Tải thêm");
+  await expect.poll(() => more()).toBeTruthy();
+  more()!.click();
+  await expect.poll(() => document.activeElement?.getAttribute("aria-labelledby")).toBe(`card-${mem(52, null).id}`);
+});
+
+test("Settings pills are never narrower than their label (fit-content), so they wrap whole", async () => {
+  await page.viewport(390, 844);
+  mount("a_dreamy", { lang: "vi" });
+  await expect.poll(() => menu()).toBeTruthy();
+  menu().click();
+  const settings = () => [...host.querySelectorAll<HTMLButtonElement>("#guest-nav button")].find((b) => b.textContent?.includes("Cài đặt"));
+  await expect.poll(() => settings()).toBeTruthy();
+  settings()!.click();
+  await expect.poll(() => host.querySelector("#mode-static")).toBeTruthy();
+  expect(getComputedStyle(host.querySelector("#mode-static")!.closest("label")!).minWidth).toBe("fit-content");
+});
+
+test("A closed limit card is not drawn", async () => {
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "a_dreamy";
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(createElement(LimitNotice, { now: Date.UTC(2026, 0, 1, 1), wait: 3600, shared: false, lang: "vi", t: (k, v) => say(k, "vi", v), onOk() {}, onView() {} }));
+  const dialog = () => host.querySelector<HTMLDialogElement>("dialog");
+  await expect.poll(() => dialog()?.open).toBe(true);
+  dialog()!.close();
+  expect(getComputedStyle(dialog()!).display).toBe("none");
 });
