@@ -7,6 +7,7 @@ import type { GuestSummary } from "@/lib/guest";
 import { say } from "./copy";
 import { GuestApp, type Section } from "./guest-app";
 import { LimitNotice } from "./views";
+import { PrivacyNotice } from "../privacy/notice";
 import { LOGO_ART, MOTIF_ART } from "./theme-art";
 
 // T4.7 (match the canvas): the shared parts every guest board draws the same way in its theme, the corner logo that
@@ -244,4 +245,20 @@ test.each(THEMES)("%s: the daily limit is a centered notice card with one full-w
   expect(view.getBoundingClientRect().top, "View the wishes under it").toBeGreaterThan(ok.getBoundingClientRect().bottom);
   expect(getComputedStyle(view).backgroundColor, "a link-styled row").toBe("rgba(0, 0, 0, 0)");
   expect(view.querySelector("svg[aria-hidden='true']")).toBeTruthy();
+});
+
+// Board 17: the notice's contents are numbered rows (01, 02 …) divided by rules, the headings links without underline.
+test.each(THEMES)("%s: the privacy notice lists its contents as numbered, ruled rows", async (theme) => {
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = theme;
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(createElement(PrivacyNotice, { lang: "en", level: 2 }));
+  const rows = () => [...host.querySelectorAll<HTMLLIElement>("nav ol > li")];
+  await expect.poll(() => rows().length).toBeGreaterThan(3);
+  expect(getComputedStyle(rows()[0], "::before").content).toContain("counter");
+  expect(getComputedStyle(rows()[0]).borderBottomStyle).toBe("solid");
+  expect(getComputedStyle(rows()[0].querySelector("a")!).textDecorationLine).toBe("none");
+  expect(rows()[0].querySelector("a")!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });
