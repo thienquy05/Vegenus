@@ -2570,3 +2570,49 @@
   border-color: var(--chip-on-bg);
   color: var(--chip-on-fg);
 }
+
+/* T4.7 board 14: the daily limit is a notice card in the middle of the screen, its words centered, the one full-width
+   button, then View the wishes as a link-styled row. */
+.sheet.noticeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: calc(100vw - 2 * var(--space-4));
+  max-width: 400px;
+  max-height: calc(100dvh - 2 * var(--space-4));
+  margin: auto;
+  padding: var(--space-6, 32px) var(--space-5);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--card-border, var(--surface-border));
+  box-shadow: var(--card-shadow, none);
+  text-align: center;
+}
+.noticeCard h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+.noticeCard p {
+  margin: 0;
+}
+.noticeCard .primary {
+  margin-top: var(--space-3);
+}
+.linkRow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

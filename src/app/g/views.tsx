@@ -1150,7 +1150,7 @@ export function NoticeSheet({ lang, t, onClose }: { lang: Lang; t: T; onClose: (
 
 // The daily-limit notice (canvas page 14, Q75): kind wording and the exact come-back time from the latest-expiring
 // exceeded limit, no rule numbers; the shared-network line when the IP limit was the one reached (Q78).
-function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: Lang; t: T; onOk: () => void; onView: () => void }) {
+export function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: Lang; t: T; onOk: () => void; onView: () => void }) {
   const { now, wait, shared, lang, t, onOk, onView } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -1164,7 +1164,7 @@ function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: 
     <dialog
       ref={dialog}
       role="alertdialog"
-      className={s.sheet}
+      className={`${s.sheet} ${s.noticeCard}`}
       aria-labelledby="limit-title"
       aria-describedby="limit-description limit-return"
       // React passes these up to the sheet's own handlers: stop them, so one Escape closes the notice only.
@@ -1183,14 +1183,13 @@ function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: 
       <p id="limit-return">{t(until.toDateString() === new Date(now).toDateString() ? "limit.at" : "limit.atNextDay", { time })}</p>
       <p className={s.small}>{t("limit.in", { h: Math.floor(minutes / 60), m: minutes % 60 })}</p>
       {shared && <p>{t("limit.shared")}</p>}
-      <div className={s.actions}>
-        <button type="button" className={s.primary} onClick={onOk}>
-          {t("limit.ok")}
-        </button>
-        <button type="button" className={s.secondary} onClick={onView}>
-          {t("limit.view")}
-        </button>
-      </div>
+      <button type="button" className={s.primary} onClick={onOk}>
+        {t("limit.ok")}
+      </button>
+      <button type="button" className={s.linkRow} onClick={onView}>
+        {t("limit.view")}
+        <LineIcon d="right" />
+      </button>
     </dialog>
   );
 }

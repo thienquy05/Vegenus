@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { GuestSummary } from "@/lib/guest";
+import { say } from "./copy";
 import { GuestApp, type Section } from "./guest-app";
+import { LimitNotice } from "./views";
 import { LOGO_ART, MOTIF_ART } from "./theme-art";
 
 // T4.7 (match the canvas): the shared parts every guest board draws the same way in its theme, the corner logo that
@@ -219,4 +221,27 @@ test.each(THEMES)("%s: Memory detail is a page card with chapter rows, a back pi
   expect(getComputedStyle(next).backgroundColor, "Tiếp is filled").not.toBe(getComputedStyle(host.querySelector("button[aria-label='Trang trước']")!).backgroundColor);
   rows[0] && card.querySelector<HTMLButtonElement>("[data-chapters] button")!.click();
   await expect.poll(() => host.querySelector("button[aria-controls='album-contents']")?.textContent).toBe("Trang 2/3");
+});
+
+// Board 14: the daily limit is a notice card in the middle of the screen (not a bottom sheet): centered words, the one
+// full-width button, then View the wishes as a link-styled row with an arrow.
+test.each(THEMES)("%s: the daily limit is a centered notice card with one full-width button", async (theme) => {
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = theme;
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(createElement(LimitNotice, { now: Date.UTC(2026, 0, 1, 1), wait: 3600, shared: false, lang: "vi", t: (k, v) => say(k, "vi", v), onOk() {}, onView() {} }));
+  const card = () => host.querySelector<HTMLDialogElement>("dialog[open]");
+  await expect.poll(() => card()).toBeTruthy();
+  const box = card()!.getBoundingClientRect();
+  const view_ = document.documentElement; // a modal dialog centres in the viewport less any scrollbar
+  expect(Math.abs(box.top + box.height / 2 - view_.clientHeight / 2), "vertically centered").toBeLessThan(30);
+  expect(Math.abs(box.left + box.width / 2 - view_.clientWidth / 2), "horizontally centered").toBeLessThan(4);
+  expect(getComputedStyle(card()!.querySelector("h2")!).textAlign).toBe("center");
+  const [ok, view] = [...card()!.querySelectorAll("button")];
+  expect(ok.getBoundingClientRect().width, "the button spans the card").toBeGreaterThan(box.width * 0.75);
+  expect(view.getBoundingClientRect().top, "View the wishes under it").toBeGreaterThan(ok.getBoundingClientRect().bottom);
+  expect(getComputedStyle(view).backgroundColor, "a link-styled row").toBe("rgba(0, 0, 0, 0)");
+  expect(view.querySelector("svg[aria-hidden='true']")).toBeTruthy();
 });
