@@ -117,6 +117,14 @@
   --frame-bg: #ffffff; /* G3: the opening photo pinned a little crooked */
   --frame-shadow: 0 0 0 2px #4a2c1d, 4px 6px 0 #4a2c1d;
   --frame-tilt: -1.5deg;
+  --fab-close-bg: #4a2c1d; /* the menu button open: its close mark */
+  --fab-close-shadow: #2e1a10;
+  --fab-close-mark: #ffd36b;
+  --art-board: #d4ddbc; /* board 14's line drawing: the board, the resting pawn */
+  --art-board-edge: #6a4633;
+  --art-pawn: #c18e59;
+  --art-pawn-edge: #4a2c1d;
+  --art-head: #e6ba84;
 }
 
 @media (prefers-reduced-motion: reduce) {

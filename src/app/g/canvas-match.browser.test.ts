@@ -37,6 +37,7 @@ function mount(theme: string, prefs: object = {}, section: Section = "home", ite
 }
 afterEach(async () => {
   await page.viewport(414, 896);
+  document.documentElement.style.fontSize = "";
   root?.unmount();
   root = null;
   host.remove();
@@ -122,9 +123,11 @@ test.each(THEMES)("%s: Memories are year groups of photo cards, two columns on a
   const chips = () => [...host.querySelectorAll<HTMLButtonElement>('main [role="group"] button')];
   await expect.poll(() => chips().length).toBe(3);
   expect(host.querySelector('main [role="group"]')?.getAttribute("aria-label")).toBe("Lọc theo năm");
-  expect(chips().map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Tất cả3", "true"], ["20242", "false"], ["20231", "false"]]);
+  // Each chip and heading reads the year and its count apart (review: "20242" was one number).
+  expect(chips().map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")])).toEqual([["Tất cả, 3 kỷ niệm", "true"], ["2024, 2 kỷ niệm", "false"], ["2023, 1 kỷ niệm", "false"]]);
   const groups = () => [...host.querySelectorAll("main section > h2")].map((h) => h.textContent);
-  expect(groups()).toEqual(["20242 kỷ niệm", "20231 kỷ niệm"]);
+  expect(groups()).toEqual(["2024, 2 kỷ niệm", "2023, 1 kỷ niệm"]);
+  expect(host.querySelector("main section[aria-labelledby]"), "a year is a heading, not a landmark").toBeNull();
   const cards = [...host.querySelectorAll<HTMLElement>("main section li")];
   expect(cards).toHaveLength(3);
   const [a, b] = cards.map((c) => c.getBoundingClientRect());
@@ -133,7 +136,7 @@ test.each(THEMES)("%s: Memories are year groups of photo cards, two columns on a
   expect(cards[0].textContent).toContain("3 ảnh");
   expect(cards[1].querySelector("[data-slot]"), "no photo yet: the empty slot").toBeTruthy();
   chips()[2].click();
-  await expect.poll(() => groups()).toEqual(["20231 kỷ niệm"]);
+  await expect.poll(() => groups()).toEqual(["2023, 1 kỷ niệm"]);
   expect(chips()[2].getAttribute("aria-pressed")).toBe("true");
 });
 
@@ -220,8 +223,10 @@ test.each(THEMES)("%s: Memory detail is a page card with chapter rows, a back pi
   expect(next.textContent).toBe("Tiếp");
   expect(host.querySelector("button[aria-label='Trang trước']")?.textContent).toBe("Trước");
   expect(getComputedStyle(next).backgroundColor, "Tiếp is filled").not.toBe(getComputedStyle(host.querySelector("button[aria-label='Trang trước']")!).backgroundColor);
-  rows[0] && card.querySelector<HTMLButtonElement>("[data-chapters] button")!.click();
-  await expect.poll(() => host.querySelector("button[aria-controls='album-contents']")?.textContent).toBe("Trang 2/3");
+  card.querySelector<HTMLButtonElement>("[data-chapters] button")!.click();
+  const label = () => host.querySelector<HTMLButtonElement>("button[aria-controls='album-contents']");
+  await expect.poll(() => label()?.textContent).toBe("Trang 2/3");
+  expect(document.activeElement, "the row is gone: focus on the page label").toBe(label());
 });
 
 // Board 14: the daily limit is a notice card in the middle of the screen (not a bottom sheet): centered words, the one
@@ -245,6 +250,12 @@ test.each(THEMES)("%s: the daily limit is a centered notice card with one full-w
   expect(view.getBoundingClientRect().top, "View the wishes under it").toBeGreaterThan(ok.getBoundingClientRect().bottom);
   expect(getComputedStyle(view).backgroundColor, "a link-styled row").toBe("rgba(0, 0, 0, 0)");
   expect(view.querySelector("svg[aria-hidden='true']")).toBeTruthy();
+  // Codex review: the board's own line drawing above the title, decor, its colours from the theme.
+  const art = card()!.querySelector("[data-notice-art]")!;
+  expect(art?.getAttribute("aria-hidden")).toBe("true");
+  expect(art.querySelector("svg path")).toBeTruthy();
+  expect(art.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+  expect(art.getBoundingClientRect().bottom).toBeLessThanOrEqual(card()!.querySelector("h2")!.getBoundingClientRect().top);
 });
 
 // Board 17: the notice's contents are numbered rows (01, 02 …) divided by rules, the headings links without underline.
@@ -261,4 +272,92 @@ test.each(THEMES)("%s: the privacy notice lists its contents as numbered, ruled 
   expect(getComputedStyle(rows()[0]).borderBottomStyle).toBe("solid");
   expect(getComputedStyle(rows()[0].querySelector("a")!).textDecorationLine).toBe("none");
   expect(rows()[0].querySelector("a")!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+// T4.7 review fixes (reviewer and Codex, 2026-12-07).
+const pick = (n: number) => ({ id: `00000000-0000-0000-0000-0000000002${String(n).padStart(2, "0")}`, alt: null, alt_alt: null, lang: "vi" as const, lang_alt: null, width: 4, height: 5 });
+test("Home with seven photos: the front card follows the count past the fifth", async () => {
+  await page.viewport(390, 844);
+  mount("a_dreamy", { lang: "vi" }, "home", [], { home: { ...SUMMARY.home!, picks: [1, 2, 3, 4, 5, 6, 7].map(pick) } });
+  const stack = () => host.querySelector<HTMLButtonElement>("#photo-stack");
+  await expect.poll(() => stack()).toBeTruthy();
+  for (let k = 0; k < 6; k++) stack()!.click();
+  await expect.poll(() => host.querySelector("#photo-count")?.textContent).toContain("7");
+  expect(host.querySelector("[data-pos='0']")?.getAttribute("data-i"), "the front card is the seventh photo").toBe("6");
+});
+
+test("Home's photo hint carries the language of its wording", async () => {
+  await page.viewport(390, 844);
+  mount("a_dreamy", { lang: "en" }, "home", [], { copy: { ...SUMMARY.copy, "home.photoHint": { en: "", vi: "[GỢI_Ý]" } }, home: { ...SUMMARY.home!, picks: [1, 2].map(pick) } });
+  const hint = () => [...host.querySelectorAll("main p")].find((p) => p.textContent === "[GỢI_Ý]");
+  await expect.poll(() => hint()).toBeTruthy();
+  expect(hint()!.getAttribute("lang")).toBe("vi");
+});
+
+test("A: the focus ring shows on the light album card", async () => {
+  await page.viewport(390, 844);
+  const id = "00000000-0000-0000-0000-0000000000b1";
+  const album = { ...mem(1, "2024-06-01", [photo(1), photo(2), photo(3)]), id, body: "[LỜI_NHẮN]" };
+  mount("a_dreamy", { lang: "vi" }, "memories", [album], {}, id);
+  const row = () => host.querySelector<HTMLButtonElement>("[data-chapters] button");
+  await expect.poll(() => row()).toBeTruthy();
+  row()!.focus();
+  const card = host.querySelector<HTMLElement>("[data-album-card]")!;
+  expect(getComputedStyle(row()!).outlineColor).not.toBe(getComputedStyle(card).backgroundColor);
+});
+
+test("Load more under a year filter: focus goes to the pressed chip when the new memories are in another year", async () => {
+  await page.viewport(390, 844);
+  const first = Array.from({ length: 50 }, (_, n) => mem(n + 1, "2023-05-02"));
+  let lists = 0;
+  mount("a_dreamy", { lang: "vi" }, "memories");
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const body = String(url).includes("/api/guest/list") ? { items: lists++ === 0 ? first : [mem(51, "2024-01-01")] } : { urls: {} };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }));
+  const chip = () => [...host.querySelectorAll<HTMLButtonElement>('main [role="group"] button')].find((b) => b.textContent?.startsWith("2023"));
+  await expect.poll(() => chip()).toBeTruthy();
+  chip()!.click();
+  const more = () => [...host.querySelectorAll<HTMLButtonElement>("main button")].find((b) => b.textContent === "Tải thêm");
+  await expect.poll(() => more()).toBeTruthy();
+  more()!.click();
+  await expect.poll(() => lists).toBe(2);
+  await expect.poll(() => document.activeElement).toBe(chip());
+});
+
+test("Settings and the year chips reflow at 320 px with 200 % text (no sideways scroll)", async () => {
+  await page.viewport(320, 700);
+  document.documentElement.style.fontSize = "200%";
+  mount("a_dreamy", { lang: "vi" }, "memories", [mem(1, "2024-03-01"), mem(2, "2023-01-09"), mem(3, "2022-05-02"), mem(4, null)], { languages_ready: ["vi"] });
+  const chips = () => host.querySelector<HTMLElement>('main [role="group"]');
+  await expect.poll(() => chips()).toBeTruthy();
+  expect(chips()!.scrollWidth, "the chips wrap").toBeLessThanOrEqual(chips()!.clientWidth);
+  menu().click();
+  const settings = () => [...host.querySelectorAll<HTMLButtonElement>("#guest-nav button")].find((b) => b.textContent?.includes("Cài đặt"));
+  await expect.poll(() => settings()).toBeTruthy();
+  settings()!.click();
+  const sheet = () => host.querySelector<HTMLDialogElement>("dialog[open]");
+  await expect.poll(() => sheet()?.querySelector("#mode-static")).toBeTruthy();
+  expect(sheet()!.scrollWidth, "the pills wrap").toBeLessThanOrEqual(sheet()!.clientWidth);
+});
+
+test("Static stops the Reduce motion switch's knob too", async () => {
+  await page.viewport(390, 844);
+  mount("a_dreamy", { lang: "vi", mode: "static" });
+  await expect.poll(() => menu()).toBeTruthy();
+  menu().click();
+  const settings = () => [...host.querySelectorAll<HTMLButtonElement>("#guest-nav button")].find((b) => b.textContent?.includes("Cài đặt"));
+  await expect.poll(() => settings()).toBeTruthy();
+  settings()!.click();
+  await expect.poll(() => host.querySelector("#reduce-motion")).toBeTruthy();
+  expect(getComputedStyle(host.querySelector("#reduce-motion")!, "::before").transitionDuration).toBe("0s");
+});
+
+test.each(THEMES)("%s: the menu button's drawing takes its colours from the theme tokens (no colour in code)", async (theme) => {
+  await page.viewport(390, 844);
+  mount(theme);
+  await expect.poll(() => menu()).toBeTruthy();
+  expect(menu().innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+  const amp = menu().querySelector("svg text");
+  if (amp) expect(getComputedStyle(amp).fontFamily, "D's ampersand in the display face").toBe(getComputedStyle(document.documentElement).getPropertyValue("--font-display").trim());
 });

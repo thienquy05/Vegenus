@@ -117,6 +117,10 @@
   --seg-on-fg: #ffffff;
   --frame-bg: #ffffff; /* G3: the opening photo on a mat */
   --frame-shadow: 0 0 0 1px #d9d4cc;
+  --fab-close-bg: #1a1a1a; /* the menu button: the ribbon and its close mark */
+  --fab-close-mark: #f4f1ec;
+  --ribbon-ink: #f4f1ec;
+  --ribbon-dot: #b3402a;
 }
 
 @media (prefers-reduced-motion: reduce) {

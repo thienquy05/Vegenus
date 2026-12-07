@@ -117,6 +117,10 @@
   --frame-bg: #ffffff; /* G3: the opening photo as a tilted polaroid */
   --frame-shadow: 0 10px 24px rgb(74 36 89 / 28%);
   --frame-tilt: 2deg;
+  --fab-close-bg: rgb(36 18 58 / 90%); /* the menu button open: its close mark */
+  --fab-close-edge: #ff9cbf;
+  --fab-close-mark: #fff6f0;
+  --card-focus: #4a2459; /* the focus ring on the light album card (review: --focus is the card colour) */
 }
 
 @media (prefers-reduced-motion: reduce) {

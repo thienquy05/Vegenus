@@ -160,7 +160,7 @@ const altOf = (m: GuestMediaRef, lang: Lang) => pickLang(lang, [[m.lang, m.alt],
 
 // G1 (screens G1; owner UI "Guest Home states"): the couple title and greeting always; photos, note and counter only
 // from a published Home, which shows the fixed notices (Q83) where it has no photo or no note. A future start date
-// shows no counter. Shortcuts are plain links to the enabled sections, opened like the menu does.
+// shows no counter. The menu opens the sections (the boards draw no shortcuts on Home, T4.7).
 const PILE = 5; // cards drawn in the pile or fan (boards)
 export function HomeView(
   props: Props & { intro?: Intro | null; onIntro?: () => void },
@@ -201,16 +201,13 @@ export function HomeView(
       ? wordText(props, "home.days", { days: "\u0000" })
       : null;
   const cue = wordText(props, "home.scrollCue");
+  const hint = wordText(props, "home.photoHint");
   // The front card first (the pile's DOM order, so its picture is the button's); `order` keeps the fan's slots.
-  const cards = picks
-    .slice(0, PILE)
-    .map((p, i) => ({
-      p,
-      i,
-      pos:
-        (i - at + Math.min(picks.length, PILE)) % Math.min(picks.length, PILE),
-    }))
-    .sort((x, y) => x.pos - y.pos);
+  // A window of up to five picks from the front one, so a sixth or seventh pick comes to the front too (T4.7 review).
+  const cards = Array.from({ length: Math.min(picks.length, PILE) }, (_, pos) => {
+    const i = (at + pos) % picks.length;
+    return { p: picks[i], i, pos };
+  });
   const number = (i: number) =>
     theme === "d_elegant" ? `№ ${String(i + 1).padStart(2, "0")} · ` : "";
   return (
@@ -324,9 +321,9 @@ export function HomeView(
           <p id="photo-count" className={s.visuallyHidden} role="status">
             {t("home.photo", { n: at + 1, total: picks.length })}
           </p>
-          {wordText(props, "home.photoHint") && (
-            <p className={s.photoHint}>
-              {wordText(props, "home.photoHint")!.text}
+          {hint && (
+            <p className={s.photoHint} lang={hint.lang}>
+              {hint.text}
             </p>
           )}
         </section>
@@ -645,9 +642,17 @@ export function ListView(
     if (!clicked.current || state === "loading") return;
     if (more || state === "error") return void (clicked.current = false);
     clicked.current = false;
-    const target = firstNew.current === null ? root.current?.querySelector("h1") : root.current?.querySelectorAll("li > :first-child")[firstNew.current];
+    // Memories are grouped and filtered by year, so the first new card is found by its id; hidden by the year filter,
+    // focus goes to the pressed chip (T4.7 review).
+    const id = firstNew.current === null ? null : rows[firstNew.current]?.id;
+    const target =
+      id == null
+        ? root.current?.querySelector("h1")
+        : memories
+          ? (root.current?.querySelector(`a[aria-labelledby="card-${id}"]`) ?? root.current?.querySelector('[aria-pressed="true"]'))
+          : root.current?.querySelectorAll("li > :first-child")[firstNew.current!];
     (target as HTMLElement | null | undefined)?.focus();
-  }, [state, more]);
+  }, [state, more, rows, memories]);
 
   const { urls: thumbs, refresh: rethumb } = useMedia(wishes ? [] : (rows as Item[]).flatMap((r) => r.media?.find((m) => m.kind === "photo")?.id ?? []), "thumb", cred, onGone);
   const next = () => {
@@ -704,6 +709,7 @@ export function ListView(
       }, [])
     : [];
   const picked = groups.some((g) => g.y === year) ? year : null;
+  const countOf = (n: number) => (n === 1 ? t("memories.one") : t("memories.count", { n }));
   const footer = state === "error" || more || asking;
   const label = more ? t("list.more") : t("state.retry");
 
@@ -763,12 +769,12 @@ export function ListView(
       {together && <p role="status">{rows.length > 0 && shown.length === 0 ? t("together.noMatch") : ""}</p>}
       {memories && groups.length > 0 && (
         <div role="group" aria-label={t("memories.filter")} className={s.yearChips}>
-          <button type="button" aria-pressed={picked === null} onClick={() => setYear(null)}>
+          <button type="button" aria-pressed={picked === null} aria-label={t("memories.chip", { year: t("memories.all"), count: countOf(shown.length) })} onClick={() => setYear(null)}>
             {t("memories.all")}
             <span>{shown.length}</span>
           </button>
           {groups.map((g) => (
-            <button key={g.y} type="button" aria-pressed={picked === g.y} onClick={() => setYear(g.y)}>
+            <button key={g.y} type="button" aria-pressed={picked === g.y} aria-label={t("memories.chip", { year: g.y || t("memories.undated"), count: countOf(g.rows.length) })} onClick={() => setYear(g.y)}>
               {g.y || t("memories.undated")}
               <span>{g.rows.length}</span>
             </button>
@@ -779,10 +785,11 @@ export function ListView(
         groups
           .filter((g) => picked === null || g.y === picked)
           .map((g) => (
-            <section key={g.y} className={s.yearGroup} aria-labelledby={`year-${g.y || "none"}`}>
-              <h2 id={`year-${g.y || "none"}`} className={s.yearHead}>
+            <section key={g.y} className={s.yearGroup}>
+              <h2 className={s.yearHead}>
                 {g.y || t("memories.undated")}
-                <span>{g.rows.length === 1 ? t("memories.one") : t("memories.count", { n: g.rows.length })}</span>
+                <span className={s.visuallyHidden}>{t("memories.sep")}</span>
+                <span>{countOf(g.rows.length)}</span>
               </h2>
               <ul className={s.memoryGrid}>
                 {g.rows.map((row) => (
@@ -1150,6 +1157,46 @@ export function NoticeSheet({ lang, t, onClose }: { lang: Lang; t: T; onClose: (
 
 // The daily-limit notice (canvas page 14, Q75): kind wording and the exact come-back time from the latest-expiring
 // exceeded limit, no rule numbers; the shared-network line when the IP limit was the one reached (Q78).
+// Board 14's line drawing above the daily-limit title (T4.7, Codex review): one per theme, the theme's own shown by CSS;
+// decor, its colours from the theme tokens.
+function NoticeArt() {
+  const line = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", viewBox: "0 0 160 116" } as const;
+  return (
+    <span className={s.noticeArt} data-notice-art="" aria-hidden="true">
+      <svg data-art="a" {...line}>
+        <ellipse cx="80" cy="100" rx="42" ry="5" opacity=".25" />
+        <rect x="31" y="35" width="98" height="60" rx="12" fill="currentColor" fillOpacity=".08" />
+        <path d="M32 42l40 28q8 6 16 0l40-28M34 89l28-24m64 24L98 65M41 43h19" opacity=".65" />
+        <path d="M80 41s-17-10-17-19c0-10 13-12 17-3 4-9 17-7 17 3 0 9-17 19-17 19Z" fill="currentColor" fillOpacity=".22" />
+        <path d="M19 52v8m-4-4h8M138 24v6m-3-3h6" opacity=".6" />
+      </svg>
+      <svg data-art="b" {...line}>
+        <path d="M108 14a18 18 0 1 0 24 24 19 19 0 0 1-24-24Z" fill="currentColor" fillOpacity=".12" />
+        <path d="M74 8v14m-9 3q9-10 18 0" opacity=".7" />
+        <path d="m74 27 13 22 25 5-17 20 2 26 -23 -11 -24 11 3-26-17-20 26-5Z" fill="currentColor" fillOpacity=".08" />
+        <path d="M60 65q4 5 8 0m12 0q4 5 8 0m-17 12q4 3 8 0" />
+        <path d="M24 24v10m-5-5h10m104 41v8m-4-4h8" />
+        <circle cx="28" cy="87" r="1.5" />
+      </svg>
+      <svg data-art="c" {...line}>
+        <path data-p="board" d="m27 72 65-21 42 26-64 26Z" />
+        <path d="m27 78 43 27 64-23M35 73l35 21 53-17" strokeDasharray="2 4" opacity=".65" />
+        <g transform="rotate(-18 80 61)">
+          <path data-p="pawn" d="M65 58q4 12-7 23h44Q91 70 95 58Z" />
+          <ellipse data-p="pawn" cx="80" cy="82" rx="24" ry="6" />
+          <circle data-p="head" cx="80" cy="43" r="17" />
+          <path data-p="ink" d="M65 60h30m-24-18q3 4 6 0m7 0q3 4 6 0" />
+        </g>
+        <path data-p="edge" d="M119 30h8l-8 9h8m6-20h5l-5 6h5" />
+      </svg>
+      <svg data-art="d" {...line} strokeWidth={1}>
+        <path d="M26 31h108v64H26ZM26 32l54 37 54-37M26 95l38-36m70 36L96 59" />
+        <circle data-p="seal" cx="80" cy="66" r="6" />
+        <path d="M68 108h24M80 6v10" opacity=".6" />
+      </svg>
+    </span>
+  );
+}
 export function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: Lang; t: T; onOk: () => void; onView: () => void }) {
   const { now, wait, shared, lang, t, onOk, onView } = props;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -1178,6 +1225,7 @@ export function LimitNotice(props: { now: number; wait: number; shared: boolean;
         onOk();
       }}
     >
+      <NoticeArt />
       <h2 id="limit-title">{t("limit.title")}</h2>
       <p id="limit-description">{t(shared ? "limit.textShared" : "limit.text")}</p>
       <p id="limit-return">{t(until.toDateString() === new Date(now).toDateString() ? "limit.at" : "limit.atNextDay", { time })}</p>

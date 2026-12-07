@@ -45,11 +45,29 @@ const watchMotion = (onChange: () => void) => {
 const RIBBON_MARK = "&";
 function Fab({ theme }: { theme: string }) {
   const logo = LOGO_ART[theme];
+  // Colours come from each theme's --fab-* and --ribbon-* tokens, set on the parts in CSS (T4.7 review: none in code).
+  const ring = (
+    <svg width="44" height="44" viewBox="0 0 44 44">
+      <circle data-p="ring" cx="22" cy="22" r="20" strokeWidth="1.5" />
+      <path data-p="mark" d="M15 15l14 14M29 15 15 29" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
   const close = {
-    a_dreamy: <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="rgb(36 18 58 / 90%)" stroke="#ff9cbf" strokeWidth="1.5" /><path d="M15 15l14 14M29 15 15 29" stroke="#fff6f0" strokeWidth="2" strokeLinecap="round" /></svg>,
-    b_cosmic: <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#0f1546" stroke="#8fa0ff" strokeWidth="1.5" /><path d="M15 15l14 14M29 15 15 29" stroke="#ffe6a8" strokeWidth="2" strokeLinecap="round" /></svg>,
-    c_cozy: <svg width="46" height="46" viewBox="0 0 46 46"><rect x="3" y="2" width="40" height="38" rx="12" fill="#2e1a10" /><rect x="3" y="0" width="40" height="38" rx="12" fill="#4a2c1d" /><path d="M16 12l14 14M30 12 16 26" stroke="#ffd36b" strokeWidth="3" strokeLinecap="round" /></svg>,
-    d_elegant: <svg width="44" height="56" viewBox="0 0 44 56"><path d="M0 0 H44 V56 L22 46 L0 56 Z" fill="#1a1a1a" /><path d="M15 15l14 14M29 15 15 29" stroke="#f4f1ec" strokeWidth="1.6" strokeLinecap="square" /></svg>,
+    a_dreamy: ring,
+    b_cosmic: ring,
+    c_cozy: (
+      <svg width="46" height="46" viewBox="0 0 46 46">
+        <rect data-p="shadow" x="3" y="2" width="40" height="38" rx="12" />
+        <rect data-p="face" x="3" y="0" width="40" height="38" rx="12" />
+        <path data-p="mark" d="M16 12l14 14M30 12 16 26" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    ),
+    d_elegant: (
+      <svg width="44" height="56" viewBox="0 0 44 56">
+        <path data-p="ribbon" d="M0 0 H44 V56 L22 46 L0 56 Z" />
+        <path data-p="mark" d="M15 15l14 14M29 15 15 29" strokeWidth="1.6" strokeLinecap="square" />
+      </svg>
+    ),
   }[theme];
   return (
     <span className={s.fab} aria-hidden="true">
@@ -59,12 +77,12 @@ function Fab({ theme }: { theme: string }) {
           <img src={logo} alt="" width="56" height="56" />
         ) : (
           <svg width="44" height="76" viewBox="0 0 44 76">
-            <path d="M0 0 H44 V76 L22 62 L0 76 Z" fill="#1a1a1a" />
-            <path d="M5 0 V67 M39 0 V67" stroke="#f4f1ec" strokeOpacity=".35" strokeDasharray="1.5 3" />
-            <text x="22" y="42" textAnchor="middle" fill="#f4f1ec" fontFamily="var(--font-display)" fontStyle="italic" fontSize="26">
+            <path data-p="ribbon" d="M0 0 H44 V76 L22 62 L0 76 Z" />
+            <path data-p="stitch" d="M5 0 V67 M39 0 V67" strokeOpacity=".35" strokeDasharray="1.5 3" />
+            <text data-p="amp" x="22" y="42" textAnchor="middle">
               {RIBBON_MARK}
             </text>
-            <circle cx="22" cy="53" r="2.6" fill="#b3402a" />
+            <circle data-p="dot" cx="22" cy="53" r="2.6" />
           </svg>
         )}
       </span>

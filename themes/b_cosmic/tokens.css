@@ -119,6 +119,10 @@
   --card-muted: #c6cbf5;
   --chip-on-bg: var(--accent); /* the pressed chip */
   --chip-on-fg: var(--text-on-accent);
+  --fab-close-bg: #0f1546; /* the menu button open: its close mark */
+  --fab-close-edge: #8fa0ff;
+  --fab-close-mark: #ffe6a8;
+  --art-ink: #f1d49b; /* board 14's line drawing */
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2111,14 +2111,13 @@
    memory cards as the theme's photo cards in a grid: two columns on a phone, three on a tablet, four on a laptop. */
 .yearChips {
   display: flex;
+  flex-wrap: wrap; /* every chip and its focus ring stay in view at 320 px and 200 % text (T4.7 review) */
   gap: 4px;
-  overflow-x: auto;
   margin: 0 0 var(--space-4);
-  padding: 4px;
-  border-radius: var(--radius-pill);
+  padding: 6px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--surface-border);
-  scrollbar-width: none;
 }
 .yearChips button {
   flex: 0 0 auto;
@@ -2282,7 +2281,7 @@
   position: relative;
   flex: 1 1 0;
   justify-content: center;
-  min-width: max-content;
+  min-width: min(max-content, 100%);
   min-height: 44px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
@@ -2573,7 +2572,7 @@
 
 /* T4.7 board 14: the daily limit is a notice card in the middle of the screen, its words centered, the one full-width
    button, then View the wishes as a link-styled row. */
-.sheet.noticeCard {
+.sheet.noticeCard[open] {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -2615,4 +2614,90 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* T4.7 review fixes. */
+.albumCard :focus-visible {
+  outline-color: var(--card-focus, var(--focus));
+}
+:global(html[data-motion="reduce"]) .switch::before,
+:global(html[data-mode="static"]) .switch::before {
+  transition: none;
+}
+@media (forced-colors: active) {
+  .switch::before {
+    background: CanvasText;
+  }
+  .switch:checked {
+    background: Highlight;
+  }
+}
+.fab [data-p="ring"] {
+  fill: var(--fab-close-bg);
+  stroke: var(--fab-close-edge);
+}
+.fab [data-p="face"],
+.fab [data-p="ribbon"] {
+  fill: var(--fab-close-bg);
+}
+.fab [data-p="shadow"] {
+  fill: var(--fab-close-shadow);
+}
+.fab [data-p="mark"] {
+  fill: none;
+  stroke: var(--fab-close-mark);
+}
+.fab [data-p="stitch"] {
+  fill: none;
+  stroke: var(--ribbon-ink);
+}
+.fab [data-p="amp"] {
+  fill: var(--ribbon-ink);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 26px;
+}
+.fab [data-p="dot"] {
+  fill: var(--ribbon-dot);
+}
+.noticeArt {
+  display: block;
+  width: 144px;
+  height: 104px;
+  margin: 0 auto;
+  color: var(--art-ink, var(--accent));
+}
+.noticeArt svg {
+  display: none;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+:global([data-theme="a_dreamy"]) .noticeArt [data-art="a"],
+:global([data-theme="b_cosmic"]) .noticeArt [data-art="b"],
+:global([data-theme="c_cozy"]) .noticeArt [data-art="c"],
+:global([data-theme="d_elegant"]) .noticeArt [data-art="d"] {
+  display: block;
+}
+.noticeArt [data-p="board"] {
+  fill: var(--art-board);
+  stroke: var(--art-board-edge);
+}
+.noticeArt [data-p="pawn"] {
+  fill: var(--art-pawn);
+  stroke: var(--art-pawn-edge);
+}
+.noticeArt [data-p="head"] {
+  fill: var(--art-head);
+  stroke: var(--art-pawn-edge);
+}
+.noticeArt [data-p="ink"] {
+  stroke: var(--art-pawn-edge);
+}
+.noticeArt [data-p="edge"] {
+  stroke: var(--art-board-edge);
+}
+.noticeArt [data-p="seal"] {
+  fill: var(--ribbon-dot);
+  stroke: var(--ribbon-dot);
 }
