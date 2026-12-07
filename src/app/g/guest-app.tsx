@@ -807,7 +807,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </div>
         <Signature family="settings" intro={settingsIntro} onIntro={() => markPlayed("settings")} />
         {/* A language whose wording is not all published is shown disabled, with the notice (E54). */}
-        <fieldset className={s.group} aria-describedby={summary.languages_ready.length < 2 ? "lang-notice" : undefined}>
+        <fieldset className={`${s.group} ${s.segmented}`} aria-describedby={summary.languages_ready.length < 2 ? "lang-notice" : undefined}>
           <legend>{t("settings.language")}</legend>
           {(["en", "vi"] as const).map((l) => {
             const off = !summary.languages_ready.includes(l);
@@ -829,7 +829,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </fieldset>
         {themeCards("g8-theme", theme, (id) => change({ theme: id }))}
         {/* Rules 1-2 force Static: Page stays visible, disabled, with the reason (3D approach §3.2). */}
-        <fieldset className={s.group} aria-describedby={locked ? "mode-notice" : undefined}>
+        <fieldset className={`${s.group} ${s.segmented}`} aria-describedby={locked ? "mode-notice" : undefined}>
           <legend>{t("settings.view")}</legend>
           {(["page", "static"] as const).map((m) => (
             <label key={m} className={s.row}>
@@ -845,7 +845,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </fieldset>
         <div className={s.group}>
           <label className={s.row}>
-            <input id="reduce-motion" type="checkbox" checked={reduce} onChange={(event) => change({ motion: event.target.checked ? "reduce" : "full" })} />
+            <input id="reduce-motion" className={s.switch} type="checkbox" checked={reduce} onChange={(event) => change({ motion: event.target.checked ? "reduce" : "full" })} />
             <span>{t("settings.motion")}</span>
           </label>
           {prefs.motion ? (
@@ -857,7 +857,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           )}
         </div>
         {/* Guest motion §10.1.4: kept while Static or Reduce motion stops the intros from playing. */}
-        <fieldset className={s.group}>
+        <fieldset className={`${s.group} ${s.segmented}`}>
           <legend>{t("settings.intro")}</legend>
           {(["always", "first", "off"] as const).map((v) => (
             <label key={v} className={s.row}>
@@ -866,7 +866,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             </label>
           ))}
         </fieldset>
-        <fieldset className={s.group}>
+        <fieldset className={`${s.group} ${s.segmented}`}>
           <legend>{t("settings.corner")}</legend>
           {(["left", "right"] as const).map((c) => (
             <label key={c} className={s.row}>

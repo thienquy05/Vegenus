@@ -2263,3 +2263,94 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+
+/* T4.7 G8 boards: a choice is a row of pills, the chosen one filled with a dot; the native radio stays (keyboard, screen
+   readers) but is not drawn, so its focus shows on the pill. Reduce motion is a switch. */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.segmented legend {
+  margin-bottom: var(--space-2);
+}
+.segmented > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.segmented .row {
+  position: relative;
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: max-content;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  text-align: center;
+}
+.segmented .row input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.segmented .row:has(input:checked) {
+  background: var(--seg-on-bg, var(--chip-on-bg));
+  border-color: var(--seg-on-bg, var(--chip-on-bg));
+  color: var(--seg-on-fg, var(--chip-on-fg));
+  font-weight: 600;
+}
+.segmented .row:has(input:checked) > span::after {
+  content: " •" / ""; /* decor: the radio already says it is chosen */
+}
+.segmented .row:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.segmented .row:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.switch {
+  appearance: none;
+  flex: 0 0 auto;
+  position: relative;
+  width: 52px;
+  height: 30px;
+  margin: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  cursor: pointer;
+  transition: background var(--dur-fast) ease;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform var(--dur-fast) ease;
+}
+.switch:checked {
+  background: var(--seg-on-bg, var(--chip-on-bg));
+}
+.switch:checked::before {
+  background: var(--seg-on-fg, var(--chip-on-fg));
+  transform: translateX(22px);
+}
+.group .row:has(.switch) {
+  justify-content: space-between;
+  flex-direction: row-reverse;
+}
+.row .switch {
+  width: 52px;
+  height: 30px;
+}

@@ -147,3 +147,28 @@ test.each(THEMES)("%s: the seven-item menu opens as the fan on a 390 × 844 phon
   const boxes = items().flatMap((li) => [...li.querySelectorAll("a > span, button > span")].map((x) => x.getBoundingClientRect()));
   expect(boxes.every((r) => r.left >= 0 && r.top >= 0 && r.right <= 390 && r.bottom <= 844), "on screen").toBe(true);
 });
+
+// G8 boards: each choice is a row of pills (the chosen one filled, side by side), the radios kept for keyboard and
+// screen readers; Reduce motion is a switch.
+test.each(THEMES)("%s: Settings choices are segmented pills, Reduce motion a switch", async (theme) => {
+  await page.viewport(390, 844);
+  mount(theme, { lang: "vi" });
+  await expect.poll(() => menu()).toBeTruthy();
+  menu().click();
+  const settings = () => [...host.querySelectorAll<HTMLButtonElement>("#guest-nav button")].find((b) => b.textContent?.includes("Cài đặt"));
+  await expect.poll(() => settings()).toBeTruthy();
+  settings()!.click();
+  await expect.poll(() => host.querySelector<HTMLInputElement>("#mode-static")).toBeTruthy();
+  const pill = (id: string) => host.querySelector<HTMLInputElement>(`#${id}`)!.closest("label")!;
+  const [page_, still] = [pill("mode-page"), pill("mode-static")];
+  expect(Math.abs(page_.getBoundingClientRect().top - still.getBoundingClientRect().top), "side by side").toBeLessThan(2);
+  // the theme's pill shape (D's is square, as its boards)
+  expect(parseFloat(getComputedStyle(still).borderTopLeftRadius)).toBe(parseFloat(getComputedStyle(still).getPropertyValue("--radius-pill")));
+  expect(still.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  const chosen = getComputedStyle(still).backgroundColor;
+  expect(chosen, "the chosen pill is filled").not.toBe(getComputedStyle(page_).backgroundColor);
+  expect(Number(getComputedStyle(host.querySelector("#mode-static")!).opacity), "the radio itself is not drawn").toBe(0);
+  const toggle = host.querySelector<HTMLInputElement>("#reduce-motion")!;
+  expect(getComputedStyle(toggle).appearance).toBe("none");
+  expect(toggle.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+});

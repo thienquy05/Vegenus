@@ -113,6 +113,8 @@
   --card-muted: #555555;
   --chip-on-bg: #1a1a1a; /* the pressed chip */
   --chip-on-fg: #ffffff;
+  --seg-on-bg: #b3402a; /* Settings' chosen pill: the accent (its chips are black) */
+  --seg-on-fg: #ffffff;
 }
 
 @media (prefers-reduced-motion: reduce) {
