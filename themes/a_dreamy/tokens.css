@@ -112,6 +112,8 @@
   --card-muted: #7a4a6e;
   --chip-on-bg: var(--accent); /* the pressed chip */
   --chip-on-fg: var(--text-on-accent);
+  --panel-bg: rgb(52 26 78 / 82%); /* G5 Wishes panels: the boards' dark glass, not the light photo card */
+  --panel-border: rgb(255 255 255 / 22%);
 }
 
 @media (prefers-reduced-motion: reduce) {

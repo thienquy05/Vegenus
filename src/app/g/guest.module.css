@@ -2354,3 +2354,83 @@
   width: 52px;
   height: 30px;
 }
+
+/* T4.7 G5 boards: Wishes open with an intro card (eyebrow, headline, intro, the full-width write button, a note), then
+   each wish as a quote card: the words first, a rule, the name and date, the wish's language as a badge. */
+.wishIntro {
+  margin-top: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel-bg, var(--card-bg, var(--surface)));
+  border: 1px solid var(--panel-border, var(--card-border, var(--surface-border)));
+  box-shadow: var(--card-shadow, none);
+  color: var(--text);
+}
+.wishIntro h2 {
+  margin: var(--space-2) 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  line-height: 1.12;
+}
+.wishIntro .primary {
+  align-items: center;
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  margin: var(--space-4) 0 var(--space-3);
+}
+.wishIntro .primary {
+  background: var(--seg-on-bg, var(--chip-on-bg));
+  border-color: var(--seg-on-bg, var(--chip-on-bg));
+  color: var(--seg-on-fg, var(--chip-on-fg));
+}
+.wishIntro .primary svg {
+  margin-left: var(--space-2);
+}
+.wishIntro .eyebrow,
+.wishIntro .small {
+  color: var(--text-muted);
+}
+.wishCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel-bg, var(--card-bg, var(--surface)));
+  border: 1px solid var(--panel-border, var(--card-border, var(--surface-border)));
+  box-shadow: var(--card-shadow, none);
+  color: var(--text);
+}
+.wishCard::before {
+  content: "“" / "";
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  line-height: 1;
+  height: 1.5rem;
+}
+.wishCard p {
+  order: 1;
+  margin: var(--space-3) 0 var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.wishCard .cardTitle {
+  order: 2;
+  font-size: var(--fs-md, 1rem);
+}
+.wishCard time {
+  order: 3;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.wishCard [data-lang] {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  font-size: 0.75rem;
+  font-weight: 600;
+}

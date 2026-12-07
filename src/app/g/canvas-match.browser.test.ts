@@ -25,7 +25,7 @@ const SUMMARY: GuestSummary = {
 let root: Root | null = null;
 let host: HTMLElement;
 function mount(theme: string, prefs: object = {}, section: Section = "home", items: object[] = [], extra: Partial<GuestSummary> = {}) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ urls: {}, items, wishes: [] }), { status: 200 })));
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ urls: {}, items, entries: items }), { status: 200 })));
   localStorage.setItem("vegenus_prefs", JSON.stringify({ theme, mode: "static", ...prefs }));
   host = document.createElement("div");
   document.body.append(host);
@@ -171,4 +171,24 @@ test.each(THEMES)("%s: Settings choices are segmented pills, Reduce motion a swi
   const toggle = host.querySelector<HTMLInputElement>("#reduce-motion")!;
   expect(getComputedStyle(toggle).appearance).toBe("none");
   expect(toggle.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+});
+
+// G5 boards: the intro is a card (eyebrow, headline, the owners' intro, the big write button); each wish is a quote card,
+// its words first, then the name, with the wish's language as a badge.
+test.each(THEMES)("%s: Wishes open with the intro card, then quote cards with a language badge", async (theme) => {
+  await page.viewport(390, 844);
+  const wish = { id: "00000000-0000-0000-0000-0000000000a1", display_name: "[KHÁCH_1]", body: "[LỜI_CHÚC_1]", lang: "vi", created_at: "2024-06-01T00:00:00Z" };
+  mount(theme, { lang: "vi" }, "guestbook", [wish]);
+  const card = () => host.querySelector<HTMLElement>("main li article");
+  await expect.poll(() => card()).toBeTruthy();
+  const intro = host.querySelector<HTMLElement>("main [data-wish-intro]")!;
+  expect(intro.querySelector("[data-eyebrow]")?.textContent).toBe("Những lời thương gửi lại");
+  expect(intro.querySelector("h2")?.textContent).toBe("Một lời chúc, một niềm vui.");
+  expect(getComputedStyle(intro).backgroundColor, "a card").not.toBe("rgba(0, 0, 0, 0)");
+  const write = [...intro.querySelectorAll("button")].at(-1)!;
+  expect(write.getBoundingClientRect().width, "the write button spans the card").toBeGreaterThan(intro.getBoundingClientRect().width * 0.8);
+  expect(card()!.querySelector("[data-lang]")?.textContent).toBe("VI");
+  const [words, name] = [card()!.querySelector("p")!, card()!.querySelector("h2, h3")!];
+  expect(words.getBoundingClientRect().top, "the words come first").toBeLessThan(name.getBoundingClientRect().top);
+  expect(card()!.querySelector("time")?.dateTime).toBe(wish.created_at);
 });

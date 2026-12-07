@@ -72,6 +72,9 @@ export const COPY = {
   "state.offline": ["You’re offline. Reconnect to continue.", "Bạn đang ngoại tuyến. Kết nối lại để tiếp tục."],
   "state.gone": ["Access is no longer available.", "Quyền truy cập không còn hiệu lực."],
   "list.more": ["Load more", "Tải thêm"],
+  "wishes.eyebrow": ["Wishes left for us", "Những lời thương gửi lại"],
+  "wishes.headline": ["One wish, one joy.", "Một lời chúc, một niềm vui."],
+  "wishes.original": ["Each wish stays in the language it was written in.", "Lời chúc được giữ nguyên ngôn ngữ gốc."],
   "wishes.loaded": ["{n} more wishes", "Đã tải thêm {n} lời chúc"],
   // G6/G7 (guest UI §8; T3.2b). The couple's button, placeholders and sent wording come from their wording; these
   // stand in only where a key has no text in either language.

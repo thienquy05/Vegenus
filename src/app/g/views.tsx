@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { counter } from "@/lib/home";
+import { zoneFormat } from "@/lib/zone";
 import type { Cred, GuestMediaRef, GuestSummary, GuestVariant } from "@/lib/guest";
 import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
 import p from "../privacy/privacy.module.css";
@@ -374,6 +375,13 @@ function PlayIcon() {
     </svg>
   );
 }
+function ArrowIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2 8 H13 M9 4 L13 8 L9 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 export function PictureIcon() {
   return (
     <svg
@@ -660,9 +668,14 @@ export function ListView(
     together ? (
               <PlaceCard item={row as Item} url={thumbs} onExpired={rethumb} lang={lang} onOpen={() => setOpen(row.id)} />
             ) : "display_name" in row ? (
-              <article className={s.card} tabIndex={-1}>
-                <h2 className={s.cardTitle}>{row.display_name}</h2>
+              <article className={`${s.card} ${s.wishCard}`} tabIndex={-1}>
+                <h3 className={s.cardTitle}>{row.display_name}</h3>
                 <p lang={row.lang}>{row.body}</p>
+                <time dateTime={row.created_at}>{zoneFormat(row.created_at, props.summary.timezone, lang, { dateStyle: "medium" })}</time>
+                {/* G5: the wish's own language as a badge; the lang attribute already tells assistive technology. */}
+                <span data-lang="" aria-hidden="true">
+                  {row.lang.toUpperCase()}
+                </span>
               </article>
             ) : (
               <a
@@ -701,12 +714,23 @@ export function ListView(
           </p>
           <h1 tabIndex={-1}>{t(`nav.${section}`)}</h1>
         </div>
-        {!together && <Signature family={section as Family} intro={props.intro} onIntro={props.onIntro} />}
-        {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
+        {!together && !wishes && <Signature family={section as Family} intro={props.intro} onIntro={props.onIntro} />}
+        {!wishes && (rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
+        {/* G5 (T4.7 boards): the intro card. The boards' sample counts and Sort are left out: the list is always newest first. */}
         {wishes && (
-          <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => { setFormIntro(props.introOf?.("form") ?? null); setWriting(true); }}>
-            {leave?.text ?? t("wish.leave")}
-          </button>
+          <div className={s.wishIntro} data-wish-intro="">
+            <Signature family="guestbook" intro={props.intro} onIntro={props.onIntro} />
+            <p className={s.eyebrow} data-eyebrow="">
+              {t("wishes.eyebrow")}
+            </p>
+            <h2>{t("wishes.headline")}</h2>
+            {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
+            <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => { setFormIntro(props.introOf?.("form") ?? null); setWriting(true); }}>
+              {leave?.text ?? t("wish.leave")}
+              <ArrowIcon />
+            </button>
+            <p className={s.small}>{t("wishes.original")}</p>
+          </div>
         )}
       </header>
       {/* G4 (T4.5): the map in the band's place, then the count and search above the list, as the approved boards; outside
