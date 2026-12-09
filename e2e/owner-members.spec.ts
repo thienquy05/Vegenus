@@ -26,6 +26,7 @@ async function signIn(page: Page, project: string) {
 }
 
 test("the owner opens Registered guests from Settings, creates a code shown once, revokes it, and removes a Member", async ({ page }, info) => {
+  test.slow(); // seven screens checked at four sizes each: about 30 s on a CI WebKit runner, the default limit
   const project = info.project.name as keyof typeof PAGES;
   const pageId = PAGES[project];
   const blocked: string[] = [];
