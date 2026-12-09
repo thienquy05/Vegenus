@@ -1219,6 +1219,8 @@ test("§9 test 8 / §10.1.6 test 9: ten entrance, skip, signature, menu and mode
     await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
     await choose("Home");
     await expect.poll(() => heading()?.textContent).not.toBe("Memories");
+    // Home's entrance starts a frame or more after its heading on a loaded runner; a tap before that has nothing to settle.
+    await expect.poll(() => signing("home").length).toBeGreaterThan(0);
     tap();
     await frame();
     // The background's own regroup (§5: shapes shift on a section change, then settle) is bounded, never stopped by input.
@@ -1228,7 +1230,8 @@ test("§9 test 8 / §10.1.6 test 9: ten entrance, skip, signature, menu and mode
     // motion stop them), not motion left over by a cycle.
     const idle = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).matches("[data-motif] *");
     const ended = left.filter((a) => !idle(a));
-    expect(ended.filter((a) => !decor(a)).length, `cycle ${i}: a tap leaves nothing running`).toBe(0);
+    const named = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).outerHTML.slice(0, 80);
+    expect(ended.filter((a) => !decor(a)).map(named), `cycle ${i}: a tap leaves nothing running`).toEqual([]);
     expect(ended.every((a) => Number(a.effect!.getComputedTiming().endTime) <= ms(getComputedStyle(document.documentElement).getPropertyValue("--dur-route"))), "the regroup ends within the route").toBe(true);
     // The card is released on the commit after the tap, long before the route's own interval would end.
     await expect.poll(() => document.documentElement.dataset.card, { timeout: 100 }).toBeUndefined();
