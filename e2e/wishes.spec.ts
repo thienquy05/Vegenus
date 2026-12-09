@@ -151,6 +151,7 @@ async function leaveWish(page: Page, text: string) {
 }
 for (const theme of THEMES) {
   test(`G6, the daily-limit notice and G7 in ${theme}`, async ({ page }) => {
+    test.slow(); // four screens checked at four sizes each: about 30 s on a CI WebKit runner, the default limit
     await page.setExtraHTTPHeaders({ "x-forwarded-for": `203.0.114.${Math.floor(Math.random() * 250) + 1}` });
     await page.goto(`/p/${name}/wishes`);
     await page.evaluate((t) => localStorage.setItem("vegenus_prefs", JSON.stringify({ theme: t, lang: "en" })), theme);
