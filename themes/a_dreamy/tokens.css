@@ -83,6 +83,46 @@
   --shadow: none;
 }
 
+/* T4.7 board looks (canvas "Theme Preview"): painted ground veil, hero glow and shadow, the menu logo glow,
+   Home photo cards, empty photo slots, the scroll cue and the hero motion timings. */
+[data-theme="a_dreamy"] {
+  --fab-glow: rgb(255 156 191 / 75%);
+  --art-veil: linear-gradient(180deg, rgb(36 18 58 / 45%) 0%, rgb(36 18 58 / 12%) 38%, rgb(36 18 58 / 30%) 62%, rgb(36 18 58 / 70%) 100%);
+  --hero-glow: rgb(255 156 191 / 75%);
+  --hero-shadow: rgb(255 156 191 / 75%);
+  --card-bg: #fff6f0;
+  --card-shadow: 0 14px 30px rgb(20 8 40 / 50%), 0 0 26px rgb(255 156 191 / 35%);
+  --caption-color: #4a2459;
+  --slot-0: linear-gradient(160deg, #ffb3cf, #6b3a8f);
+  --slot-1: linear-gradient(160deg, #b69cff, #3a1d52);
+  --slot-2: linear-gradient(160deg, #ffd9c2, #c25a8a);
+  --slot-3: linear-gradient(160deg, #9ec5ff, #4a2459);
+  --slot-4: linear-gradient(160deg, #ffe3ee, #934060);
+  --note-shadow: 0 0 40px rgb(255 156 191 / 18%);
+  --cue-bg: rgb(36 18 58 / 85%);
+  --cue-border: rgb(255 255 255 / 35%);
+  --cue-fade: rgb(60 24 70 / 90%);
+  --slot-icon: #fff;
+  --title-shadow: rgb(0 0 0 / 28%);
+  --hero-glow-dur: 2.4s;
+  --hero-float-dur: 3.4s;
+  --hero-sway-dur: 9s;
+  --hero-shadow-dur: 1.6s;
+  --card-text: #4a2459; /* a card's title and words on the card colour */
+  --card-muted: #7a4a6e;
+  --chip-on-bg: var(--accent); /* the pressed chip */
+  --chip-on-fg: var(--text-on-accent);
+  --panel-bg: rgb(52 26 78 / 82%); /* G5 Wishes panels: the boards' dark glass, not the light photo card */
+  --panel-border: rgb(255 255 255 / 22%);
+  --frame-bg: #ffffff; /* G3: the opening photo as a tilted polaroid */
+  --frame-shadow: 0 10px 24px rgb(74 36 89 / 28%);
+  --frame-tilt: 2deg;
+  --fab-close-bg: rgb(36 18 58 / 90%); /* the menu button open: its close mark */
+  --fab-close-edge: #ff9cbf;
+  --fab-close-mark: #fff6f0;
+  --card-focus: #4a2459; /* the focus ring on the light album card (review: --focus is the card colour) */
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-theme="a_dreamy"] {
     --dur-fast: 0ms;

@@ -9,8 +9,9 @@ import type { Intro } from "./landing";
 import { Signature } from "./signature";
 import { chooseMode, hasWebgl2, msOf, token, type Mode } from "./mode";
 import { Scene } from "./motif";
-import { AlbumView, baseOf, HomeView, ListView, type Shortcut, useOnline } from "./views";
+import { AlbumView, baseOf, HomeView, ListView, useOnline } from "./views";
 import { ZodiacView } from "./zodiac";
+import { LOGO_ART } from "./theme-art";
 import s from "./guest.module.css";
 import "../../../themes/a_dreamy/tokens.css";
 import "../../../themes/b_cosmic/tokens.css";
@@ -38,6 +39,60 @@ const watchMotion = (onChange: () => void) => {
   media.addEventListener("change", onChange);
   return () => media.removeEventListener("change", onChange);
 };
+// T4.7: the boards' corner logo (the theme's picture; D a ribbon with its ampersand) turns into the theme's close mark
+// while the menu is open (CSS on aria-expanded). Decor: the button's label names it.
+// D's ribbon carries the ampersand as a drawn mark (boards), not as words: aria-hidden decoration.
+const RIBBON_MARK = "&";
+function Fab({ theme }: { theme: string }) {
+  const logo = LOGO_ART[theme];
+  // Colours come from each theme's --fab-* and --ribbon-* tokens, set on the parts in CSS (T4.7 review: none in code).
+  const ring = (
+    <svg width="44" height="44" viewBox="0 0 44 44">
+      <circle data-p="ring" cx="22" cy="22" r="20" strokeWidth="1.5" />
+      <path data-p="mark" d="M15 15l14 14M29 15 15 29" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+  const close = {
+    a_dreamy: ring,
+    b_cosmic: ring,
+    c_cozy: (
+      <svg width="46" height="46" viewBox="0 0 46 46">
+        <rect data-p="shadow" x="3" y="2" width="40" height="38" rx="12" />
+        <rect data-p="face" x="3" y="0" width="40" height="38" rx="12" />
+        <path data-p="mark" d="M16 12l14 14M30 12 16 26" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    ),
+    d_elegant: (
+      <svg width="44" height="56" viewBox="0 0 44 56">
+        <path data-p="ribbon" d="M0 0 H44 V56 L22 46 L0 56 Z" />
+        <path data-p="mark" d="M15 15l14 14M29 15 15 29" strokeWidth="1.6" strokeLinecap="square" />
+      </svg>
+    ),
+  }[theme];
+  return (
+    <span className={s.fab} aria-hidden="true">
+      <span className={s.fabArt} data-fab="art">
+        {logo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a small static decor picture, already sized for the button
+          <img src={logo} alt="" width="56" height="56" />
+        ) : (
+          <svg width="44" height="76" viewBox="0 0 44 76">
+            <path data-p="ribbon" d="M0 0 H44 V76 L22 62 L0 76 Z" />
+            <path data-p="stitch" d="M5 0 V67 M39 0 V67" strokeOpacity=".35" strokeDasharray="1.5 3" />
+            <text data-p="amp" x="22" y="42" textAnchor="middle">
+              {RIBBON_MARK}
+            </text>
+            <circle data-p="dot" cx="22" cy="53" r="2.6" />
+          </svg>
+        )}
+      </span>
+      <span className={s.fabClose} data-fab="close">
+        {close}
+      </span>
+    </span>
+  );
+}
+
 // Only values this build knows: anything else saved on the device is ignored.
 export function readPrefs(): Prefs {
   try {
@@ -372,7 +427,9 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     // Each item's bubble and label; they never touch another item's.
     const items = lis.map((li) => [...li.querySelectorAll("a > span, button > span")].map((x) => x.getBoundingClientRect()));
     const outside = (r: DOMRect) => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
-    const clash = items.some((a, i) => items.slice(i + 1).some((b) => a.some((x) => b.some((y) => overlap(x, y)))));
+    // The bubbles are round: two touch when their centres are closer than a bubble, not when their boxes' corners meet.
+    const round = (x: DOMRect, y: DOMRect) => Math.hypot(x.x - y.x, x.y - y.y) < x.width;
+    const clash = items.some((a, i) => items.slice(i + 1).some((b) => a.some((x, m) => b.some((y, n) => (m === 0 && n === 0 ? round(x, y) : overlap(x, y))))));
     if (!listMode && (items.flat().some(outside) || clash)) setListMode(true);
     else if (!listMode && document.documentElement.dataset.mode === "page") moveFan(lis, midway ?? lis.map(() => FOLDED), false, !midway);
     setPlaced(true);
@@ -629,12 +686,16 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const account = summary.account ?? null;
   const items: Entry[] = [...BUILT.filter((x) => summary.sections.includes(x)), "auth", "settings"];
   const step = items.length > 1 ? 90 / (items.length - 1) : 0;
+  // The boards fan six items on a 200 px quarter arc. A seventh (Sign in, Q77) gets a taller arc and a wider last step,
+  // where the labels hang lowest, so no bubble or label touches another on a 390 px phone (T4.7).
+  const seven = items.length === 7;
+  const [rx, ry] = seven ? [214, 262] : [200, 200];
   const entry = (name: Entry, i: number) => {
-    const angle = (i * step * Math.PI) / 180;
+    const angle = ((seven ? [0, 14, 28, 42, 57, 72, 90][i] : i * step) * Math.PI) / 180;
     // --c/--s place the label outward along the radius, as on the approved menu boards.
     const style = {
-      "--x": `${Math.round(Math.cos(angle) * 200) * (corner === "right" ? -1 : 1)}px`,
-      "--y": `${Math.round(Math.sin(angle) * 200)}px`,
+      "--x": `${Math.round(Math.cos(angle) * rx) * (corner === "right" ? -1 : 1)}px`,
+      "--y": `${Math.round(Math.sin(angle) * ry)}px`,
       "--c": Math.cos(angle).toFixed(3),
       "--s": Math.sin(angle).toFixed(3),
     } as CSSProperties;
@@ -701,9 +762,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         aria-label={t(menuOpen ? "menu.close" : "menu.open")}
         onClick={() => (menuOpen ? closeMenu(true) : openMenu())}
       >
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d={menuOpen ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
-        </svg>
+        <Fab theme={theme} />
       </button>
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
       <div className={s.page} data-open={(menuOpen && placed && !listMode) || undefined} data-routing={routing > 0 || undefined} inert={menuOpen || undefined}>
@@ -728,8 +787,6 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               cred={cred}
               t={t}
               onGone={onGone}
-              shortcuts={BUILT.filter((x): x is Shortcut["name"] => x !== "home" && summary.sections.includes(x)).map((name) => ({ name, href: PATHS[name] }))}
-              onGo={go}
               intro={intro}
               onIntro={() => markPlayed("home")}
             />
@@ -768,7 +825,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </div>
         <Signature family="settings" intro={settingsIntro} onIntro={() => markPlayed("settings")} />
         {/* A language whose wording is not all published is shown disabled, with the notice (E54). */}
-        <fieldset className={s.group} aria-describedby={summary.languages_ready.length < 2 ? "lang-notice" : undefined}>
+        <fieldset className={`${s.group} ${s.segmented}`} aria-describedby={summary.languages_ready.length < 2 ? "lang-notice" : undefined}>
           <legend>{t("settings.language")}</legend>
           {(["en", "vi"] as const).map((l) => {
             const off = !summary.languages_ready.includes(l);
@@ -790,7 +847,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </fieldset>
         {themeCards("g8-theme", theme, (id) => change({ theme: id }))}
         {/* Rules 1-2 force Static: Page stays visible, disabled, with the reason (3D approach §3.2). */}
-        <fieldset className={s.group} aria-describedby={locked ? "mode-notice" : undefined}>
+        <fieldset className={`${s.group} ${s.segmented}`} aria-describedby={locked ? "mode-notice" : undefined}>
           <legend>{t("settings.view")}</legend>
           {(["page", "static"] as const).map((m) => (
             <label key={m} className={s.row}>
@@ -806,7 +863,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </fieldset>
         <div className={s.group}>
           <label className={s.row}>
-            <input id="reduce-motion" type="checkbox" checked={reduce} onChange={(event) => change({ motion: event.target.checked ? "reduce" : "full" })} />
+            <input id="reduce-motion" className={s.switch} type="checkbox" checked={reduce} onChange={(event) => change({ motion: event.target.checked ? "reduce" : "full" })} />
             <span>{t("settings.motion")}</span>
           </label>
           {prefs.motion ? (
@@ -818,7 +875,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           )}
         </div>
         {/* Guest motion §10.1.4: kept while Static or Reduce motion stops the intros from playing. */}
-        <fieldset className={s.group}>
+        <fieldset className={`${s.group} ${s.segmented}`}>
           <legend>{t("settings.intro")}</legend>
           {(["always", "first", "off"] as const).map((v) => (
             <label key={v} className={s.row}>
@@ -827,7 +884,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             </label>
           ))}
         </fieldset>
-        <fieldset className={s.group}>
+        <fieldset className={`${s.group} ${s.segmented}`}>
           <legend>{t("settings.corner")}</legend>
           {(["left", "right"] as const).map((c) => (
             <label key={c} className={s.row}>

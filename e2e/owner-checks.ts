@@ -12,8 +12,11 @@ export const SIZES = [
 ];
 
 export async function axe(page: Page, where: string) {
-  // Messages fade in (120 ms): measure the settled colours, not a frame of the fade.
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  // Messages fade in (120 ms): measure the settled colours, not a frame of the fade. Endless loops (the Page-mode motif
+  // float, T4.7) never settle and move only the decorative picture, so they are not waited for.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity),
+  );
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target}: ${n.failureSummary}`)), where).toEqual([]);
 }

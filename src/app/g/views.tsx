@@ -1,13 +1,14 @@
 "use client";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { counter } from "@/lib/home";
+import { zoneFormat } from "@/lib/zone";
 import type { Cred, GuestMediaRef, GuestSummary, GuestVariant } from "@/lib/guest";
 import { adoptNotice, noticeNow, PrivacyNotice } from "../privacy/notice";
 import p from "../privacy/privacy.module.css";
 import { pickLang, type CopyKey, type Lang } from "./copy";
 import { msOf, token } from "./mode";
 import s from "./guest.module.css";
-import { MotifBox } from "./motif";
+import { MotifBox, Scene } from "./motif";
 import type { Intro } from "./landing";
 import { Signature, type Family } from "./signature";
 import { TogetherMap } from "./together-map";
@@ -159,76 +160,249 @@ const altOf = (m: GuestMediaRef, lang: Lang) => pickLang(lang, [[m.lang, m.alt],
 
 // G1 (screens G1; owner UI "Guest Home states"): the couple title and greeting always; photos, note and counter only
 // from a published Home, which shows the fixed notices (Q83) where it has no photo or no note. A future start date
-// shows no counter. Shortcuts are plain links to the enabled sections, opened like the menu does.
-export type Shortcut = { name: "memories" | "together" | "guestbook"; href: string };
-export function HomeView(props: Props & { shortcuts: Shortcut[]; onGo: (name: Shortcut["name"]) => void; intro?: Intro | null; onIntro?: () => void }) {
-  const { summary, lang, cred, t, onGone, shortcuts, onGo } = props;
-  const word = (key: string, vars?: Record<string, string | number>) => wording(props, key, vars);
+// shows no counter. The menu opens the sections (the boards draw no shortcuts on Home, T4.7).
+const PILE = 5; // cards drawn in the pile or fan (boards)
+export function HomeView(
+  props: Props & { intro?: Intro | null; onIntro?: () => void },
+) {
+  const { summary, lang, cred, t, onGone } = props;
+  const { theme } = useContext(Scene);
   const home = summary.home;
   const picks = home?.picks ?? [];
-  const { urls, refresh } = useMedia(picks.map((p) => p.id), "display", cred, onGone);
+  const { urls, refresh } = useMedia(
+    picks.map((p) => p.id),
+    "display",
+    cred,
+    onGone,
+  );
   const [shown, setShown] = useState(0);
-  const note = home && pickLang(lang, [[home.lang, home.body], [home.lang_alt, home.body_alt]]);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const away = () => scrollY > 40 && setScrolled(true);
+    addEventListener("scroll", away, { passive: true });
+    return () => removeEventListener("scroll", away);
+  }, []);
+  const note =
+    home &&
+    pickLang(lang, [
+      [home.lang, home.body],
+      [home.lang_alt, home.body_alt],
+    ]);
   const count = home ? counter(home.start_date, summary.timezone) : null;
-  const pick = picks[shown % Math.max(picks.length, 1)];
+  const names = summary.names.filter(Boolean).join(" & ");
+  const at = shown % Math.max(picks.length, 1);
+  const pick = picks[at];
   const alt = pick && altOf(pick, lang);
-  const step = (by: number) => setShown((n) => (n + by + picks.length) % picks.length);
+  const step = (by: number) =>
+    setShown((n) => (n + by + picks.length) % picks.length);
+  const greeting = wordText(props, "home.greeting");
+  const days =
+    count?.kind === "day"
+      ? wordText(props, "home.days", { days: "\u0000" })
+      : null;
+  const cue = wordText(props, "home.scrollCue");
+  const hint = wordText(props, "home.photoHint");
+  // The front card first (the pile's DOM order, so its picture is the button's); `order` keeps the fan's slots.
+  // A window of up to five picks from the front one, so a sixth or seventh pick comes to the front too (T4.7 review).
+  // `f`, the card's place left to right in the tablet fan, is its rank among the drawn picks (re-review: by pick number,
+  // picks 6 and 7 had no fan slot).
+  const window_ = Array.from({ length: Math.min(picks.length, PILE) }, (_, pos) => {
+    const i = (at + pos) % picks.length;
+    return { p: picks[i], i, pos };
+  });
+  const cards = window_.map((c) => ({ ...c, f: window_.filter((d) => d.i < c.i).length }));
+  const number = (i: number) =>
+    theme === "d_elegant" ? `№ ${String(i + 1).padStart(2, "0")} · ` : "";
   return (
     <div className={s.home}>
-      <MotifBox kind="hero" />
+      <MotifBox />
       <header className={s.homeHead}>
-        <h1 tabIndex={-1}>{summary.names.filter(Boolean).join(" & ")}</h1>
-        {word("home.greeting")}
+        {theme === "d_elegant" && (
+          <p className={s.volume} aria-hidden="true">
+            <span>{t("home.volume")}</span>
+            {home?.start_date && (
+              <span>
+                {t("home.since", { year: home.start_date.slice(0, 4) })}
+              </span>
+            )}
+          </p>
+        )}
+        {greeting && (
+          <p className={s.eyebrow} lang={greeting.lang}>
+            {greeting.text}
+          </p>
+        )}
+        <h1 tabIndex={-1}>
+          {summary.names[0]}
+          {summary.names[0] && summary.names[1] && " "}
+          {summary.names[1] && (
+            <span className={s.amp}>
+              {summary.names[0] ? "& " : ""}
+              {summary.names[1]}
+            </span>
+          )}
+        </h1>
+        {days && (
+          <p className={s.counter} lang={days.lang}>
+            {days.text
+              .split("\u0000")
+              .map((part, n) =>
+                n
+                  ? [
+                      <b key="n">{count?.kind === "day" ? count.days : ""}</b>,
+                      part,
+                    ]
+                  : part,
+              )}
+          </p>
+        )}
         <Signature family="home" intro={props.intro} onIntro={props.onIntro} />
       </header>
       {pick && (
-        <figure className={s.stackWrap}>
-          <button id="photo-stack" type="button" className={s.stack} aria-label={urls[pick.id] && alt?.text ? undefined : t("home.photo", { n: (shown % picks.length) + 1, total: picks.length })} onClick={() => step(1)}>
-            {urls[pick.id] ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it
-              <img src={urls[pick.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={pick.width ?? undefined} height={pick.height ?? undefined} onError={refresh} />
-            ) : (
-              <span className={s.photoSlot} style={{ aspectRatio: `${pick.width ?? 4} / ${pick.height ?? 3}` }} />
-            )}
+        <section className={s.photos} aria-labelledby="photos-label">
+          <p id="photos-label" className={s.eyebrow}>
+            {t(`home.photos.${theme}` as CopyKey)}
+          </p>
+          <button
+            id="photo-stack"
+            type="button"
+            className={s.pile}
+            aria-label={
+              urls[pick.id] && alt?.text
+                ? undefined
+                : t("home.photo", { n: at + 1, total: picks.length })
+            }
+            onClick={() => step(1)}
+            onKeyDown={(e) => {
+              const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+              if (by) {
+                e.preventDefault();
+                step(by);
+              }
+            }}
+          >
+            {cards.map(({ p, i, pos, f }) => {
+              const a = altOf(p, lang);
+              return (
+                <figure
+                  key={p.id}
+                  className={s.photoCard}
+                  data-pos={pos}
+                  data-i={i}
+                  data-f={f}
+                  style={{ order: f }}
+                  aria-hidden={pos ? true : undefined}
+                >
+                  {urls[p.id] ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it
+                    <img
+                      src={urls[p.id]}
+                      alt={pos ? "" : (a?.text ?? "")}
+                      lang={a?.lang}
+                      width={p.width ?? undefined}
+                      height={p.height ?? undefined}
+                      onError={refresh}
+                    />
+                  ) : (
+                    <span className={s.pileSlot} data-slot={i % PILE}>
+                      <PictureIcon />
+                    </span>
+                  )}
+                  <figcaption aria-hidden="true" lang={a?.lang}>
+                    {number(i)}
+                    {a?.text ??
+                      t("home.photo", { n: i + 1, total: picks.length })}
+                  </figcaption>
+                </figure>
+              );
+            })}
           </button>
-          <div className={s.stackControls}>
-            {picks.length > 1 && (
-              <button type="button" className={s.secondary} aria-label={t("home.prev")} onClick={() => step(-1)}>
-                ‹
-              </button>
-            )}
-            <p id="photo-count" className={s.small} role="status">
-              {t("home.photo", { n: (shown % picks.length) + 1, total: picks.length })}
+          <p className={s.photoCount} aria-hidden="true">
+            <b>
+              {at + 1} / {picks.length}
+            </b>
+          </p>
+          <p id="photo-count" className={s.visuallyHidden} role="status">
+            {t("home.photo", { n: at + 1, total: picks.length })}
+          </p>
+          {hint && (
+            <p className={s.photoHint} lang={hint.lang}>
+              {hint.text}
             </p>
-            {picks.length > 1 && (
-              <button type="button" className={s.secondary} aria-label={t("home.next")} onClick={() => step(1)}>
-                ›
-              </button>
-            )}
-          </div>
-          <figcaption className={s.small}>{word("home.photoHint")}</figcaption>
-        </figure>
-      )}
-      {home && !pick && <p className={s.small}>{t("home.noPhotos")}</p>}
-      {home && (
-        <section className={s.note}>
-          {note ? <p lang={note.lang}>{note.text}</p> : <p className={s.small}>{t("home.noNote")}</p>}
-          {count?.kind === "day" && word("home.days", { days: count.days })}
+          )}
         </section>
       )}
-      {shortcuts.length > 0 && (
-        <nav aria-label={t("home.shortcuts")} className={s.shortcuts}>
-          {shortcuts.map((x) => (
-            <a key={x.name} href={x.href} onClick={(event) => { event.preventDefault(); onGo(x.name); }}>
-              {t(`nav.${x.name}`)}
-            </a>
-          ))}
-        </nav>
+      {home && !pick && <p className={s.noPhotos}>{t("home.noPhotos")}</p>}
+      {home && (
+        <section className={s.note} aria-labelledby="note-title">
+          {theme === "d_elegant" && (
+            <p className={s.noteHead} aria-hidden="true">
+              <span>{t("home.preface")}</span>
+              <span>{t("home.page2")}</span>
+            </p>
+          )}
+          <h2 id="note-title">{t(`home.hello.${theme}` as CopyKey)}</h2>
+          {note ? (
+            <p lang={note.lang}>{note.text}</p>
+          ) : (
+            <p className={s.small}>{t("home.noNote")}</p>
+          )}
+          <p className={s.noteSign}>{names}</p>
+        </section>
+      )}
+      {home && note && cue && !scrolled && (
+        <p className={s.scrollCue} aria-hidden="true" lang={cue.lang}>
+          {cue.text}
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <path
+              d="M3 6l5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        </p>
       )}
     </div>
   );
 }
 
+// The boards' empty picture mark on a photo slot.
+function PlayIcon() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M2 1 L9 5 L2 9 Z" fill="currentColor" />
+    </svg>
+  );
+}
+// The boards' line icons (decor beside a text label): arrows, the back chevron, the pager's drop mark.
+const LINE = { right: "M2 8 H13 M9 4 L13 8 L9 12", left: "M14 8 H3 M7 4 L3 8 L7 12", back: "M10 3 L5 8 L10 13", down: "M4 6 L8 10 L12 6" };
+function LineIcon({ d }: { d: keyof typeof LINE }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d={LINE[d]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+export function PictureIcon() {
+  return (
+    <svg
+      viewBox="0 0 56 44"
+      width="56"
+      height="44"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    >
+      <rect x="2" y="2" width="52" height="40" rx="4" />
+      <circle cx="40" cy="13" r="4" />
+      <path d="M4 38l14-14 10 10 6-6 18 14" />
+    </svg>
+  );
+}
 type Item = {
   id: string; lang: Lang; title: string | null; lang_alt: Lang | null; title_alt: string | null;
   body: string | null; body_alt: string | null;
@@ -305,6 +479,8 @@ export function ListView(
   const online = useOnline();
   const wishes = section === "guestbook";
   const together = section === "together";
+  const memories = section === "memories";
+  const [year, setYear] = useState<string | null>(null); // G2's year chip, null for All
   const copyKey = wishes ? "wishes" : section; // the editable wording's prefix (editable copy §3)
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null); // the place shown in the sheet
@@ -347,7 +523,7 @@ export function ListView(
     }
     if (!arrive.current) return;
     arrive.current = false;
-    const near = [...list.querySelectorAll<HTMLElement>(`.${s.cards} > li`)].filter((li) => li.getBoundingClientRect().top < innerHeight).slice(0, 3);
+    const near = [...list.querySelectorAll<HTMLElement>(`.${s.cards} > li, .${s.memoryGrid} > li`)].filter((li) => li.getBoundingClientRect().top < innerHeight).slice(0, 3);
     const [step, from] = [msOf("--delay-stagger"), `translateY(${token("--motion-enter-distance") || "0px"})`];
     const easing = token("--ease-route") || "ease-out";
     const runs = near.map((li, i) => li.animate([{ opacity: "0", transform: from }, { opacity: "1", transform: "none" }], { duration: msOf("--dur-reveal"), delay: (i + 1) * step, easing, fill: "backwards" }));
@@ -470,9 +646,17 @@ export function ListView(
     if (!clicked.current || state === "loading") return;
     if (more || state === "error") return void (clicked.current = false);
     clicked.current = false;
-    const target = firstNew.current === null ? root.current?.querySelector("h1") : root.current?.querySelectorAll("li > :first-child")[firstNew.current];
+    // Memories are grouped and filtered by year, so the first new card the filter shows is found by id; with none shown,
+    // focus goes to the pressed chip (T4.7 review).
+    const from = firstNew.current;
+    const target =
+      from === null
+        ? root.current?.querySelector("h1")
+        : memories
+          ? (rows.slice(from).map((r) => root.current?.querySelector(`a[aria-labelledby="card-${r.id}"]`)).find(Boolean) ?? root.current?.querySelector('[aria-pressed="true"]'))
+          : root.current?.querySelectorAll("li > :first-child")[from];
     (target as HTMLElement | null | undefined)?.focus();
-  }, [state, more]);
+  }, [state, more, rows, memories]);
 
   const { urls: thumbs, refresh: rethumb } = useMedia(wishes ? [] : (rows as Item[]).flatMap((r) => r.media?.find((m) => m.kind === "photo")?.id ?? []), "thumb", cred, onGone);
   const next = () => {
@@ -491,20 +675,74 @@ export function ListView(
     setOpen(null);
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-place="${id}"]`)?.focus());
   };
+  const cardOf = (row: Row) => (
+    together ? (
+              <PlaceCard item={row as Item} url={thumbs} onExpired={rethumb} lang={lang} onOpen={() => setOpen(row.id)} />
+            ) : "display_name" in row ? (
+              <article className={`${s.card} ${s.wishCard}`} tabIndex={-1}>
+                <h3 className={s.cardTitle}>{row.display_name}</h3>
+                <p lang={row.lang}>{row.body}</p>
+                <time dateTime={row.created_at}>{zoneFormat(row.created_at, props.summary.timezone, lang, { dateStyle: "medium" })}</time>
+                {/* G5: the wish's own language as a badge; the lang attribute already tells assistive technology. */}
+                <span data-lang="" aria-hidden="true">
+                  {row.lang.toUpperCase()}
+                </span>
+              </article>
+            ) : (
+              <a
+                className={s.cardLink}
+                href={`${baseOf(cred)}/memories/${row.id}`}
+                aria-labelledby={`card-${row.id}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onOpen?.(row.id);
+                }}
+              >
+                <MemoryCard item={row} url={thumbs} onExpired={rethumb} lang={lang} t={t} />
+              </a>
+            )
+  );
+  // G2 (T4.7 boards): the memories grouped by year, in the list's order; a memory without a date in its own group.
+  const groups = memories
+    ? (shown as Item[]).reduce<{ y: string; rows: Item[] }[]>((acc, r) => {
+        const y = r.event_date?.slice(0, 4) ?? "";
+        const g = acc.find((x) => x.y === y);
+        if (g) g.rows.push(r);
+        else acc.push({ y, rows: [r] });
+        return acc;
+      }, [])
+    : [];
+  const picked = groups.some((g) => g.y === year) ? year : null;
+  const countOf = (n: number) => (n === 1 ? t("memories.one") : t("memories.count", { n }));
   const footer = state === "error" || more || asking;
   const label = more ? t("list.more") : t("state.retry");
 
   return (
     <div className={s.section} ref={root}>
       <header>
-        <h1 tabIndex={-1}>{t(`nav.${section}`)}</h1>
-        {!together && <Signature family={section as Family} intro={props.intro} onIntro={props.onIntro} />}
-        {!together && <MotifBox kind="band" />}
-        {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
+        <div className={s.sectionTitle}>
+          <p className={s.kicker} data-kicker="" aria-hidden="true">
+            {t("brand")}
+          </p>
+          <h1 tabIndex={-1}>{t(`nav.${section}`)}</h1>
+        </div>
+        {!together && !wishes && <Signature family={section as Family} intro={props.intro} onIntro={props.onIntro} />}
+        {!wishes && (rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
+        {/* G5 (T4.7 boards): the intro card. The boards' sample counts and Sort are left out: the list is always newest first. */}
         {wishes && (
-          <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => { setFormIntro(props.introOf?.("form") ?? null); setWriting(true); }}>
-            {leave?.text ?? t("wish.leave")}
-          </button>
+          <div className={s.wishIntro} data-wish-intro="">
+            <Signature family="guestbook" intro={props.intro} onIntro={props.onIntro} />
+            <p className={s.eyebrow} data-eyebrow="">
+              {t("wishes.eyebrow")}
+            </p>
+            <h2>{t("wishes.headline")}</h2>
+            {(rows.length > 0 || state === "ready") && word(`${copyKey}.intro`, { count: rows.length })}
+            <button ref={wishButton} type="button" className={s.primary} lang={leave?.lang} onClick={() => { setFormIntro(props.introOf?.("form") ?? null); setWriting(true); }}>
+              {leave?.text ?? t("wish.leave")}
+              <LineIcon d="right" />
+            </button>
+            <p className={s.small}>{t("wishes.original")}</p>
+          </div>
         )}
       </header>
       {/* G4 (T4.5): the map in the band's place, then the count and search above the list, as the approved boards; outside
@@ -533,32 +771,49 @@ export function ListView(
       )}
       {state === "ready" && rows.length === 0 && word(`${copyKey}.empty`)}
       {together && <p role="status">{rows.length > 0 && shown.length === 0 ? t("together.noMatch") : ""}</p>}
-      <ul className={s.cards}>
-        {shown.map((row) => (
-          <li key={row.id}>
-            {together ? (
-              <PlaceCard item={row as Item} url={thumbs} onExpired={rethumb} lang={lang} onOpen={() => setOpen(row.id)} />
-            ) : "display_name" in row ? (
-              <article className={s.card} tabIndex={-1}>
-                <h2 className={s.cardTitle}>{row.display_name}</h2>
-                <p lang={row.lang}>{row.body}</p>
-              </article>
-            ) : (
-              <a
-                className={s.cardLink}
-                href={`${baseOf(cred)}/memories/${row.id}`}
-                aria-labelledby={`card-${row.id}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  onOpen?.(row.id);
-                }}
-              >
-                <MemoryCard item={row} url={thumbs} onExpired={rethumb} lang={lang} />
-              </a>
-            )}
-          </li>
-        ))}
-      </ul>
+      {memories && groups.length > 0 && (
+        <div role="group" aria-label={t("memories.filter")} className={s.yearChips}>
+          {/* Named by their own words (WCAG 2.5.3): "2024, 2 kỷ niệm", the visible count kept out of the name. */}
+          <button type="button" aria-pressed={picked === null} onClick={() => setYear(null)}>
+            {t("memories.all")}
+            <span className={s.visuallyHidden}>{t("memories.sep")}</span>
+            <span aria-hidden="true">{shown.length}</span>
+            <span className={s.visuallyHidden}>{countOf(shown.length)}</span>
+          </button>
+          {groups.map((g) => (
+            <button key={g.y} type="button" aria-pressed={picked === g.y} onClick={() => setYear(g.y)}>
+              {g.y || t("memories.undated")}
+              <span className={s.visuallyHidden}>{t("memories.sep")}</span>
+              <span aria-hidden="true">{g.rows.length}</span>
+              <span className={s.visuallyHidden}>{countOf(g.rows.length)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {memories &&
+        groups
+          .filter((g) => picked === null || g.y === picked)
+          .map((g) => (
+            <section key={g.y} className={s.yearGroup}>
+              <h2 className={s.yearHead}>
+                {g.y || t("memories.undated")}
+                <span className={s.visuallyHidden}>{t("memories.sep")}</span>
+                <span>{countOf(g.rows.length)}</span>
+              </h2>
+              <ul className={s.memoryGrid}>
+                {g.rows.map((row) => (
+                  <li key={row.id}>{cardOf(row)}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+      {!memories && (
+        <ul className={s.cards}>
+          {shown.map((row) => (
+            <li key={row.id}>{cardOf(row)}</li>
+          ))}
+        </ul>
+      )}
       {state === "loading" && <p role="status">{t("state.loading")}</p>}
       {state === "error" && online && <p role="alert">{t("state.readFailed")}</p>}
       {footer && (
@@ -911,7 +1166,47 @@ export function NoticeSheet({ lang, t, onClose }: { lang: Lang; t: T; onClose: (
 
 // The daily-limit notice (canvas page 14, Q75): kind wording and the exact come-back time from the latest-expiring
 // exceeded limit, no rule numbers; the shared-network line when the IP limit was the one reached (Q78).
-function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: Lang; t: T; onOk: () => void; onView: () => void }) {
+// Board 14's line drawing above the daily-limit title (T4.7, Codex review): one per theme, the theme's own shown by CSS;
+// decor, its colours from the theme tokens.
+function NoticeArt() {
+  const line = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", viewBox: "0 0 160 116" } as const;
+  return (
+    <span className={s.noticeArt} data-notice-art="" aria-hidden="true">
+      <svg data-art="a" {...line}>
+        <ellipse cx="80" cy="100" rx="42" ry="5" opacity=".25" />
+        <rect x="31" y="35" width="98" height="60" rx="12" fill="currentColor" fillOpacity=".08" />
+        <path d="M32 42l40 28q8 6 16 0l40-28M34 89l28-24m64 24L98 65M41 43h19" opacity=".65" />
+        <path d="M80 41s-17-10-17-19c0-10 13-12 17-3 4-9 17-7 17 3 0 9-17 19-17 19Z" fill="currentColor" fillOpacity=".22" />
+        <path d="M19 52v8m-4-4h8M138 24v6m-3-3h6" opacity=".6" />
+      </svg>
+      <svg data-art="b" {...line}>
+        <path d="M108 14a18 18 0 1 0 24 24 19 19 0 0 1-24-24Z" fill="currentColor" fillOpacity=".12" />
+        <path d="M74 8v14m-9 3q9-10 18 0" opacity=".7" />
+        <path d="m74 27 13 22 25 5-17 20 2 26 -23 -11 -24 11 3-26-17-20 26-5Z" fill="currentColor" fillOpacity=".08" />
+        <path d="M60 65q4 5 8 0m12 0q4 5 8 0m-17 12q4 3 8 0" />
+        <path d="M24 24v10m-5-5h10m104 41v8m-4-4h8" />
+        <circle cx="28" cy="87" r="1.5" />
+      </svg>
+      <svg data-art="c" {...line}>
+        <path data-p="board" d="m27 72 65-21 42 26-64 26Z" />
+        <path d="m27 78 43 27 64-23M35 73l35 21 53-17" strokeDasharray="2 4" opacity=".65" />
+        <g transform="rotate(-18 80 61)">
+          <path data-p="pawn" d="M65 58q4 12-7 23h44Q91 70 95 58Z" />
+          <ellipse data-p="pawn" cx="80" cy="82" rx="24" ry="6" />
+          <circle data-p="head" cx="80" cy="43" r="17" />
+          <path data-p="ink" d="M65 60h30m-24-18q3 4 6 0m7 0q3 4 6 0" />
+        </g>
+        <path data-p="edge" d="M119 30h8l-8 9h8m6-20h5l-5 6h5" />
+      </svg>
+      <svg data-art="d" {...line} strokeWidth={1}>
+        <path d="M26 31h108v64H26ZM26 32l54 37 54-37M26 95l38-36m70 36L96 59" />
+        <circle data-p="seal" cx="80" cy="66" r="6" />
+        <path d="M68 108h24M80 6v10" opacity=".6" />
+      </svg>
+    </span>
+  );
+}
+export function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: Lang; t: T; onOk: () => void; onView: () => void }) {
   const { now, wait, shared, lang, t, onOk, onView } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -925,7 +1220,7 @@ function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: 
     <dialog
       ref={dialog}
       role="alertdialog"
-      className={s.sheet}
+      className={`${s.sheet} ${s.noticeCard}`}
       aria-labelledby="limit-title"
       aria-describedby="limit-description limit-return"
       // React passes these up to the sheet's own handlers: stop them, so one Escape closes the notice only.
@@ -939,27 +1234,29 @@ function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: 
         onOk();
       }}
     >
+      <NoticeArt />
       <h2 id="limit-title">{t("limit.title")}</h2>
       <p id="limit-description">{t(shared ? "limit.textShared" : "limit.text")}</p>
       <p id="limit-return">{t(until.toDateString() === new Date(now).toDateString() ? "limit.at" : "limit.atNextDay", { time })}</p>
       <p className={s.small}>{t("limit.in", { h: Math.floor(minutes / 60), m: minutes % 60 })}</p>
       {shared && <p>{t("limit.shared")}</p>}
-      <div className={s.actions}>
-        <button type="button" className={s.primary} onClick={onOk}>
-          {t("limit.ok")}
-        </button>
-        <button type="button" className={s.secondary} onClick={onView}>
-          {t("limit.view")}
-        </button>
-      </div>
+      <button type="button" className={s.primary} onClick={onOk}>
+        {t("limit.ok")}
+      </button>
+      <button type="button" className={s.linkRow} onClick={onView}>
+        {t("limit.view")}
+        <LineIcon d="right" />
+      </button>
     </dialog>
   );
 }
 
 const ratio = (photo: { width: number | null; height: number | null }) => `${photo.width ?? 4} / ${photo.height ?? 3}`;
-function MemoryCard({ item, url, onExpired, lang }: { item: Item; url: Record<string, string>; onExpired: () => void; lang: Lang }) {
+function MemoryCard({ item, url, onExpired, lang, t }: { item: Item; url: Record<string, string>; onExpired: () => void; lang: Lang; t: T }) {
   const title = pickLang(lang, [[item.lang, item.title], [item.lang_alt, item.title_alt]]);
   const photo = item.media?.find((m) => m.kind === "photo");
+  const photos = item.media?.filter((m) => m.kind === "photo").length ?? 0;
+  const video = item.media?.some((m) => m.kind === "video");
   const alt = photo && pickLang(lang, [[item.lang, photo.alt], [item.lang_alt, photo.alt_alt]]);
   return (
     // The id names the card's link (aria-labelledby): Chromium does not name a link from an article inside it.
@@ -969,10 +1266,22 @@ function MemoryCard({ item, url, onExpired, lang }: { item: Item; url: Record<st
       {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
       {photo && url[photo.id] && <img className={s.thumb} style={{ aspectRatio: ratio(photo) }} src={url[photo.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={photo.width ?? undefined} height={photo.height ?? undefined} onError={onExpired} />}
       {photo && !url[photo.id] && <div className={`${s.thumb} ${s.thumbWaiting}`} style={{ aspectRatio: ratio(photo) }} />}
+      {/* T4.7 boards: a memory without a photo yet keeps the card's picture place, the theme's empty slot. */}
+      {!photo && (
+        <span className={`${s.thumb} ${s.pileSlot}`} data-slot={item.sort_order % PILE}>
+          <PictureIcon />
+        </span>
+      )}
+      {(photos > 1 || video) && (
+        <span className={s.cardBadge}>
+          {video ? <PlayIcon /> : null}
+          {video ? t("memories.video") : t("memories.photos", { n: photos })}
+        </span>
+      )}
       {title && (
-        <h2 className={s.cardTitle} lang={title.lang}>
+        <h3 className={s.cardTitle} lang={title.lang}>
           {title.text}
-        </h2>
+        </h3>
       )}
       {item.event_date && item.date_precision && <p className={s.small}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
     </article>
@@ -1105,6 +1414,7 @@ export function AlbumView(props: Props & { id: string; onBack: () => void; intro
 
   const back = (
     <a className={s.back} href={`${baseOf(cred)}/memories`} onClick={(event) => { event.preventDefault(); onBack(); }}>
+      <LineIcon d="back" />
       {t("detail.back")}
     </a>
   );
@@ -1154,7 +1464,9 @@ export function AlbumView(props: Props & { id: string; onBack: () => void; intro
           // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it
           <img src={shown[m.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={m.width ?? undefined} height={m.height ?? undefined} onError={reshown} />
         ) : (
-          <span className={s.photoSlot} style={{ aspectRatio: `${m.width ?? 4} / ${m.height ?? 3}` }} />
+          <span className={s.photoSlot} style={{ aspectRatio: `${m.width ?? 4} / ${m.height ?? 3}` }}>
+            <PictureIcon />
+          </span>
         )}
       </button>
     );
@@ -1163,68 +1475,93 @@ export function AlbumView(props: Props & { id: string; onBack: () => void; intro
   return (
     <div className={s.album} ref={root}>
       {back}
-      <header>
-        <h1 tabIndex={-1} lang={title?.lang}>
-          {title?.text}
-        </h1>
-        <Signature family="album" intro={props.intro} onIntro={props.onIntro} />
-        {item.event_date && item.date_precision && <p className={s.small}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
-        {title && title.lang !== lang && <p className={s.small}>{t("detail.original")}</p>}
-      </header>
-      <section className={s.albumPage} aria-label={chapterName[here.k]}>
-        {here.k === "open" && photos[0] && photoButton(photos[0], 0)}
-        {here.k === "msg" && (
-          <>
-            <h2>{t("detail.message")}</h2>
-            {/* One note per screen: the header's, shown on every page, already says it when the title fell back. */}
-            {note && note.lang !== lang && title?.lang === lang && <p className={s.small}>{t("detail.original")}</p>}
-            {note && <p lang={note.lang}>{note.text}</p>}
-            {voice && (
-              <div className={s.voice}>
-                <h3>{t("detail.voice")}</h3>
-                {voiceUrl[voice.id] ? (
-                  <audio controls autoPlay src={voiceUrl[voice.id]} onError={revoice} />
-                ) : (
-                  <button type="button" className={s.secondary} onClick={() => { setPlayVoice(true); retryVoice(); }}>
-                    {t("detail.playVoice")}
+      {/* G3 (T4.7 boards): the memory as one page card, with its page number at the foot. */}
+      <div className={s.albumCard} data-album-card="">
+        <header>
+          {item.event_date && item.date_precision && <p className={s.albumMeta}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
+          <h1 tabIndex={-1} lang={title?.lang}>
+            {title?.text}
+          </h1>
+          <Signature family="album" intro={props.intro} onIntro={props.onIntro} />
+          {title && title.lang !== lang && <p className={s.small}>{t("detail.original")}</p>}
+        </header>
+        <section className={s.albumPage} aria-label={chapterName[here.k]}>
+          {here.k === "open" && photos[0] && photoButton(photos[0], 0)}
+          {/* The opening page lists the other chapters as rows; a row turns to it and focus goes to the page label. */}
+          {here.k === "open" && chapters.length > 1 && (
+            <ul className={s.chapterRows} data-chapters="">
+              {chapters
+                .filter((c) => c.k !== "open")
+                .map((c) => (
+                  <li key={c.k}>
+                    <button type="button" onClick={() => { turn(c.at); label.current?.focus(); }}>
+                      {c.k === "ph" ? `${chapterName.ph} · ${photos.length}` : chapterName[c.k]}
+                      <LineIcon d="right" />
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {here.k === "msg" && (
+            <>
+              <h2>{t("detail.message")}</h2>
+              {/* One note per screen: the header's, shown on every page, already says it when the title fell back. */}
+              {note && note.lang !== lang && title?.lang === lang && <p className={s.small}>{t("detail.original")}</p>}
+              {note && <p lang={note.lang}>{note.text}</p>}
+              {voice && (
+                <div className={s.voice}>
+                  <h3>{t("detail.voice")}</h3>
+                  {voiceUrl[voice.id] ? (
+                    <audio controls autoPlay src={voiceUrl[voice.id]} onError={revoice} />
+                  ) : (
+                    <button type="button" className={s.secondary} onClick={() => { setPlayVoice(true); retryVoice(); }}>
+                      {t("detail.playVoice")}
+                    </button>
+                  )}
+                  {transcript && (
+                    <details>
+                      <summary>{t("detail.transcript")}</summary>
+                      <p lang={transcript.lang}>{transcript.text}</p>
+                    </details>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {here.k === "ph" && <div className={s.albumGrid}>{here.photos.map((m, j) => photoButton(m, here.from + j))}</div>}
+          {here.k === "vid" && video && (
+            <div className={s.video}>
+              {videoUrl[video.id] ? (
+                <video controls autoPlay src={videoUrl[video.id]} poster={poster[video.id]} width={video.width ?? undefined} height={video.height ?? undefined} onError={revideo} />
+              ) : (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
+                  {poster[video.id] && <img src={poster[video.id]} alt="" width={video.width ?? undefined} height={video.height ?? undefined} onError={reposter} />}
+                  <button type="button" className={s.primary} onClick={() => { setPlayVideo(true); retryVideo(); }}>
+                    {t("detail.playVideo")}
                   </button>
-                )}
-                {transcript && (
-                  <details>
-                    <summary>{t("detail.transcript")}</summary>
-                    <p lang={transcript.lang}>{transcript.text}</p>
-                  </details>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        {here.k === "ph" && <div className={s.albumGrid}>{here.photos.map((m, j) => photoButton(m, here.from + j))}</div>}
-        {here.k === "vid" && video && (
-          <div className={s.video}>
-            {videoUrl[video.id] ? (
-              <video controls autoPlay src={videoUrl[video.id]} poster={poster[video.id]} width={video.width ?? undefined} height={video.height ?? undefined} onError={revideo} />
-            ) : (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
-                {poster[video.id] && <img src={poster[video.id]} alt="" width={video.width ?? undefined} height={video.height ?? undefined} onError={reposter} />}
-                <button type="button" className={s.primary} onClick={() => { setPlayVideo(true); retryVideo(); }}>
-                  {t("detail.playVideo")}
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </section>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+        <p className={s.folio} aria-hidden="true">
+          {String(page + 1).padStart(2, "0")}
+          <span>{String(pages.length).padStart(2, "0")}</span>
+        </p>
+      </div>
       <nav className={s.albumNav} aria-label={t("detail.contents")}>
         <button type="button" className={s.secondary} aria-label={t("detail.prev")} aria-disabled={page === 0 || undefined} onClick={() => turn(page - 1)}>
-          ←
+          <LineIcon d="left" />
+          {t("detail.prevShort")}
         </button>
         <button ref={label} type="button" className={s.secondary} aria-expanded={contents} aria-controls="album-contents" onClick={() => setContents((x) => !x)}>
           {t("detail.page", { n: page + 1, total: pages.length })}
+          <LineIcon d="down" />
         </button>
         <button type="button" className={s.secondary} aria-label={t("detail.next")} aria-disabled={page === pages.length - 1 || undefined} onClick={() => turn(page + 1)}>
-          →
+          {t("detail.nextShort")}
+          <LineIcon d="right" />
         </button>
       </nav>
       {contents && (

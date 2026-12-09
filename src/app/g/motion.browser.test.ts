@@ -369,21 +369,16 @@ test("§3 list fallback: the same interval without the card step-back", async ()
   expect(anims(main())[0]?.effect!.getComputedTiming().duration).toBe(480);
 });
 
-// §3: the fixed canvas does not follow the DOM card, so while the card is moved the Views pause (stage test) and each
-// box shows its 2D still, then the live View again once the card settles.
-test("§3: while the card is moved the motif boxes show their stills, then the live View again", async () => {
+// T4.7: the board picture replaced the procedural WebGL motif, so there is no live View to swap for a still while the
+// card moves: the hero is the same picture in Page as in Static, floating in CSS (boards).
+test("§3 (T4.7): the hero is the board picture in Page mode too, with no WebGL View behind it", async () => {
   mount({}, "a_dreamy", FAN);
   await ready();
   const box = main().querySelector<HTMLElement>("[data-motif]")!;
-  const still = () => getComputedStyle(box.querySelector("svg")!).visibility;
-  box.dataset.drawn = "";
-  document.documentElement.dataset.scene = "live";
-  expect(still(), "live: the still hides").toBe("hidden");
+  expect(box.querySelector("img")?.getAttribute("src")).toMatch(/theme-art\/a_dreamy\/motif/);
+  expect(box.querySelector("canvas, svg")).toBeNull();
   await userEvent.click(menu());
-  await expect.poll(still, { message: "card moved: the still shows" }).toBe("visible");
-  menu().click();
-  await expect.poll(() => document.documentElement.dataset.card, { timeout: 2000 }).toBeUndefined();
-  expect(still()).toBe("hidden");
+  expect(box.querySelector("img")?.getAttribute("src")).toMatch(/theme-art\/a_dreamy\/motif/);
 });
 
 // Re-review (T4.6): access lost while the route interval still runs (no input settled it first).
@@ -428,7 +423,7 @@ const running = (name: string) => anims(fx(name)).filter((a) => a.playState === 
 const centre = (r: DOMRect) => [r.x + r.width / 2, r.y + r.height / 2];
 const frameOf = (a: Animation, i: number) => (a.effect as KeyframeEffect).getKeyframes().at(i)!;
 
-test("Q70 04 Motif Relay: one theme object travels from Home's motif to the destination's band, then fades", async () => {
+test("Q70 04 Motif Relay: one theme object travels from Home's motif to the destination's title, then fades", async () => {
   mount({}, "a_dreamy", FAN); // the fan, so the card steps back and comes back during the interval
   await ready();
   await userEvent.click(menu());
@@ -451,7 +446,8 @@ test("Q70 04 Motif Relay: one theme object travels from Home's motif to the dest
   expect(at(0)[1]).toBeCloseTo(hy, 0);
   // Review (T4.6 step 2): it lands where the motif rests, the card back and the content's entrance offset gone.
   [...card.getAnimations(), ...main().getAnimations()].forEach((a) => a.finish());
-  const [bx, by] = centre(main().querySelector("[data-motif]")!.getBoundingClientRect());
+  // T4.7: the boards have no band under a section's title, so it lands on the title (the relay's own fallback).
+  const [bx, by] = centre(main().querySelector("[data-motif], h1")!.getBoundingClientRect());
   expect(at(-1)[0]).toBeCloseTo(bx, 0);
   expect(at(-1)[1]).toBeCloseTo(by, 0);
   expect(frameOf(relay, -1).opacity).toBe("0");
@@ -1225,11 +1221,17 @@ test("§9 test 8 / §10.1.6 test 9: ten entrance, skip, signature, menu and mode
     await expect.poll(() => heading()?.textContent).not.toBe("Memories");
     tap();
     await frame();
-    // The background's own regroup (§5: shapes shift on a section change, then settle) is bounded, never stopped by input.
+    // The background's own regroup (§5: shapes shift on a section change, then settle) is bounded, never stopped by input;
+    // so is the menu button's close-to-logo swap (T4.7), a control changing state rather than an entrance.
     const left = document.getAnimations().filter((a) => a.playState === "running");
-    const decor = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).matches("[data-ground] > i"); // not the Q70 [data-fx]
-    expect(left.filter((a) => !decor(a)).length, `cycle ${i}: a tap leaves nothing running`).toBe(0);
-    expect(left.every((a) => Number(a.effect!.getComputedTiming().endTime) <= ms(getComputedStyle(document.documentElement).getPropertyValue("--dur-route"))), "the regroup ends within the route").toBe(true);
+    const decor = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).matches("[data-ground] > i, [data-fab]"); // not the Q70 [data-fx]
+    // T4.7: the hero's idle float, sway and glow are the boards' endless CSS loops (Page mode only; Static and Reduce
+    // motion stop them), not motion left over by a cycle.
+    const idle = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).matches("[data-motif] *");
+    const ended = left.filter((a) => !idle(a));
+    const named = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).outerHTML.slice(0, 80);
+    expect(ended.filter((a) => !decor(a)).map(named), `cycle ${i}: a tap leaves nothing running`).toEqual([]);
+    expect(ended.every((a) => Number(a.effect!.getComputedTiming().endTime) <= ms(getComputedStyle(document.documentElement).getPropertyValue("--dur-route"))), "the regroup ends within the route").toBe(true);
     // The card is released on the commit after the tap, long before the route's own interval would end.
     await expect.poll(() => document.documentElement.dataset.card, { timeout: 100 }).toBeUndefined();
     if (i === 0) [after1, watchers] = [kinds(), system.listeners.size];

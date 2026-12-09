@@ -26,6 +26,7 @@ async function signIn(page: Page, project: string) {
 const field = (page: Page, id: string) => page.locator(`[id="${id}"]`);
 
 test("the owner opens Wording from Settings, saves a field, publishes, and a visitor reads the new greeting", async ({ page, browser }, info) => {
+  test.slow(); // the long O18 form checked at four sizes twice, then a guest visit: past 30 s on a CI WebKit runner (PR #124)
   const project = info.project.name as keyof typeof PAGES;
   const id = PAGES[project];
   const vanity = `wording-${project}`;

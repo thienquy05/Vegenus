@@ -83,6 +83,46 @@
   --shadow: none;
 }
 
+/* T4.7 board looks (canvas "Theme Preview"): painted ground veil, hero glow and shadow, the menu logo glow,
+   Home photo cards, empty photo slots, the scroll cue and the hero motion timings. */
+[data-theme="d_elegant"] {
+  --art-veil: linear-gradient(180deg, rgb(244 241 236 / 55%) 0%, rgb(244 241 236 / 30%) 40%, rgb(244 241 236 / 0%) 100%);
+  --art-veil-wide: linear-gradient(90deg, rgb(244 241 236 / 55%) 0%, rgb(244 241 236 / 30%) 40%, rgb(244 241 236 / 0%) 100%);
+  --hero-glow: rgb(26 26 26 / 10%);
+  --hero-shadow: rgb(26 26 26 / 35%);
+  --card-bg: #fff;
+  --card-border: 1px solid #1a1a1a;
+  --card-shadow: 0 18px 30px rgb(26 26 26 / 16%);
+  --slot-icon: #555;
+  --caption-color: #555;
+  --slot-0: #d9d4cb;
+  --slot-1: #c8c2b7;
+  --slot-2: #e6e1d8;
+  --slot-3: #bdb6aa;
+  --slot-4: #d2ccc1;
+  --cue-bg: #fff;
+  --cue-border: #1a1a1a;
+  --cue-fade: rgb(244 241 236 / 96%);
+  --paper: #fff;
+  --fab-shadow: rgb(26 26 26 / 18%);
+  --hero-glow-dur: 2.6s;
+  --hero-float-dur: 3.4s;
+  --hero-sway-dur: 16s;
+  --hero-shadow-dur: 8s;
+  --card-text: #1a1a1a; /* a card's title and words on the card colour */
+  --card-muted: #555555;
+  --chip-on-bg: #1a1a1a; /* the pressed chip */
+  --chip-on-fg: #ffffff;
+  --seg-on-bg: #b3402a; /* Settings' chosen pill: the accent (its chips are black) */
+  --seg-on-fg: #ffffff;
+  --frame-bg: #ffffff; /* G3: the opening photo on a mat */
+  --frame-shadow: 0 0 0 1px #d9d4cc;
+  --fab-close-bg: #1a1a1a; /* the menu button: the ribbon and its close mark */
+  --fab-close-mark: #f4f1ec;
+  --ribbon-ink: #f4f1ec;
+  --ribbon-dot: #b3402a;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-theme="d_elegant"] {
     --dur-fast: 0ms;

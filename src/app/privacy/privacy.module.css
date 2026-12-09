@@ -38,15 +38,36 @@
 .muted {
   color: var(--text-muted);
 }
+/* T4.7 board 17: the contents as numbered rows (01, 02 …) divided by rules; the list still says how many and which. */
 .contents ol {
   margin: var(--space-2) 0 0;
-  padding-left: var(--space-5);
+  padding: 0;
+  list-style: none;
+  counter-reset: privacy;
+}
+.contents li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--line, var(--surface-border));
+  counter-increment: privacy;
+}
+.contents li::before {
+  content: counter(privacy, decimal-leading-zero) / "";
+  min-width: 2ch;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .contents a {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  flex: 1;
   min-height: 44px;
-  padding: var(--space-2) 0;
   color: var(--text);
+  text-decoration: none;
+}
+.contents a:hover {
+  text-decoration: underline;
 }
 /* A contents jump leaves room above the heading for its focus outline. */
 .text section > :first-child {
