@@ -37,7 +37,6 @@ export const COPY = {
   "memories.undated": ["No date", "Chưa có ngày"],
   "memories.one": ["1 memory", "1 kỷ niệm"],
   "memories.count": ["{n} memories", "{n} kỷ niệm"],
-  "memories.chip": ["{year}, {count}", "{year}, {count}"],
   "memories.sep": [", ", ", "],
   "memories.photos": ["{n} photos", "{n} ảnh"],
   "memories.video": ["Video", "Video"],

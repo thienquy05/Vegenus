@@ -123,8 +123,18 @@ test.each(THEMES)("%s: Memories are year groups of photo cards, two columns on a
   const chips = () => [...host.querySelectorAll<HTMLButtonElement>('main [role="group"] button')];
   await expect.poll(() => chips().length).toBe(3);
   expect(host.querySelector('main [role="group"]')?.getAttribute("aria-label")).toBe("Lọc theo năm");
-  // Each chip and heading reads the year and its count apart (review: "20242" was one number).
-  expect(chips().map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")])).toEqual([["Tất cả, 3 kỷ niệm", "true"], ["2024, 2 kỷ niệm", "false"], ["2023, 1 kỷ niệm", "false"]]);
+  // Each chip and heading reads the year and its count apart (review: "20242" was one number). The name comes from the
+  // chip's own words, not an aria-label, so the visible words are in it (WCAG 2.5.3; axe label-content-name-mismatch).
+  const spoken = (b: HTMLElement) => {
+    const copy = b.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+    return copy.textContent;
+  };
+  expect(chips().map((b) => [b.getAttribute("aria-label"), spoken(b), b.getAttribute("aria-pressed")])).toEqual([
+    [null, "Tất cả, 3 kỷ niệm", "true"],
+    [null, "2024, 2 kỷ niệm", "false"],
+    [null, "2023, 1 kỷ niệm", "false"],
+  ]);
   const groups = () => [...host.querySelectorAll("main section > h2")].map((h) => h.textContent);
   expect(groups()).toEqual(["2024, 2 kỷ niệm", "2023, 1 kỷ niệm"]);
   expect(host.querySelector("main section[aria-labelledby]"), "a year is a heading, not a landmark").toBeNull();

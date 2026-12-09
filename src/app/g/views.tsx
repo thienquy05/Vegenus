@@ -773,14 +773,19 @@ export function ListView(
       {together && <p role="status">{rows.length > 0 && shown.length === 0 ? t("together.noMatch") : ""}</p>}
       {memories && groups.length > 0 && (
         <div role="group" aria-label={t("memories.filter")} className={s.yearChips}>
-          <button type="button" aria-pressed={picked === null} aria-label={t("memories.chip", { year: t("memories.all"), count: countOf(shown.length) })} onClick={() => setYear(null)}>
+          {/* Named by their own words (WCAG 2.5.3): "2024, 2 kỷ niệm", the visible count kept out of the name. */}
+          <button type="button" aria-pressed={picked === null} onClick={() => setYear(null)}>
             {t("memories.all")}
-            <span>{shown.length}</span>
+            <span className={s.visuallyHidden}>{t("memories.sep")}</span>
+            <span aria-hidden="true">{shown.length}</span>
+            <span className={s.visuallyHidden}>{countOf(shown.length)}</span>
           </button>
           {groups.map((g) => (
-            <button key={g.y} type="button" aria-pressed={picked === g.y} aria-label={t("memories.chip", { year: g.y || t("memories.undated"), count: countOf(g.rows.length) })} onClick={() => setYear(g.y)}>
+            <button key={g.y} type="button" aria-pressed={picked === g.y} onClick={() => setYear(g.y)}>
               {g.y || t("memories.undated")}
-              <span>{g.rows.length}</span>
+              <span className={s.visuallyHidden}>{t("memories.sep")}</span>
+              <span aria-hidden="true">{g.rows.length}</span>
+              <span className={s.visuallyHidden}>{countOf(g.rows.length)}</span>
             </button>
           ))}
         </div>

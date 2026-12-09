@@ -56,7 +56,7 @@ test("G1, the menu, G2, G3 and G4 for a token guest", async ({ page }) => {
   await page.locator("#guest-nav").getByRole("link", { name: "Memories" }).click();
   await expect(page).toHaveURL("/g/memories");
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-  await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: title })).toBeVisible();
 
   // G3: the card opens the album at its own address; the message is its second page.
   await page.getByRole("link", { name: title }).click();
@@ -89,7 +89,7 @@ for (const theme of THEMES) {
       await page.goto(path);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      if (path === "/g/memories") await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+      if (path === "/g/memories") await expect(page.getByRole("heading", { level: 3, name: title })).toBeVisible();
       if (path === "/g/together") await expect(page.getByRole("button", { name: placeTitle })).toBeVisible();
       await checkSizes(page, `${theme} ${path}`);
     }
