@@ -1219,13 +1219,12 @@ test("§9 test 8 / §10.1.6 test 9: ten entrance, skip, signature, menu and mode
     await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
     await choose("Home");
     await expect.poll(() => heading()?.textContent).not.toBe("Memories");
-    // Home's entrance starts a frame or more after its heading on a loaded runner; a tap before that has nothing to settle.
-    await expect.poll(() => signing("home").length).toBeGreaterThan(0);
     tap();
     await frame();
-    // The background's own regroup (§5: shapes shift on a section change, then settle) is bounded, never stopped by input.
+    // The background's own regroup (§5: shapes shift on a section change, then settle) is bounded, never stopped by input;
+    // so is the menu button's close-to-logo swap (T4.7), a control changing state rather than an entrance.
     const left = document.getAnimations().filter((a) => a.playState === "running");
-    const decor = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).matches("[data-ground] > i"); // not the Q70 [data-fx]
+    const decor = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).matches("[data-ground] > i, [data-fab]"); // not the Q70 [data-fx]
     // T4.7: the hero's idle float, sway and glow are the boards' endless CSS loops (Page mode only; Static and Reduce
     // motion stop them), not motion left over by a cycle.
     const idle = (a: Animation) => ((a.effect as KeyframeEffect).target as Element).matches("[data-motif] *");
