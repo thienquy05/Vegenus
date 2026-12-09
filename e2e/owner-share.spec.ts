@@ -74,6 +74,7 @@ test("the owner creates the guest link on O8, sees it once with its QR, and the 
 });
 
 test("the owner changes sections and visibility on O9, each panel saved on its own", async ({ page }, info) => {
+  test.slow(); // fourteen layout checks: past 30 s on a CI WebKit runner (PR #124), the default limit
   const id = await start(page, info.project.name as keyof typeof PAGES);
   await page.locator("#visibility-change").click();
   await expect(page.locator("#visibility-title")).toBeFocused();
