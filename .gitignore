@@ -146,3 +146,20 @@ ruvector.db
 out/
 .vscode/
 *.p12
+
+# T4.7: the approved Theme Preview art per theme (exact assets/theme-art/manifest.json inventory)
+!/assets/theme-art/a_dreamy/ground-tall.webp
+!/assets/theme-art/a_dreamy/ground-wide.webp
+!/assets/theme-art/a_dreamy/motif.webp
+!/assets/theme-art/a_dreamy/logo.webp
+!/assets/theme-art/b_cosmic/ground-tall.webp
+!/assets/theme-art/b_cosmic/ground-wide.webp
+!/assets/theme-art/b_cosmic/motif.webp
+!/assets/theme-art/b_cosmic/logo.webp
+!/assets/theme-art/c_cozy/ground-tall.webp
+!/assets/theme-art/c_cozy/ground-wide.webp
+!/assets/theme-art/c_cozy/motif.webp
+!/assets/theme-art/c_cozy/logo.webp
+!/assets/theme-art/d_elegant/ground-tall.webp
+!/assets/theme-art/d_elegant/ground-wide.webp
+!/assets/theme-art/d_elegant/motif.webp

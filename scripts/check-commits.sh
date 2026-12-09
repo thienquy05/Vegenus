@@ -9,9 +9,10 @@
 set -uo pipefail
 export LC_ALL=C
 
-# Image exceptions are file-level, listed in these manifests (plan §12.2); theme fonts joined at T4.1, the Q91 sign renders at T4.4.
+# Image exceptions are file-level, listed in these manifests (plan §12.2); theme fonts joined at T4.1, the Q91 sign renders at T4.4, the canvas theme art at T4.7.
 MANIFESTS=(assets/zodiac-sign/western/manifest.json assets/zodiac-sign/vietnamese/manifest.json
-  assets/zodiac-sign/source-sheets.json assets/logo/manifest.json themes/fonts-manifest.json assets/zodiac-sign/renders.json)
+  assets/zodiac-sign/source-sheets.json assets/logo/manifest.json themes/fonts-manifest.json assets/zodiac-sign/renders.json
+  assets/theme-art/manifest.json)
 EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 
 EMAIL='[A-Za-z0-9._%+-]+@(?:(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|localhost)\b'
