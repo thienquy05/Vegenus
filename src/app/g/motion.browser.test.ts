@@ -1241,7 +1241,7 @@ test("§9 test 8 / §10.1.6 test 9: ten entrance, skip, signature, menu and mode
     await expect.poll(() => document.documentElement.dataset.mode).toBe("static");
     system.reduce = false;
     system.listeners.forEach((f) => f());
-    await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+    await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
     await choose("Home");
     await expect.poll(() => heading()?.textContent).not.toBe("Memories");
     tap();

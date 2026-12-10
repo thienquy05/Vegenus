@@ -31,6 +31,7 @@ async function openEmail(page: Page) {
 }
 
 test("the owner opens Email from Settings, sees not set up yet, saves both settings, and Send test waits", async ({ page }, info) => {
+  test.slow(); // layout checks at four sizes per state: past 30 s on a CI WebKit runner (PR #125), the default limit
   const project = info.project.name as keyof typeof PAGES;
   const blocked: string[] = [];
   page.on("console", (message) => message.type() === "error" && blocked.push(message.text()));

@@ -218,7 +218,7 @@ test("test 9: the Moon disc's lit share matches the illumination (±5), lit righ
 test("tests 9-10: Page mode draws the inert wheel, each body at its longitude, below-horizon dimmed, no Sun-Moon overlap; the list stays", async () => {
   working3d();
   mount({ default_system: "western", partners: [{ ...A, details: details(SKY_A) }, { ...B, details: details(SKY_B) }] }, "zodiac", "page");
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
   const wheel = () => sky().querySelector<SVGSVGElement>("[data-wheel]")!;
   await expect.poll(() => wheel()).toBeTruthy();
   expect(wheel().closest("[aria-hidden=true]")).toBeTruthy();

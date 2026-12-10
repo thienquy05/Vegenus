@@ -321,7 +321,7 @@ test("G8 View: Page where 3D is available; Static applies at once, is saved and 
   mount();
   const dialog = await openSettings();
   expect(dialog.querySelector("fieldset:has(#mode-page) legend")?.textContent).toBe("View");
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
   expect(byId("mode-page").checked).toBe(true);
   await userEvent.click(byId("mode-static"));
   expect(document.documentElement.dataset.mode).toBe("static");
@@ -346,7 +346,7 @@ test("a remembered downgrade caps the next visit at Static; a newer G8 pick of P
   expect(byId("mode-page").disabled).toBe(false); // a cap is not a hard rule: the guest may try again
   expect(byId("mode-static").checked).toBe(true);
   await userEvent.click(byId("mode-page"));
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
   expect(JSON.parse(localStorage.getItem("vegenus_prefs")!)).not.toHaveProperty("downgraded");
 });
 
@@ -357,7 +357,7 @@ test("G8 View: Reduce motion forces Static and disables Page with its reason; tu
   localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
   serve();
   mount();
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page"); // the probe has run
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page"); // the probe has run
   const dialog = await openSettings();
   await userEvent.click(byId("reduce-motion"));
   expect(document.documentElement.dataset.mode).toBe("static");
@@ -422,7 +422,7 @@ test("the WebGL probe, and so the 3D chunk, waits until the browser is idle afte
   expect(host.querySelectorAll("canvas")).toHaveLength(0);
   expect(idle.length).toBeGreaterThan(0);
   idle.splice(0).forEach((cb) => cb());
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
   await expect.poll(() => host.querySelectorAll("canvas").length, { timeout: 10_000 }).toBe(1);
 });
 
@@ -434,7 +434,7 @@ test("G8 opened before the idle probe runs it at once: Page is offered, not \"3D
   const dialog = await openSettings();
   await expect.poll(() => byId("mode-page").disabled).toBe(false);
   expect(dialog.querySelector("fieldset:has(#mode-page)")!.hasAttribute("aria-describedby")).toBe(false);
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
 });
 
 test("one WebGL probe per visit, also under StrictMode, where React runs state updaters twice", async () => {
@@ -463,7 +463,7 @@ test("without requestIdleCallback (Safari) the probe still runs, after a short d
   localStorage.setItem("vegenus_prefs", JSON.stringify({ mode: "page", motion: "full" }));
   serve();
   mount();
-  await expect.poll(() => document.documentElement.dataset.mode).toBe("page");
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
   await expect.poll(() => host.querySelectorAll("canvas").length, { timeout: 10_000 }).toBe(1);
 });
 
@@ -1226,7 +1226,8 @@ test("G4 (T4.5): Page and Static show the same map markers for the same loaded p
     else webgl(false);
     serve({ "/api/guest/list": [ok({ items: rows })] });
     mount({ summary: WITH_TOGETHER, section: "together" });
-    await expect.poll(() => document.documentElement.dataset.mode).toBe(mode);
+    // Page waits for the idle-time WebGL probe, which may take its full 2 s timeout on a busy runner (CI, PR #125).
+    await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe(mode);
     await expect.poll(() => pins()).toHaveLength(2);
     seen.push(pins().map((p) => `${p.dataset.pin} ${p.getAttribute("transform")}`));
     root?.unmount();
