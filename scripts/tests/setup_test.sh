@@ -11,5 +11,10 @@ want=64a37f85797c2c95256c4fde4abbdd5ff7368718fbb62270bbb302c3b31786fb
 printf 'z\n' >>"$d/refs/a.md"
 [ "$(skill_digest "$d")" != "$want" ] || { echo "FAIL changed file keeps the digest"; fail=1; }
 
-[ $fail = 0 ] && echo "setup: 2 cases pass"
+# graphify: the project .venv install wins (AGENTS.md: installs only into .venv); otherwise one on PATH, else nothing.
+mkdir -p "$d/.venv/graphify/bin"; printf '#!/bin/sh\n' >"$d/.venv/graphify/bin/graphify"; chmod +x "$d/.venv/graphify/bin/graphify"
+[ "$(graphify_bin "$d")" = "$d/.venv/graphify/bin/graphify" ] || { echo "FAIL .venv graphify not found"; fail=1; }
+[ "$(PATH=/usr/bin:/bin graphify_bin "$d/none")" = "" ] || { echo "FAIL graphify found where there is none"; fail=1; }
+
+[ $fail = 0 ] && echo "setup: 4 cases pass"
 exit $fail
