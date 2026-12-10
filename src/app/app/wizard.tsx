@@ -74,6 +74,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
   const [nameAlert, setNameAlert] = useState<CopyKey | null>(null);
   const [restored, setRestored] = useState(!!page);
   const [dialog, setDialog] = useState<"conflict" | "leave" | null>(null);
+  const openedDialog = useRef<"conflict" | "leave" | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewLang, setPreviewLang] = useState(draft.default_lang);
   // The wording preview starts on the owner's suggested theme, if any; switching it saves nothing (like O18).
@@ -100,11 +101,15 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
     if (status?.error) statusRef.current?.focus();
   }, [status]);
   useEffect(() => {
-    if (dialog && !dialogRef.current?.open) dialogRef.current?.showModal();
+    if (dialog && !dialogRef.current?.open) {
+      openedDialog.current = dialog;
+      dialogRef.current?.showModal();
+    }
     if (!dialog && dialogRef.current?.open) {
       dialogRef.current.close();
-      // The opener may have been disabled by the save; focus never falls to the page.
-      if (document.activeElement === document.body) headingRef.current?.focus();
+      // A conflict comes from a save, which disabled its opener: Chromium drops that focus to the page, WebKit hands it
+      // back to the re-enabled control. Either way the step heading takes it; focus never falls to the page.
+      if (openedDialog.current === "conflict" || document.activeElement === document.body) headingRef.current?.focus();
     }
   }, [dialog]);
   useEffect(() => {
