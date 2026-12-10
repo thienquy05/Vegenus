@@ -70,12 +70,23 @@ test("a refreshed guest page forwards the new cookies to rendering and sets them
 afterEach(() => vi.unstubAllEnvs()); // also after a failed assertion
 
 // O5 previews (owner UI "O4 Content list and O5 Item editor"): owner pages show images signed by Supabase Storage, so
-// their img-src names the Supabase origin; no other page does, and nothing else is loosened.
-test("owner pages may show images from the Supabase origin; other pages may not", async () => {
+// their img-src names the Supabase origin. Guest pages (Phase 4 gate) show photos, posters, map textures, video and
+// voice from the 5-minute signed URLs (Q29), so their img-src and media-src name only the signed-object path. No other
+// page names Supabase, and nothing else is loosened.
+test("owner pages may show images from the Supabase origin, guest pages only its signed objects; other pages neither", async () => {
   vi.stubEnv("SUPABASE_URL", "https://project.supabase.example/");
-  const img = (policy: string) => policy.split(";").find((d) => d.trim().startsWith("img-src"))?.trim();
-  expect(img(await csp("/app"))).toBe("img-src 'self' blob: data: https://project.supabase.example");
-  for (const path of ["/", "/login", "/g", "/g/home"]) expect(img(await csp(path)), path).toBe("img-src 'self' blob: data:");
+  const dir = (policy: string, name: string) => policy.split(";").find((d) => d.trim().startsWith(`${name} `))?.trim();
+  const signed = "https://project.supabase.example/storage/v1/object/sign/";
+  expect(dir(await csp("/app"), "img-src")).toBe("img-src 'self' blob: data: https://project.supabase.example");
+  expect(dir(await csp("/app"), "media-src")).toBeUndefined();
+  for (const path of ["/g", "/g/home", "/p/name"]) {
+    expect(dir(await csp(path), "img-src"), path).toBe(`img-src 'self' blob: data: ${signed}`);
+    expect(dir(await csp(path), "media-src"), path).toBe(`media-src 'self' ${signed}`);
+  }
+  for (const path of ["/", "/login", "/join", "/gallery", "/pp"]) {
+    expect(dir(await csp(path), "img-src"), path).toBe("img-src 'self' blob: data:");
+    expect(dir(await csp(path), "media-src"), path).toBeUndefined();
+  }
 });
 
 // O6 uploads (owner UI "O6 Upload"): owner pages send files to their signed upload URLs on the Supabase origin.
@@ -84,5 +95,5 @@ test("owner pages may send files to Supabase signed upload URLs and nothing else
   const connect = (policy: string) => policy.split(";").find((d) => d.trim().startsWith("connect-src"))?.trim();
   // Only the signed-upload path (a trailing / matches as a prefix), not the whole origin: no REST or auth calls.
   expect(connect(await csp("/app"))).toBe("connect-src 'self' https://project.supabase.example/storage/v1/object/upload/sign/");
-  for (const path of ["/", "/login", "/g", "/g/home"]) expect(connect(await csp(path)), path).toBe("connect-src 'self'");
+  for (const path of ["/", "/login", "/g", "/g/home", "/p/name"]) expect(connect(await csp(path)), path).toBe("connect-src 'self'");
 });

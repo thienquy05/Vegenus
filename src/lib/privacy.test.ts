@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { expect, test } from "vitest";
+import { OWNER_LANGUAGE_COOKIE } from "@/app/app/owner-language";
 import { KEEP_COOKIE } from "./auth";
 import { DEVICE_COOKIE, GUEST_COOKIE } from "./guest";
 import { NOTICE, PREFS_KEY, PRIVACY } from "./privacy";
@@ -41,6 +42,15 @@ test("How long names the scrambled code kept of a deleted page's public address 
   expect(howLong).not.toMatch(/fingerprint|dấu vân tay/);
 });
 
+// Phase 4 gate (security run 7): the theme fonts are files served by this site (themes/*/fonts, font-src 'self'), not the
+// device's own fonts; the notice says so in both languages and still promises nothing is loaded from other sites.
+test("the notice says the fonts come from this site, never from other sites", () => {
+  const text = pairs(NOTICE).flat().join(" ");
+  expect(text).not.toMatch(/device's own fonts|phông chữ có sẵn trên thiết bị/);
+  expect(text).toMatch(/Fonts and scripts are not loaded from other sites: the fonts are served by this site\./);
+  expect(text).toMatch(/Phông chữ và mã lệnh không được tải từ trang khác: phông chữ do chính trang này cung cấp\./);
+});
+
 test("the storage table names what the code sets (design §2: the final names come from the code)", () => {
   const names = NOTICE.table.rows.map((row) => row[0][0]);
   for (const name of [GUEST_COOKIE, DEVICE_COOKIE, PREFS_KEY]) expect(names.some((n) => n.startsWith(name))).toBe(true);
@@ -51,7 +61,7 @@ test("the storage table names what the code sets (design §2: the final names co
   // Member sign-in and "Keep me signed in" (T3.6b) set their cookies now; no PKCE code-verifier cookie is ever set (sign-in
   // is by password, the reset link by token hash).
   expect(names).toEqual([GUEST_COOKIE, DEVICE_COOKIE, "sb-…-auth-token (owner)", "sb-…-auth-token (Member)", "sb-…-auth-token.0, .1 …",
-    KEEP_COOKIE, `${PREFS_KEY} (local storage)`, "vegenus:intro:… (local storage)", "vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)",
+    KEEP_COOKIE, OWNER_LANGUAGE_COOKIE, `${PREFS_KEY} (local storage)`, "vegenus:intro:… (local storage)", "vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)",
     "vegenus_said (session storage)", "Guest link in memory", "Guest link in the address bar"]);
   // T3.7: the two receipt dismissals the guest app writes.
   expect(readFileSync("src/app/g/account.tsx", "utf8")).toMatch(/updates: "vegenus_updates_dismissed", invite: "vegenus_invite_dismissed"/);
@@ -70,7 +80,7 @@ test("the table names the Member sign-in, Keep me signed in and the invite-code 
   expect(row("sb-…-auth-token (owner)")).toMatch(/30 days from sign-in/);
   expect(row(DEVICE_COOKIE)).toMatch(/invite-code tries/);
   expect(row(DEVICE_COOKIE)).toMatch(/mã mời/);
-  expect(PRIVACY).toEqual({ version: 2, updated: "2026-12-06" }); // T4.6: the intro row, no new consent, so no version bump
+  expect(PRIVACY).toEqual({ version: 2, updated: "2026-12-09" }); // T4.6 intro row, Phase 4 gate owner-language row and fonts line: no new consent, so no version bump
 });
 
 // Re-review: the sign-in rows say the session is necessary and the 30 days need consent.
@@ -119,4 +129,11 @@ test("T3.7: the storage table lists the two receipt dismissals, kept on the devi
   expect(row[0]).toEqual(["vegenus_updates_dismissed, vegenus_invite_dismissed (local storage)", "vegenus_updates_dismissed, vegenus_invite_dismissed (lưu trữ cục bộ)"]);
   expect(row[1][0]).toMatch(/never sent/);
   expect(row[3][0]).toMatch(/Not now/);
+});
+
+// Phase 4 gate review: /login is public, so anyone who taps EN or VI there gets the language cookie, not only the couple.
+test("the notice says anyone on the sign-in page may set the owner language cookie", () => {
+  const text = pairs(NOTICE).flat().join(" ");
+  expect(text).toMatch(/when someone picks EN or VI on the sign-in page, or the couple in their area\./);
+  expect(text).toMatch(/khi ai đó chọn EN hoặc VI ở trang đăng nhập, hoặc cặp đôi chọn trong khu vực quản lý\./);
 });
