@@ -946,7 +946,7 @@ test("G8: the Theme group follows Language, applies and saves at once, and the s
   await expect.poll(() => menu()).toBeTruthy();
   await userEvent.click(menu());
   await userEvent.click(item("Settings"));
-  expect([...prompt()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["Language", "Theme", "View", "Intro animations", "Menu corner"]);
+  expect([...prompt()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["Language", "Theme", "View", "Reduce motion", "Intro animations", "Menu corner"]);
   expect(radio("c_cozy").checked).toBe(true);
   await userEvent.click(radio("a_dreamy"));
   expect(document.documentElement.dataset.theme).toBe("a_dreamy");
@@ -1543,7 +1543,7 @@ const SENT = ok({ status: "sent" });
 const wishButton = () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Leave a wish")!;
 const sheet = () => host.querySelector<HTMLDialogElement>("dialog[open]");
 const field = (id: "wish-name" | "wish-body") => host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`)!;
-const inSheet = (label: string) => [...(sheet()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label)!;
+const inSheet = (label: string) => [...(sheet()?.querySelectorAll("button") ?? [])].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label)!;
 const consent = () => host.querySelector<HTMLInputElement>("#wish-consent")!;
 // T3.2c: each wish needs the consent box ticked (never remembered); Send itself is unchanged.
 async function send() {

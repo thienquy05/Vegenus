@@ -86,7 +86,7 @@ const byId = <E extends HTMLElement = HTMLInputElement>(id: string) => document.
 const has = (id: string) => !!document.querySelector(`#${id}`);
 const text = (id: string) => document.querySelector(`#${id}`)?.textContent ?? "";
 const top = () => [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].at(-1)!;
-const button = (label: string, within: ParentNode = top()) => [...within.querySelectorAll("button")].find((b) => b.textContent === label)!;
+const button = (label: string, within: ParentNode = top()) => [...within.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label)!;
 const held = (el: Element) => el.getAttribute("aria-disabled") === "true";
 const described = (id: string) =>
   (byId(id).getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean).map((d) => text(d)).join(" ");

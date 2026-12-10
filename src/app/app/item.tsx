@@ -558,13 +558,13 @@ export function Item({ id: opened, kind, lang, onBack, onSignedOut, onUpload }: 
               {draft.kind === "anniversary" && (
                 <>
                   <label className={s.check} htmlFor="repeat">
-                    <input id="repeat" type="checkbox" checked={draft.recurs_yearly} disabled={!!busy} onChange={(e) => set({ recurs_yearly: e.target.checked })} />
+                    <input id="repeat" type="checkbox" role="switch" checked={draft.recurs_yearly} disabled={!!busy} onChange={(e) => set({ recurs_yearly: e.target.checked })} />
                     <span>
                       <T k="content.repeat" />
                     </span>
                   </label>
                   <label className={s.check} htmlFor="remind">
-                    <input id="remind" type="checkbox" checked={draft.remind_owner} disabled={!!busy} onChange={(e) => set({ remind_owner: e.target.checked })} />
+                    <input id="remind" type="checkbox" role="switch" checked={draft.remind_owner} disabled={!!busy} onChange={(e) => set({ remind_owner: e.target.checked })} />
                     <span>
                       <T k="content.remind" />
                     </span>
@@ -581,6 +581,7 @@ export function Item({ id: opened, kind, lang, onBack, onSignedOut, onUpload }: 
                   <input
                     id="second"
                     type="checkbox"
+                    role="switch"
                     checked={draft.second}
                     disabled={!!busy}
                     aria-describedby="second-hint"

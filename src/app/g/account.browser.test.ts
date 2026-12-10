@@ -84,7 +84,7 @@ const item = (label: string) => [...host.querySelectorAll<HTMLElement>("#guest-n
 const sheet = () => host.querySelector<HTMLDialogElement>("#auth-sheet");
 const g8 = () => host.querySelector<HTMLDialogElement>("dialog[aria-labelledby=settings-title]")!;
 const byId = <E extends HTMLElement = HTMLInputElement>(id: string) => document.querySelector<E>(`#${id}`)!;
-const button = (label: string, within: ParentNode = sheet()!) => [...within.querySelectorAll("button")].find((b) => b.textContent === label)!;
+const button = (label: string, within: ParentNode = sheet()!) => [...within.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label)!;
 const status = () => sheet()!.querySelector("#auth-status")!;
 const offline = () => {
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { attentionChange, deriveUsage, usageDate, usageSize, type Attention, type Usage } from "@/lib/usage";
+import { useOwnerLanguage } from "./language";
 import { COPY, type CopyKey } from "./copy";
 import { L, T, post, type Vars } from "./parts";
 import s from "./owner.module.css";
@@ -13,10 +14,6 @@ export type Outcome = "loading" | "ready" | "error" | "401" | "403";
 export type UsageRead = { outcome: Outcome; snapshot: Usage | null; fresh: boolean; held?: Outcome };
 const RECOVERY: Outcome[] = ["error", "401", "403"];
 export type Said = { key: CopyKey; vars?: Vars; then?: { key: CopyKey; vars?: Vars } } | null;
-
-const both = (f: (lang: "en" | "vi") => string) => [f("en"), f("vi")] as const;
-const time = (iso: string, timeZone: string) => both((lang) => usageDate(iso, timeZone, lang));
-const size = (bytes: number) => both((lang) => usageSize(bytes, lang));
 
 function changed(change: NonNullable<ReturnType<typeof attentionChange>>, attention: Attention | null) {
   if (change === "usage.attentionCleared" || !attention || change === attention) return { key: change };
@@ -183,6 +180,7 @@ export function UsageCard({ read, offline, onOpen, onRetry, onBlocked }: {
   onRetry: () => void;
   onBlocked: (key: CopyKey) => void;
 }) {
+  const lang = useOwnerLanguage();
   const u = read.snapshot;
   const outcome = read.held ?? read.outcome;
   return (
@@ -207,12 +205,12 @@ export function UsageCard({ read, offline, onOpen, onRetry, onBlocked }: {
       )}
       {u && (
         <p>
-          <T k="usage.storageSummary" vars={{ used: size(u.total_bytes), budget: size(u.budget_bytes) }} />
+          <T k="usage.storageSummary" vars={{ used: usageSize(u.total_bytes, lang), budget: usageSize(u.budget_bytes, lang) }} />
         </p>
       )}
       {u && (offline || !read.fresh) && (
         <p className={s.help}>
-          <T k={offline ? "usage.offline" : "usage.cached"} vars={{ time: time(u.read_at, u.timezone) }} />
+          <T k={offline ? "usage.offline" : "usage.cached"} vars={{ time: usageDate(u.read_at, u.timezone, lang) }} />
         </p>
       )}
       {offline && !u && (
@@ -244,6 +242,7 @@ function NewTab({ k }: { k: CopyKey }) {
 const JOB = { ok: "usage.jobOk", corrected: "usage.jobCorrected", failed: "usage.jobFailed", missed: "usage.jobMissed", never: "usage.jobNever" } as const;
 
 function Panels({ u, onContent }: { u: Usage; onContent: () => void }) {
+  const lang = useOwnerLanguage();
   const d = deriveUsage(u);
   const alertJob = d.job === "failed" || d.job === "missed";
   const percent = Math.floor(d.percent);
@@ -264,7 +263,7 @@ function Panels({ u, onContent }: { u: Usage; onContent: () => void }) {
           <span style={{ width: `${d.percent}%` }} />
         </div>
         <p id="storage-amount">
-          <T k="usage.storageUsed" vars={{ used: size(u.total_bytes), budget: size(u.budget_bytes) }} /> ({percent}%)
+          <T k="usage.storageUsed" vars={{ used: usageSize(u.total_bytes, lang), budget: usageSize(u.budget_bytes, lang) }} /> ({percent}%)
         </p>
       </div>
       {u.total_bytes === 0 && u.budget_bytes > 0 && (
@@ -274,12 +273,12 @@ function Panels({ u, onContent }: { u: Usage; onContent: () => void }) {
       )}
       {u.uploading_bytes > 0 && (
         <p>
-          <T k="usage.uploading" vars={{ size: size(u.uploading_bytes) }} />
+          <T k="usage.uploading" vars={{ size: usageSize(u.uploading_bytes, lang) }} />
         </p>
       )}
       {u.deleting_bytes > 0 && (
         <p>
-          <T k="usage.deleting" vars={{ size: size(u.deleting_bytes) }} />
+          <T k="usage.deleting" vars={{ size: usageSize(u.deleting_bytes, lang) }} />
         </p>
       )}
       {u.uploading_bytes + u.deleting_bytes > 0 && (
@@ -308,7 +307,7 @@ function Panels({ u, onContent }: { u: Usage; onContent: () => void }) {
         <T k={JOB[d.job]} vars={{ n }} />
       </p>
       {d.job !== "never" && (
-        <p>{u.last_success_at ? <T k="usage.lastSuccess" vars={{ time: time(u.last_success_at, u.timezone) }} /> : <T k="usage.noSuccess" />}</p>
+        <p>{u.last_success_at ? <T k="usage.lastSuccess" vars={{ time: usageDate(u.last_success_at, u.timezone, lang) }} /> : <T k="usage.noSuccess" />}</p>
       )}
       {alertJob && n > 0 && (
         <p>
@@ -317,7 +316,7 @@ function Panels({ u, onContent }: { u: Usage; onContent: () => void }) {
       )}
       {d.lastAttemptShown && (
         <p>
-          <T k={d.job === "missed" && u.last_attempt_result !== "200" ? "usage.lastAttemptFailed" : "usage.lastAttempt"} vars={{ time: time(u.last_attempt_at!, u.timezone) }} />
+          <T k={d.job === "missed" && u.last_attempt_result !== "200" ? "usage.lastAttemptFailed" : "usage.lastAttempt"} vars={{ time: usageDate(u.last_attempt_at!, u.timezone, lang) }} />
         </p>
       )}
       {d.job === "missed" && (
@@ -369,6 +368,7 @@ type ViewProps = {
 };
 
 export function UsageView({ read, said, offline, onLoad, onSay, onBack, onContent }: ViewProps) {
+  const lang = useOwnerLanguage();
   const heading = useRef<HTMLHeadingElement>(null);
   const u = read.snapshot;
   const outcome = read.held ?? read.outcome;
@@ -414,7 +414,7 @@ export function UsageView({ read, said, offline, onLoad, onSay, onBack, onConten
             </h1>
             {u && (
               <p id="usage-updated" className={s.small}>
-                <T k={offline ? "usage.offline" : read.fresh ? "usage.updated" : "usage.cached"} vars={{ time: time(u.read_at, u.timezone) }} />
+                <T k={offline ? "usage.offline" : read.fresh ? "usage.updated" : "usage.cached"} vars={{ time: usageDate(u.read_at, u.timezone, lang) }} />
               </p>
             )}
           </div>

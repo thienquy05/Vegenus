@@ -178,7 +178,8 @@ test("§9 test 1: the background stays mounted through the sections and follows 
     await choose(label);
     await expect.poll(() => ground().dataset.section).toBe(section);
     expect(ground(), `${label}: the same layer, never remounted`).toBe(first);
-    expect(getComputedStyle(first).visibility, label).toBe(section === "zodiac" ? "hidden" : "visible");
+    const night = host.querySelector("[data-night-ground]")!;
+    await expect.poll(() => getComputedStyle(night).opacity, { message: label }).toBe(section === "zodiac" ? "1" : "0");
     if (section === "memories") await expect.poll(() => getComputedStyle(first.children[0]).transform, { timeout: 2000, message: "the shapes regroup" }).not.toBe(home);
   }
 });
@@ -232,6 +233,28 @@ test("§3 select: the route, history and focus change at once; the content fades
   await fade.finished;
   await expect.poll(() => document.documentElement.dataset.card).toBeUndefined();
   expect(main().parentElement!.inert).toBe(false);
+});
+
+test("§3 keeps the outgoing content visible until the destination begins to appear", async () => {
+  mount({}, "a_dreamy", FAN);
+  await ready();
+  await choose("Memories");
+  await expect.poll(() => heading()?.textContent).toBe("Memories");
+  const outgoing = host.querySelector<HTMLElement>("[data-route-outgoing]");
+  expect(outgoing?.inert).toBe(true);
+  expect(outgoing?.querySelector("h1")?.textContent).toContain("[PARTNER_A]");
+  expect(outgoing!.getAnimations({ subtree: true })).toEqual(outgoing!.getAnimations()); // only the outgoing fade runs
+  const [exit] = outgoing!.getAnimations();
+  const [enter] = anims(main());
+  exit.pause();
+  enter.pause();
+  exit.currentTime = enter.currentTime = 120;
+  expect(Number(getComputedStyle(outgoing!).opacity)).toBeGreaterThan(0);
+  expect(Number(getComputedStyle(main()).opacity)).toBeGreaterThan(0);
+  exit.currentTime = enter.currentTime = 168;
+  expect(Number(getComputedStyle(outgoing!).opacity)).toBe(0);
+  enter.finish();
+  await expect.poll(() => host.querySelector("[data-route-outgoing]")).toBeNull();
 });
 
 test("§7 latest destination wins: a second choice mid-interval leaves one heading, one interval and nothing inert", async () => {
@@ -716,11 +739,13 @@ test("§9 test 7: at 320 px with 200 % text an arrival leaves one accessible cop
     await choose("Memories");
     await expect.poll(() => cards().length).toBe(12);
     expect(host.querySelectorAll("main").length).toBe(1);
-    expect(host.querySelectorAll("h1").length).toBe(1);
+    expect(host.querySelectorAll("h1:not([inert] *)")).toHaveLength(1);
     expect(main().closest("[inert], [aria-hidden='true']"), "the content is in the accessibility tree mid-entrance").toBeNull();
     for (const link of main().querySelectorAll<HTMLElement>("ul a")) expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     await userEvent.tab();
     expect(main().contains(document.activeElement) || document.activeElement === menu(), "Tab lands on something usable").toBe(true);
+    await expect.poll(() => host.querySelectorAll("h1").length).toBe(1);
+    expect(host.querySelectorAll("[inert]")).toHaveLength(0);
   } finally {
     document.documentElement.style.removeProperty("font-size");
   }
@@ -850,7 +875,7 @@ test("§4 re-review: a photo without a recorded size keeps the same box before a
     await choose("Memories");
     await expect.poll(() => cards().length).toBe(1);
     const waiting = cards()[0].querySelector<HTMLElement>("article > div")!;
-    expect(getComputedStyle(waiting).backgroundColor, "a frame, not a gap").not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(waiting).backgroundImage, "the theme’s placeholder gradient").toContain("gradient(");
     const before = waiting.offsetHeight; // layout, not the card's step-back scale still easing out
     release();
     await expect.poll(() => cards()[0].querySelector("img")).toBeTruthy();

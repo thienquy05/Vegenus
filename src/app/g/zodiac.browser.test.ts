@@ -264,19 +264,25 @@ test("tests 9-10: Page mode draws the inert wheel, each body at its longitude, b
 });
 
 test("theme test 9: the Zodiac page is a night panel in every theme, with the approved WebP art and backdrop; the menu button stays the theme's", async () => {
+  await page.viewport(390, 844);
   for (const theme of ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"]) {
     mount({ default_system: "western", partners: [A, B] }, "zodiac", "static", theme);
     await expect.poll(() => tiles().length).toBe(6);
     await expect.poll(() => document.documentElement.dataset.theme).toBe(theme); // set in an effect
     const shell = host.firstElementChild as HTMLElement;
-    const own = getComputedStyle(shell), page = getComputedStyle(document.documentElement);
+    const own = getComputedStyle(shell), themeStyle = getComputedStyle(document.documentElement);
     expect(shell.dataset.surface, theme).toBe("night");
     expect(own.getPropertyValue("--bg").trim(), theme).toBe("#0a0e2e");
     expect(own.getPropertyValue("--text").trim(), theme).toBe("#eef0ff");
-    if (theme !== "b_cosmic") expect(page.getPropertyValue("--bg").trim(), theme).not.toBe("#0a0e2e"); // the theme around it
-    expect(own.getPropertyValue("--menu-button-bg"), theme).toBe(page.getPropertyValue("--menu-button-bg"));
-    expect(own.getPropertyValue("--accent"), theme).toBe(page.getPropertyValue("--accent"));
-    expect(own.backgroundImage, theme).toMatch(/sky-tall\.webp.*radial-gradient/); // the gradient shows if the image fails
+    if (theme !== "b_cosmic") expect(themeStyle.getPropertyValue("--bg").trim(), theme).not.toBe("#0a0e2e"); // the theme around it
+    expect(own.getPropertyValue("--menu-button-bg"), theme).toBe(themeStyle.getPropertyValue("--menu-button-bg"));
+    expect(own.getPropertyValue("--accent"), theme).toBe(themeStyle.getPropertyValue("--accent"));
+    const night = shell.querySelector("[data-night-ground]")!;
+    expect(getComputedStyle(night).opacity, theme).toBe("1");
+    expect(getComputedStyle(night).backgroundImage, theme).toMatch(/sky-tall\.webp.*radial-gradient/);
+    await page.viewport(1440, 900);
+    expect(getComputedStyle(night).backgroundImage, theme).toMatch(/sky-wide\.webp.*radial-gradient/);
+    await page.viewport(390, 844);
     const art = [...host.querySelectorAll<HTMLImageElement>("main img[alt='']")].map((img) => img.getAttribute("src"));
     expect(art).toHaveLength(2);
     expect(art.every((src) => /\.webp/.test(src!))).toBe(true);

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page as browserPage, userEvent } from "vitest/browser";
 import { zoneFormat } from "@/lib/zone";
 import Owner from "./owner";
 
@@ -89,12 +89,50 @@ async function rename(id: string, name: string) {
   if (name) await userEvent.type(byId(id), name.replace(/[[{]/g, "$&$&")); // "[" and "{" start key names in type()
 }
 
-test("O2 Settings card: names, language, zone and theme with Change; O19 draws three panels from one read; Back returns focus", async () => {
+test("Settings navigation follows scrolling and keeps grouped row anchors addressable", async () => {
+  await browserPage.viewport(1440, 900);
+  serve({ "/api/owner/page": [page(), page()] });
+  owner();
+  await openSettings();
+  const current = () => host.querySelector('nav a[aria-current="true"]')?.getAttribute("href");
+  const jump = (id: string) => host.querySelector<HTMLAnchorElement>(`nav a[href="#${id}"]`)!;
+  try {
+    await expect.poll(current).toBe("#names-panel");
+    byId("timezone-panel").scrollIntoView();
+    await expect.poll(current).toBe("#timezone-panel");
+    await userEvent.click(jump("email-panel"));
+    await expect.poll(() => location.hash).toBe("#email-panel");
+    await expect.poll(current).toBe("#email-panel");
+    await userEvent.click(jump("members-panel"));
+    await expect.poll(current).toBe("#members-panel");
+    window.scrollTo(0, 0);
+    await expect.poll(current).toBe("#names-panel");
+  } finally {
+    history.replaceState(null, "", location.pathname + location.search);
+    window.scrollTo(0, 0);
+  }
+});
+
+// Seen at 1440 px (T4.8): the default-language options overflowed their segmented box ("Tiếng Việt" past its edge).
+test("each default-language option sits inside its segmented box at laptop width", async () => {
+  await browserPage.viewport(1440, 900);
+  serve({ "/api/owner/page": [page(), page()] });
+  owner();
+  await openSettings();
+  const box = byId("settings-lang-en").closest("label")!.parentElement!.getBoundingClientRect();
+  for (const l of ["en", "vi"]) {
+    const option = byId(`settings-lang-${l}`).closest("label")!.getBoundingClientRect();
+    expect(option.left).toBeGreaterThanOrEqual(box.left);
+    expect(option.right).toBeLessThanOrEqual(box.right);
+  }
+});
+
+test("O2 Settings card: theme with Change; O19 draws three panels from one read; Back returns focus", async () => {
   serve({ "/api/owner/page": [page(), page(), page()] });
   owner();
   await shown("settings-change");
   const card = text("settings-card");
-  for (const part of ["[PARTNER_A]", "[PARTNER_B]", "English", "Asia/Ho_Chi_Minh", "A Dreamy"]) expect(card).toContain(part);
+  expect(card).toContain("A Dreamy");
   expect(text("settings-change")).toContain("Change settings");
   await openSettings();
   await focused("settings-title");
@@ -124,7 +162,7 @@ test("a panel sends only its touched fields with the saved values they were edit
   expect(text("names-status")).toContain("Changes not saved");
   expect(byId("save-timezone").getAttribute("aria-disabled")).toBe("true"); // the other panels stay clean
   await userEvent.click(byId("save-names"));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   expect(to("/api/owner/settings")[0].body).toEqual({
     panel: "names",
     base: { label_b: "[PARTNER_B]", default_lang: "en" },
@@ -227,7 +265,7 @@ test("an unconfirmed save locks the other panels' Save and Try again repeats the
   expect(described("save-theme")).toContain("Wait for the other save to finish.");
   await userEvent.click(byId("retry-timezone"));
   retried.release(saved({ timezone: "Europe/Paris" }));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   const [first, second] = to("/api/owner/settings");
   expect(second.body).toEqual(first.body);
 });
@@ -244,7 +282,7 @@ test("401 keeps the save and repeats it after signing in; 403 drops the drafts a
   await shown("settings-signin");
   expect(byId("settings-signin").getAttribute("href")).toBe("/login?next=%2Fapp");
   await userEvent.click(byId("retry-names"));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   await focused("save-names"); // the sign-in screen's Try again is gone (re-review 1)
   const [first, second] = to("/api/owner/settings");
   expect(second.body).toEqual(first.body);
@@ -305,7 +343,7 @@ test("an edit made while its save runs stays a draft against the new saved value
   await userEvent.click(byId("save-theme"));
   await userEvent.click(byId("settings-theme-a_dreamy")); // back to the old saved value while B is on its way
   held.release(saved({ theme: "b_cosmic" }));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   expect(checked("settings-theme-a_dreamy")).toBe(true);
   expect(text("theme-status")).toContain("Changes not saved");
   expect(byId("save-theme").getAttribute("aria-disabled")).toBeNull();
@@ -330,8 +368,8 @@ test("a save that shows another panel changed elsewhere puts it in Conflict; cho
   await userEvent.click(byId("settings-lang-vi"));
   await userEvent.click(byId("settings-theme-c_cozy"));
   await userEvent.click(byId("save-theme"));
-  await expect.poll(status).toContain("Suggested theme / Chủ đề gợi ý");
-  expect(status()).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Suggested theme");
+  expect(status()).toContain("Saved");
   expect(status()).toContain("This page changed in another tab or session."); // the newly conflicted panel is announced
   expect(has("reload-names")).toBe(true);
   expect(has("save-names")).toBe(false);
@@ -494,11 +532,11 @@ test("O2's Change is named Change settings; Back offline shows the accepted sett
   serve({ "/api/owner/page": [page(), page()], "/api/owner/settings": [saved({ theme: "c_cozy" })] });
   owner();
   await shown("settings-change");
-  expect(text("settings-change").replace(/\s+/g, " ").trim()).toBe("Change settings / Đổi cài đặt");
+  expect(text("settings-change").replace(/\s+/g, " ").trim()).toBe("Change settings");
   await openSettings();
   await userEvent.click(byId("settings-theme-c_cozy"));
   await userEvent.click(byId("save-theme"));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   offline(true);
   await userEvent.click(byId("settings-back"));
   await shown("settings-card");
@@ -539,7 +577,7 @@ test("a second press on the sign-in screen's Try again sends nothing while the r
   byId("retry-names").click(); // a DOM click: Playwright itself refuses an aria-disabled control
   expect(to("/api/owner/settings")).toHaveLength(2);
   held.release(saved({ label_a: "[PARTNER_X]" }));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   expect(to("/api/owner/settings")).toHaveLength(2);
 });
 

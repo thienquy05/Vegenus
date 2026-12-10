@@ -176,12 +176,6 @@ export function HomeView(
     onGone,
   );
   const [shown, setShown] = useState(0);
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const away = () => scrollY > 40 && setScrolled(true);
-    addEventListener("scroll", away, { passive: true });
-    return () => removeEventListener("scroll", away);
-  }, []);
   const note =
     home &&
     pickLang(lang, [
@@ -333,6 +327,20 @@ export function HomeView(
         </section>
       )}
       {home && !pick && <p className={s.noPhotos}>{t("home.noPhotos")}</p>}
+      {home && note && cue && (
+        <p className={s.scrollCue} aria-hidden="true" lang={cue.lang}>
+          {cue.text}
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <path
+              d="M3 6l5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        </p>
+      )}
       {home && (
         <section className={s.note} aria-labelledby="note-title">
           {theme === "d_elegant" && (
@@ -349,20 +357,6 @@ export function HomeView(
           )}
           <p className={s.noteSign}>{names}</p>
         </section>
-      )}
-      {home && note && cue && !scrolled && (
-        <p className={s.scrollCue} aria-hidden="true" lang={cue.lang}>
-          {cue.text}
-          <svg viewBox="0 0 16 16" width="16" height="16">
-            <path
-              d="M3 6l5 5 5-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            />
-          </svg>
-        </p>
       )}
     </div>
   );
@@ -718,7 +712,7 @@ export function ListView(
   const label = more ? t("list.more") : t("state.retry");
 
   return (
-    <div className={s.section} ref={root}>
+    <div className={s.section} data-memories={memories || undefined} ref={root}>
       <header>
         <div className={s.sectionTitle}>
           <p className={s.kicker} data-kicker="" aria-hidden="true">
@@ -1020,9 +1014,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
         <h2 id="wish-title" tabIndex={-1} lang={(panel === "sent" ? sent : leave)?.lang}>
           {panel === "sent" ? (sent?.text ?? t("wish.sent")) : (leave?.text ?? t("wish.leave"))}
         </h2>
-        <button type="button" className={s.secondary} onClick={close}>
-          {t("settings.close")}
-        </button>
+        <button type="button" className={`${s.secondary} ${s.closeGlyph}`} aria-label={t("settings.close")} onClick={close} />
       </div>
       {/* G6's writing edge by the intro policy; G7's seal on each confirmed wish, outside the flags (§10.2.1). */}
       {panel === "sent" ? <Signature key="sent" family="sent" intro="full" /> : <Signature key="form" family="form" intro={props.intro} onIntro={props.onIntro} />}
@@ -1265,12 +1257,10 @@ function MemoryCard({ item, url, onExpired, lang, t }: { item: Item; url: Record
           list's layout is final at once: Back restores the guest's place and nothing shifts when the images arrive. */}
       {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
       {photo && url[photo.id] && <img className={s.thumb} style={{ aspectRatio: ratio(photo) }} src={url[photo.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={photo.width ?? undefined} height={photo.height ?? undefined} onError={onExpired} />}
-      {photo && !url[photo.id] && <div className={`${s.thumb} ${s.thumbWaiting}`} style={{ aspectRatio: ratio(photo) }} />}
-      {/* T4.7 boards: a memory without a photo yet keeps the card's picture place, the theme's empty slot. */}
-      {!photo && (
-        <span className={`${s.thumb} ${s.pileSlot}`} data-slot={item.sort_order % PILE}>
+      {(!photo || !url[photo.id]) && (
+        <div className={`${s.thumb} ${s.pileSlot} ${s.thumbWaiting}`} data-slot={item.sort_order % PILE} style={photo ? { aspectRatio: ratio(photo) } : undefined}>
           <PictureIcon />
-        </span>
+        </div>
       )}
       {(photos > 1 || video) && (
         <span className={s.cardBadge}>

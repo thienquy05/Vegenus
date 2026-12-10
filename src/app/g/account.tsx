@@ -542,9 +542,7 @@ export function Auth(props: {
           <h2 id="auth-title" tabIndex={-1}>
             {t(TITLE[step])}
           </h2>
-          <button type="button" className={s.secondary} onClick={close}>
-            {t("account.close")}
-          </button>
+          <button type="button" className={`${s.secondary} ${s.closeGlyph}`} aria-label={t("account.close")} onClick={close} />
         </div>
         {said}
         {body}

@@ -13,13 +13,20 @@
 }
 /* The Zodiac night panel (theme system §6, T4.4): the whole page, with the approved night-sky backdrop (Q62) over the
    panel's gradient, which shows if the image fails. Below the 3D canvas, so the layer rule holds. */
-.shell[data-surface="night"] {
-  background-image: url("../../../assets/zodiac-sign/sky-tall.webp"), var(--bg-image);
-  background-size: cover, auto;
-  background-position: center;
+.nightGround {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: url("../../../assets/zodiac-sign/sky-tall.webp") center / cover no-repeat, var(--bg-image), var(--bg);
+  opacity: 0;
+  transition: opacity var(--dur-route) linear;
+}
+.shell[data-surface="night"] .nightGround {
+  opacity: 1;
 }
 @media (min-aspect-ratio: 1/1) {
-  .shell[data-surface="night"] {
+  .nightGround {
     background-image: url("../../../assets/zodiac-sign/sky-wide.webp"), var(--bg-image);
   }
 }
@@ -207,15 +214,27 @@
   z-index: 20;
 }
 
-/* The page steps back: a tilted card on phones, a blur in place on tablet and laptop. It moves on the menu's interval
+/* The page steps back on the menu's interval
    (guest motion §3), or on the route interval when a section was chosen; a change mid-way reverses from where it is. */
 .page {
   min-height: 100dvh; /* the step-back card scales from the screen's corner, not from the end of short content */
-  transition: transform var(--dur-menu) var(--ease-route), filter var(--dur-menu) var(--ease-route);
-  transform-origin: 100% 100%;
+  position: relative;
+  transition: transform var(--dur-menu) var(--ease-route), opacity var(--dur-menu) var(--ease-route);
+  transform-origin: 100% 0;
 }
 .page[data-routing] {
   transition-duration: var(--dur-route);
+}
+.outgoing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+}
+/* The outgoing copy has one route fade. Its cloned ornaments must not start their own motion. */
+.outgoing * {
+  animation: none !important;
+  transition: none !important;
 }
 /* While the card is moved the fixed canvas cannot follow it: the stage rests and is hidden, each box shows its still. */
 :global(html[data-card]) .shell canvas,
@@ -289,9 +308,6 @@
   border-radius: 50%;
   border: 1px solid var(--fx-line);
   background: var(--fx-fill);
-}
-.shell[data-surface="night"] .ground {
-  visibility: hidden;
 }
 /* T4.7: the boards' painted ground under each theme's veil (boards Home/HomeTab: the tall picture; HomeLap: the wide
    one, with C and D veiling from the left), fixed behind the scrolling page. */
@@ -414,16 +430,20 @@
   top: 32vh;
   background: var(--ground-3);
 }.page[data-open] {
-  transform: translate(4%, 2%) scale(0.6) rotate(-3deg);
+  transform: translate(4%, 34dvh) scale(0.6) rotate(-3deg);
+}
+.page:is([data-open], [data-card-folding]) {
   box-shadow: var(--menu-card-shadow);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
 @media (min-width: 768px) {
+  .page:is([data-open], [data-card-folding]) {
+    box-shadow: none;
+  }
   .page[data-open] {
     transform: none;
-    box-shadow: none;
-    filter: blur(6px);
+    opacity: 0.64;
   }
 }
 /* Static uses 0 ms for every duration, as Reduce motion does (guest motion §6). */
@@ -1599,38 +1619,32 @@
   color: var(--text-muted);
 }
 .scrollCue {
-  position: fixed;
-  z-index: 10;
-  left: 50%;
-  bottom: calc(22px + env(safe-area-inset-bottom));
-  translate: -50% 0;
-  min-width: 236px;
-  height: 40px;
-  margin: 0;
-  padding: 0 16px;
-  box-sizing: border-box;
+  min-width: min(236px, 100%);
+  min-height: 40px;
+  margin: 18px 0 0;
+  padding: 6px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--cue-bg);
   border: 1.5px solid var(--cue-border);
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
-  pointer-events: none;
-  white-space: nowrap;
 }
-.scrollCue::before {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 120px;
-  background: linear-gradient(180deg, transparent, var(--cue-fade));
+.scrollCue svg {
+  flex: none;
+}
+
+@media (max-width: 767px) {
+  .home .sig {
+    position: absolute;
+  }
+  .shell:global([data-theme="a_dreamy"]) .counter {
+    padding-block: 6px;
+  }
 }
 
 /* Tablet: words and note in a column beside the 320 px motif, then the photos as a fan with the hint above. */
@@ -1798,9 +1812,6 @@
   .photoCard[data-pos="4"] {
     transform: translate(0, -12px) rotate(2deg) scale(0.9);
     opacity: 0;
-  }
-  .scrollCue {
-    display: none;
   }
 }
 @media (min-width: 768px) {
@@ -2180,6 +2191,7 @@
   align-items: start;
 }
 .memoryGrid .card {
+  display: grid;
   position: relative;
   padding: 8px 8px 10px;
   border-radius: 6px;
@@ -2189,6 +2201,7 @@
   color: var(--card-text);
 }
 .memoryGrid .thumb {
+  grid-area: 1 / 1;
   margin-bottom: 8px;
   border-radius: var(--slot-radius, 3px);
 }
@@ -2209,16 +2222,17 @@
   color: var(--card-muted);
 }
 .cardBadge {
-  position: absolute;
-  left: 14px;
-  top: 14px;
+  grid-area: 1 / 1;
+  place-self: end start;
+  z-index: 1;
+  margin: 0 0 16px 8px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  background: var(--scrim);
-  color: var(--text);
+  background: var(--menu-item-bg);
+  color: var(--menu-item-fg, var(--text));
   font-size: var(--fs-xs);
   font-weight: 600;
 }
@@ -2229,6 +2243,33 @@
   }
 }
 @media (min-width: 1200px) {
+  .main:has(> [data-memories]) {
+    max-width: 1280px;
+  }
+  .section[data-memories]:has(.yearChips) {
+    display: grid;
+    grid-template-columns: clamp(172px, 16vw, 320px) minmax(0, 1fr);
+    column-gap: var(--space-5);
+  }
+  .section[data-memories] > * {
+    grid-column: 2;
+  }
+  .section[data-memories] > header {
+    position: static;
+    grid-column: 1 / -1;
+  }
+  .section[data-memories] > .yearChips {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+    align-self: start;
+    flex-direction: column;
+    border-radius: var(--radius-md);
+  }
+  .section[data-memories] .yearChips button {
+    justify-content: space-between;
+    text-align: start;
+    white-space: normal;
+  }
   .memoryGrid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -2460,7 +2501,7 @@
   padding: var(--space-5) var(--space-4) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--card-bg, var(--surface));
-  border: 1px solid var(--card-border, var(--surface-border));
+  border: var(--card-border, 1px solid var(--surface-border));
   box-shadow: var(--card-shadow, none);
   color: var(--card-text, var(--text));
 }
@@ -2584,7 +2625,7 @@
   margin: auto;
   padding: var(--space-6, 32px) var(--space-5);
   border-radius: var(--radius-md);
-  border: 1px solid var(--card-border, var(--surface-border));
+  border: var(--card-border, 1px solid var(--surface-border));
   box-shadow: var(--card-shadow, none);
   text-align: center;
 }
@@ -2700,4 +2741,274 @@
 .noticeArt [data-p="seal"] {
   fill: var(--ribbon-dot);
   stroke: var(--ribbon-dot);
+}
+
+
+/* Extend the laptop compositions once there is room beyond the 1440 px boards. */
+@media (min-width: 1600px) {
+  .main:has(> .home) {
+    box-sizing: border-box;
+    max-width: none;
+    padding-inline: 0;
+    padding-block: calc(88px + env(safe-area-inset-top));
+    min-height: 100dvh;
+    display: grid;
+    align-content: center;
+  }
+  .main:has(> [data-memories]) {
+    max-width: min(92vw, 2240px);
+  }
+  .main > .home {
+    /* Scale the 1236 px laptop grid as a unit, including its painted art and card transforms. */
+    zoom: clamp(1, tan(atan2(100vw, 1440px)), 1.6);
+    width: 1236px;
+    justify-self: center;
+    margin-top: 0;
+  }
+  .memoryGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: clamp(16px, 1vw, 26px);
+  }
+  .memoryGrid .thumb {
+    max-height: clamp(240px, 18vw, 420px);
+  }
+  .memoryGrid .cardTitle {
+    font-size: clamp(17px, 1.05vw, 25px);
+  }
+}
+@media (min-width: 2300px) {
+  .memoryGrid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* G8 uses the same surface hierarchy in each theme, with the theme's own edge and control colours. */
+.settings {
+  --settings-radius: 16px;
+  --settings-control: var(--bg);
+  width: min(100%, 760px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - 16px);
+  padding: 24px 16px 16px;
+  border-radius: 24px 24px 0 0;
+  background:
+    linear-gradient(var(--accent), var(--accent)) center top / calc(100% - 44px) 2px no-repeat,
+    color-mix(in srgb, var(--bg) 82%, var(--accent) 18%);
+}
+:global([data-theme="c_cozy"]) .settings {
+  --settings-radius: 12px;
+  --settings-control: var(--sticky-bg);
+  background-color: var(--surface);
+}
+:global([data-theme="b_cosmic"]) .settings {
+  --settings-radius: 12px;
+}
+:global([data-theme="d_elegant"]) .settings {
+  --settings-radius: 2px;
+  --settings-control: var(--surface);
+  background-color: var(--bg);
+}
+.settings::backdrop {
+  backdrop-filter: blur(6px);
+}
+.settings[open] {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: 18px 28px;
+}
+.settings .sheetHead,
+.settingsSaved {
+  grid-column: 1 / -1;
+}
+.settings .sheetHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.settings .sheetHead h2 {
+  font-size: 1.75rem;
+}
+.settingsBrand {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font: italic 0.6875rem var(--font-display);
+}
+.sheetHead .closeGlyph {
+  position: relative;
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  padding: 0;
+  border-radius: var(--settings-radius, var(--radius-md));
+}
+.closeGlyph::before,
+.closeGlyph::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 15px;
+  border-top: 1.5px solid currentColor;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.closeGlyph::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+.settings .sig {
+  position: absolute;
+  inset: -6px 24px auto;
+  max-width: none;
+}
+.settings .group {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding-top: 10px;
+  border: 0;
+}
+.settings .group::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 -9px;
+  border-bottom: 1px solid var(--surface-border);
+}
+.settings .group legend {
+  padding-top: 8px;
+  margin: 0;
+}
+.settings .segmented .row,
+.settings .secondary {
+  min-height: 48px;
+  border-radius: var(--settings-radius);
+  background: var(--settings-control);
+}
+.settings .sheetHead .closeGlyph {
+  min-height: 44px;
+  border-radius: 50%;
+}
+.settings .segmented .row {
+  flex: 1 1 auto;
+  min-width: fit-content;
+  max-width: 100%;
+  padding-inline: clamp(8px, 2.5vw, 16px);
+  font-size: 0.875rem;
+}
+.settings .themeCard {
+  min-height: 48px;
+  border-radius: var(--settings-radius);
+}
+.settings .themeCard > input {
+  flex: none;
+}
+.settings .segmented .row:has(input:checked) {
+  background: var(--seg-on-bg, var(--chip-on-bg));
+}
+.settings .segmented .row:has(input:disabled) {
+  border-style: dashed;
+  opacity: 1;
+}
+.settings :is(.small, .settingsSaved) {
+  font-size: 0.8125rem;
+}
+.settings .group:has(.switch) .secondary {
+  width: 100%;
+}
+.settings .row .switch {
+  width: 54px;
+  height: 44px;
+}
+.settings .switch::before {
+  top: 10px;
+}
+.cornerPreview {
+  flex: 1 1 100%;
+  box-sizing: border-box; /* its padding and border stay inside the row at 320 px with 200 % text */
+  position: relative;
+  min-height: 100px;
+  padding: 10px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--settings-radius);
+  background: var(--settings-control);
+}
+.cornerPreview > span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--seg-on-fg, var(--chip-on-fg));
+  background: var(--seg-on-bg, var(--chip-on-bg));
+}
+.cornerPreview[data-corner="right"] > span {
+  margin-inline-start: auto;
+}
+.cornerPreview svg {
+  width: 12px;
+  height: 12px;
+}
+.cornerPreview::after {
+  content: "";
+  display: block;
+  width: 62%;
+  height: 16px;
+  margin: 6px 4px 0;
+  border-block: 5px solid var(--surface-border);
+}
+.settingsSaved {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--settings-radius);
+  background: var(--settings-control);
+}
+@media (min-width: 768px) {
+  .settings {
+    width: min(640px, calc(100% - 48px));
+    max-height: calc(100dvh - 48px);
+    border-radius: 24px;
+    padding: 24px;
+  }
+}
+@media (min-width: 1200px) {
+  .settings {
+    width: min(100%, 760px);
+    padding: 28px;
+  }
+  .settings[open] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* Bring the guest sheets' edge and controls into the same visual hierarchy as G8. */
+.sheet:is([aria-labelledby="wish-title"], [aria-labelledby="auth-title"]) {
+  background: linear-gradient(var(--accent), var(--accent)) center top / calc(100% - 44px) 2px no-repeat, var(--bg);
+}
+.sheet:is([aria-labelledby="wish-title"], [aria-labelledby="auth-title"])::backdrop {
+  backdrop-filter: blur(6px);
+}
+.sheet[aria-labelledby="wish-title"] .sheetHead h2,
+.sheet[aria-labelledby="auth-title"] .sheetHead h2 {
+  font-size: 1.75rem;
+}
+@media (max-width: 767px) {
+  .sheet[aria-labelledby="wish-title"] {
+    max-height: calc(100dvh - 54px);
+  }
+  .mapTools .secondary[aria-label] {
+    flex: none;
+    padding-inline: 0;
+    width: 48px;
+  }
+  .mapTools .secondary:not([aria-label]) {
+    min-width: 44px;
+    padding: 0.25em 0.5em;
+  }
+  .albumCard {
+    min-height: 68dvh;
+  }
+  .albumCard .albumPage > :is(.albumPhoto img, .albumPhoto .photoSlot) {
+    max-height: 29dvh;
+  }
 }

@@ -130,7 +130,7 @@ test("Private asks first (focus on Cancel, Escape keeps the draft), then saves w
   expect(checked("vis-private")).toBe(true);
   await userEvent.click(byId("save-visibility"));
   await userEvent.click(byId("dialog-act"));
-  await expect.poll(status).toContain("Saved / Đã lưu"); // the announcement, not the "Saved: …" line
+  await expect.poll(status).toContain("Saved"); // the announcement, not the "Saved: …" line
   const [save] = to("/api/owner/visibility");
   expect(save.body).toEqual({ visibility: "private", request_id: expect.stringMatching(UUID), confirm: true, base: BASE });
   expect(status()).toContain("Saved");
@@ -236,7 +236,7 @@ test("one save at a time: edits made while a save is in flight stay", async () =
   expect(byId("save-sections").getAttribute("aria-disabled")).toBe("true");
   expect(described("save-sections")).toContain("Wait for the other save to finish.");
   pending.release(saved({ visibility: "private" }));
-  await expect.poll(status).toContain("Saved / Đã lưu"); // the announcement, not the "Saved: …" line
+  await expect.poll(status).toContain("Saved"); // the announcement, not the "Saved: …" line
   expect(checked("section-guestbook")).toBe(true);
   expect(byId("sections-status").textContent).toContain("Changes not saved");
   expect(byId("save-sections").getAttribute("aria-disabled")).toBeNull();
@@ -430,7 +430,7 @@ test("Published: the address field echoes the normalized address, the confirm na
   expect(byId("visibility-dialog-body").textContent).toContain(`Anyone with the address ${location.host}/p/our-page can open the page`);
   expect(byId("visibility-dialog-body").textContent).toContain("Your guest link keeps working.");
   await userEvent.click(byId("dialog-act"));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   expect(to("/api/owner/visibility")[0].body).toEqual({
     visibility: "published", vanity_name: "our-page", confirm: true, base: BASE, request_id: expect.stringMatching(UUID),
   });
@@ -493,7 +493,7 @@ test("leaving Published says the address stops opening, saves without it, and th
   await userEvent.click(byId("vis-token_only"));
   expect(host.textContent).toContain(`When you save, ${location.host}/p/our-page stops opening. The name stays reserved for this page.`);
   await userEvent.click(byId("save-visibility"));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   expect(to("/api/owner/visibility")[0].body).toEqual({
     visibility: "token_only", request_id: expect.stringMatching(UUID), base: { visibility: "published", vanity_name: "our-page", has_link: true },
   });
@@ -513,7 +513,7 @@ test("renaming a published address asks first and names both addresses", async (
   expect(byId("visibility-dialog-title").textContent).toContain("Change the page address?");
   const body = byId("visibility-dialog-body").textContent;
   expect(body).toContain(`${location.host}/p/our-page stops working at once and stays reserved for this page.`);
-  expect(body).toContain(`New address / Địa chỉ mới · ${location.host}/p/new-page`);
+  expect(body).toContain(`New address · ${location.host}/p/new-page`);
   await userEvent.keyboard("{Escape}");
   await focused("save-visibility");
   expect(to("/api/owner/visibility")).toHaveLength(0);
@@ -589,7 +589,7 @@ test("a completed save leaves focus where the owner moved it", async () => {
   await userEvent.click(byId("vis-private"));
   await userEvent.click(byId("save-visibility"));
   await userEvent.click(byId("dialog-act"));
-  await expect.poll(status).toContain("Saved / Đã lưu");
+  await expect.poll(status).toContain("Saved");
   await focused("save-visibility"); // the screen placed focus here
   await userEvent.click(byId("section-together"));
   await userEvent.click(byId("save-sections"));

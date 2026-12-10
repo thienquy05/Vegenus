@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type MouseE
 import { SECTIONS } from "@/lib/setup";
 import { normalizeVanity } from "@/lib/vanity";
 import { COPY, type CopyKey } from "./copy";
-import { L, T, post, type Vars } from "./parts";
+import { L, T, post, useCopy, type Vars } from "./parts";
 import {
   activeSave, addressError, conflictReload, dialogParts, dirtySections, dirtyVisibility, editable, initial, transition,
   type Area, type Event, type Payload, type State,
@@ -33,12 +33,7 @@ const labels = (sections: readonly string[]) =>
 function Filled({ k, value }: { k: CopyKey; value?: string }) {
   const fill = (text: string) =>
     text.split(/\{(?:address|name)\}/).flatMap((part, i) => (i ? [<span key={i} className={s.address}>{value}</span>, part] : [part]));
-  const [en, vi] = COPY[k];
-  return (
-    <>
-      <span lang="en">{fill(en)}</span> / {fill(vi)}
-    </>
-  );
+  return fill(useCopy()(k));
 }
 
 export function VisibilityView({
@@ -315,11 +310,11 @@ export function VisibilityView({
     );
   };
   const radio = (value: string, help: CopyKey) => (
-    <div>
       <label className={s.check} htmlFor={`vis-${value}`}>
         <input
           id={`vis-${value}`}
           type="radio"
+          aria-labelledby={`vis-${value}-label`}
           name="visibility"
           value={value}
           checked={st.draftVis === value}
@@ -327,12 +322,9 @@ export function VisibilityView({
           aria-describedby={lockVisibility ? `vis-${value}-help visibility-reloading` : `vis-${value}-help`}
           onChange={() => dispatch({ type: "visibility", value })}
         />
-        <L k={VIS_KEY[value]} />
+        <span id={`vis-${value}-label`}><L k={VIS_KEY[value]} /></span>
+        <span id={`vis-${value}-help`} className={s.announcer}><T k={help} /></span>
       </label>
-      <p id={`vis-${value}-help`} className={s.help}>
-        <T k={help} />
-      </p>
-    </div>
   );
 
   const addressPanel = () => {
@@ -523,14 +515,19 @@ export function VisibilityView({
                   <legend id="visibility-heading" tabIndex={-1}>
                     <T k="visibility.who" />
                   </legend>
-                  {radio("private", "visibility.privateHelp")}
-                  {radio("token_only", snap.link ? "visibility.explain" : "visibility.noGuestLink")}
+                  <div className={s.radio}>
+                    {radio("private", "visibility.privateHelp")}
+                    {radio("token_only", snap.link ? "visibility.explain" : "visibility.noGuestLink")}
+                    {radio("published", "visibility.publicHelp")}
+                  </div>
+                  <p className={s.small} aria-hidden="true">
+                    <T k={st.draftVis === "private" ? "visibility.privateHelp" : st.draftVis === "published" ? "visibility.publicHelp" : snap.link ? "visibility.explain" : "visibility.noGuestLink"} />
+                  </p>
                   {!snap.link && st.draftVis === "token_only" && (
                     <button id="visibility-create-first" type="button" className={s.secondary} onClick={() => leave("create-link", "visibility-create-first")}>
                       <L k="visibility.createFirst" />
                     </button>
                   )}
-                  {radio("published", "visibility.publicHelp")}
                 </fieldset>
                 {addressPanel()}
                 {saveArea("visibility", dirtyVisibility(st))}

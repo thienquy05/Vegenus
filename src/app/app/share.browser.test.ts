@@ -98,15 +98,12 @@ test("O2 Share card: not created yet on a Token-only page, with the strong call 
   owner();
   await shown("share-card");
   expect(byId("share-state").textContent).toContain("Guest link: not created yet");
-  expect(byId("share-card").textContent).toContain("Guests can visit using your private link.");
-  expect(byId("share-create-first").textContent).toContain("Create a guest link in Share first.");
-  // The two actions never touch (seen at 1440 px): at least 8 px apart, side by side or stacked.
-  const [a, b] = ["share-create-first", "share-entry"].map((id) => byId(id).getBoundingClientRect());
-  expect(Math.max(b.top - a.bottom, b.left - a.right)).toBeGreaterThanOrEqual(8);
-  await openShare("share-create-first");
+  expect(byId("share-entry").textContent).toContain("Create a guest link in Share first.");
+  expect(byId("share-card").querySelectorAll("button")).toHaveLength(1);
+  await openShare();
   expect(text()).toContain("Create a guest link.");
   await userEvent.click(byId("share-back"));
-  await focused("share-create-first");
+  await focused("share-entry");
 });
 
 test("O2 Share card: the created date in the page time zone, and display not confirmed", async () => {
@@ -114,14 +111,13 @@ test("O2 Share card: the created date in the page time zone, and display not con
   owner();
   await shown("share-card");
   expect(byId("share-state").textContent).toContain(`Guest link created ${day(CREATED)}`);
-  expect(has("share-create-first")).toBe(false);
+  expect(byId("share-entry").textContent).toBe("Share");
   root!.unmount();
   host.remove();
   serve({ "/api/owner/page": [page({ link: UNSHOWN, visibility: "private" })] });
   owner();
   await shown("share-card");
   expect(byId("share-state").textContent).toContain("New link: display not confirmed. Open Share to rotate again.");
-  expect(byId("share-card").textContent).toContain("Guests can't open the page, even with a link.");
 });
 
 test("Create: one request with no expected link; the reveal shows the link once, its QR, the tag steps, and acknowledges that version", async () => {

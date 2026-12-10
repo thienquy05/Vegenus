@@ -1,6 +1,7 @@
 "use client";
 import { QRCodeCanvas } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useOwnerLanguage } from "./language";
 import type { Page } from "@/lib/setup";
 import { zoneFormat } from "@/lib/zone";
 import type { CopyKey } from "./copy";
@@ -11,13 +12,9 @@ import s from "./owner.module.css";
 // link exists only in the answer to Create or Rotate and lives only in this view's memory (the reveal): never in the
 // URL, storage, a form field or a status message. Every other state comes from the owner_page() snapshot.
 
-const both = (f: (lang: "en" | "vi") => string) => [f("en"), f("vi")] as const;
-// Q146 29: medium date and short time in the page time zone, as O10.
-const day = (iso: string, timeZone: string) => both((lang) => zoneFormat(iso, timeZone, lang, { dateStyle: "medium" }));
-const clock = (iso: string, timeZone: string) => both((lang) => zoneFormat(iso, timeZone, lang, { timeStyle: "short" }));
-
 // O2: the link's state from the snapshot; a Token-only page without a link gets the strong call to action.
 export function ShareCard({ page, offline, stale = false, onOpen }: { page: Page; offline: boolean; stale?: boolean; onOpen: (opener: string) => void }) {
+  const lang = useOwnerLanguage();
   const link = page.link ?? null;
   const reason = offline ? "offline-reason" : undefined;
   const key: CopyKey = !link ? "dashboard.shareEmpty" : link.shown_at ? "dashboard.shareCreated" : "dashboard.shareUnshown";
@@ -33,21 +30,11 @@ export function ShareCard({ page, offline, stale = false, onOpen }: { page: Page
             {" · "}
           </>
         )}
-        <T k={key} vars={link ? { date: day(link.created_at, page.timezone) } : undefined} />
+        <T k={key} vars={link ? { date: zoneFormat(link.created_at, page.timezone, lang, { dateStyle: "medium" }) } : undefined} />
       </p>
-      <p className={s.help}>
-        <T k={page.visibility === "private" ? "visibility.privateHelp" : "visibility.explain"} />
-      </p>
-      <div className={s.usageActions}>
-        {!link && page.visibility === "token_only" && (
-          <button id="share-create-first" type="button" className={s.secondary} disabled={offline} aria-describedby={reason} onClick={() => onOpen("share-create-first")}>
-            <L k="visibility.createFirst" />
-          </button>
-        )}
-        <button id="share-entry" type="button" className={!link ? s.primary : s.secondary} disabled={offline} aria-describedby={reason} onClick={() => onOpen("share-entry")}>
-          <L k="share.title" />
-        </button>
-      </div>
+      <button id="share-entry" type="button" className={s.secondary} disabled={offline} aria-describedby={reason} onClick={() => onOpen("share-entry")}>
+        <L k={!link && page.visibility === "token_only" ? "visibility.createFirst" : "share.title"} />
+      </button>
     </section>
   );
 }
@@ -77,6 +64,7 @@ const FOCUS: Record<Exclude<Phase, "busy"> | "error", string> = {
 
 // returnFocus: back from O9, focus goes there once the read has drawn it (else the heading keeps it).
 export function ShareView({ offline, onBack, onVisibility, returnFocus }: { offline: boolean; onBack: () => void; onVisibility?: () => void; returnFocus?: string }) {
+  const lang = useOwnerLanguage();
   const [snap, setSnap] = useState<Page | null>(null);
   const [read, setRead] = useState<Read>("loading");
   const [write, setWrite] = useState<Write | null>(null);
@@ -477,7 +465,7 @@ export function ShareView({ offline, onBack, onVisibility, returnFocus }: { offl
                 {link?.shown_at && (
                   <>
                     <p>
-                      <T k="share.shown" vars={{ date: day(link.created_at, snap.timezone), time: clock(link.created_at, snap.timezone) }} />
+                      <T k="share.shown" vars={{ date: zoneFormat(link.created_at, snap.timezone, lang, { dateStyle: "medium" }), time: zoneFormat(link.created_at, snap.timezone, lang, { timeStyle: "short" }) }} />
                     </p>
                     <p className={s.help}>
                       <T k="share.recover" />

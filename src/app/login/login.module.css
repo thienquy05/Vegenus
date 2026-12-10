@@ -1,77 +1,157 @@
-/* O1, the plain owner look: one column, max 400 px, 44 px targets, visible focus. */
-.main {
-  max-width: 400px;
-  margin: 0 auto;
-  padding: 48px 16px;
-  color: var(--text);
+.shell {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: 16px clamp(16px, 4vw, 56px) 32px;
+  display: grid;
+  grid-template-rows: auto 1fr;
 }
-
+.header {
+  display: flex;
+  justify-content: flex-end;
+}
+.main {
+  width: min(100%, 440px);
+  margin: auto;
+  padding-block: 20px;
+}
+.wordmark {
+  color: var(--accent);
+  font: italic 500 2.75rem/1 var(--font-wordmark);
+  text-align: center;
+  margin-bottom: 22px;
+}
+.card {
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: clamp(24px, 5vw, 40px);
+}
+.card h1 {
+  margin: 0 0 24px;
+  font-size: clamp(1.75rem, 5vw, 2rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
 .form {
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
-
 .field {
   display: grid;
   gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }
-
-.input {
-  min-height: 44px;
-  padding: 0 12px;
-  font-size: var(--fs-md);
-  border: 1px solid var(--text-muted);
+.input, .button, .show {
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
   border-radius: var(--radius-sm);
 }
-
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 400;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+}
+.password {
+  position: relative;
+}
+.password .input {
+  padding-inline-end: 54px;
+}
+.show {
+  position: absolute;
+  inset-inline-end: 2px;
+  top: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.form .check input[role="switch"] {
+  --thumb-x: 11px;
+  background: radial-gradient(circle at var(--thumb-x) 11px, var(--surface) 7px, transparent 7.5px),
+    radial-gradient(circle at var(--thumb-x) 13px, color-mix(in srgb, var(--text) 24%, transparent) 5px, transparent 10px),
+    var(--control-border);
+}
+.form .check input[role="switch"]:checked {
+  --thumb-x: 31px;
+  background-color: var(--accent);
+}
 .check {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-height: 44px;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  cursor: pointer;
 }
-
-.check input {
-  width: 20px;
-  height: 20px;
-}
-
-.button {
-  min-height: 44px;
-  font-size: var(--fs-md);
-  color: var(--text-on-accent);
-  background: var(--accent);
-  border: 0;
-  border-radius: var(--radius-sm);
-}
-
-/* T3.6b: Show password is a pressed button; the help under Keep me signed in. */
-.show {
-  justify-self: start;
-  min-height: 44px;
-  padding: 0 12px;
-  font: inherit;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--text-muted);
-  border-radius: var(--radius-sm);
-}
-.help {
+.help, .alert {
   margin: 0;
+  font-size: var(--fs-help);
+  line-height: var(--lh-help);
   color: var(--text-muted);
 }
-
-.input:focus-visible,
-.check input:focus-visible,
-.show:focus-visible,
-.button:focus-visible {
+.alert {
+  color: var(--danger);
+  border-inline-start: 3px solid var(--danger);
+  background: var(--surface-muted);
+  padding: 10px 12px;
+}
+.button {
+  min-height: 48px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast);
+}
+.button:hover {
+  background: var(--accent-hover);
+}
+.form :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+.show:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 600px) {
+  .main { align-self: start; margin-block: clamp(20px, 8vh, 68px) 0; }
+}
 
-.alert {
-  margin: 0;
-  padding: 12px;
-  border-left: 4px solid var(--danger);
-  background: var(--surface);
+@media (min-width: 701px) and (min-height: 650px) {
+  .shell {
+    padding-block: 16px;
+    grid-template-rows: minmax(66px, 1fr) auto minmax(66px, 1fr);
+  }
+  .header {
+    align-self: start;
+  }
+  .main {
+    position: relative;
+    padding-block: 0;
+  }
+  .wordmark {
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(100% + 22px);
+    margin: 0;
+  }
 }

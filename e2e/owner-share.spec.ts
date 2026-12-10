@@ -157,6 +157,9 @@ test("the owner changes names, time zone and suggested theme on O19, each panel 
   await checkSizes(page, "O19 leave dialog");
   await page.locator("#dialog-act").click();
   await expect(page.locator("#settings-change")).toBeFocused();
-  for (const part of ["Partner C", "Asia/Tokyo", "No suggestion"]) await expect(page.locator("#settings-card")).toContainText(part);
+  await expect(page.locator("#settings-card")).toContainText("No suggestion");
+  await page.locator("#settings-change").click();
+  await expect(page.locator("#settings-label_b")).toHaveValue("Partner C");
+  await expect(page.locator("#settings-timezone")).toHaveValue("Asia/Tokyo");
   expect((await row()).theme).toBeNull();
 });

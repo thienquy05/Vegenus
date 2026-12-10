@@ -276,8 +276,8 @@ test("invalid input sends nothing: one summary, each error on its control, focus
   expect(byId("text-error").textContent).toContain("Use no more than 5,000 characters.");
   // Each summary link names its field, so two "Enter a title" errors are told apart.
   const links = [...host.querySelectorAll("#error-summary a")].map((a) => a.textContent);
-  expect(links[0]).toMatch(/^Title \/ Tiêu đề: /);
-  expect(links[1]).toMatch(/^Text \/ Nội dung chữ: /);
+  expect(links[0]).toMatch(/^Title: /);
+  expect(links[1]).toMatch(/^Text: /);
   // A summary link moves focus to its control.
   await userEvent.click([...host.querySelectorAll("#error-summary a")].find((a) => a.textContent?.includes("5,000"))!);
   expect(document.activeElement).toBe(byId("text"));

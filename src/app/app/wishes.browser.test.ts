@@ -205,7 +205,7 @@ test("Load more says Loading, keeps focus on itself while it stays, and after a 
   mount();
   await expect.poll(() => cards().length).toBe(50);
   await userEvent.click(button("Load more"));
-  await expect.poll(() => region("status")).toBe("Loading… / Đang tải…");
+  await expect.poll(() => region("status")).toBe("Loading…");
   release();
   await expect.poll(() => cards().length).toBe(100);
   expect(document.activeElement).toBe(button("Load more"));
@@ -323,7 +323,6 @@ test("each wish says when consent was given, in the owner's local time", async (
   const local = new Date("2026-11-21T10:05:00Z");
   const time = `${String(local.getHours()).padStart(2, "0")}:05`;
   expect(cards()[0].textContent).toContain(`Consent given 2026-11-${String(local.getDate()).padStart(2, "0")} ${time}`);
-  expect(cards()[0].textContent).toContain(`Đã đồng ý lúc ${time}`);
 });
 
 test.each(["pending", "approved", "rejected"] as const)("Delete in the %s view asks first; Cancel keeps the wish and sends nothing", async (view) => {
@@ -337,7 +336,6 @@ test.each(["pending", "approved", "rejected"] as const)("Delete in the %s view a
   const del = button("Delete", cards()[0]);
   await userEvent.click(del);
   await expect.poll(() => confirmBox()?.textContent ?? "").toContain("Delete this wish for good?");
-  expect(confirmBox()!.textContent).toContain("Xóa vĩnh viễn lời chúc này?");
   await userEvent.click(button("Cancel", confirmBox()!));
   await expect.poll(() => confirmBox()).toBeNull();
   expect(removed()).toEqual([]);

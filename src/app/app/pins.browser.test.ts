@@ -106,10 +106,10 @@ test("Move: occupied slots are disabled, Save waits for a different free slot, t
   expect(document.activeElement).toBe(picker());
   const states = [...picker().options].map((o) => [o.value, o.disabled, o.textContent]);
   expect(states).toEqual([
-    ["0", false, "Slot 1 · Current / Vị trí 1 · Hiện tại"],
-    ["1", true, "Slot 2 · Reserved or occupied / Vị trí 2 · Đã giữ chỗ hoặc đã có ghim"],
-    ["2", true, "Slot 3 · Reserved or occupied / Vị trí 3 · Đã giữ chỗ hoặc đã có ghim"],
-    ["3", false, "Slot 4 · Available / Vị trí 4 · Còn trống"],
+    ["0", false, "Slot 1 · Current"],
+    ["1", true, "Slot 2 · Reserved or occupied"],
+    ["2", true, "Slot 3 · Reserved or occupied"],
+    ["3", false, "Slot 4 · Available"],
   ]);
   expect(button("Save")!.disabled).toBe(true);
   await choose(3);

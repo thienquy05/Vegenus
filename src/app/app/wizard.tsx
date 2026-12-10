@@ -6,6 +6,7 @@ import {
   type Draft, type Drafts, type Page,
 } from "@/lib/setup";
 import { offeredZones, zoneKnown } from "@/lib/zone";
+import { useOwnerLanguage } from "./language";
 import { COPY, type CopyKey } from "./copy";
 import { Announcers, L, LANG_NAMES, LogOut, SectionList, T, useOnline } from "./parts";
 import s from "./owner.module.css";
@@ -52,6 +53,8 @@ const draftOf = (page: Page | null, zone: string): Draft =>
       };
 
 export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncertain = false, onUncertain }: Props) {
+  const uiLang = useOwnerLanguage();
+  const copyIndex = uiLang === "en" ? 0 : 1;
   const router = useRouter();
   const online = useOnline();
   const [zones] = useState(offeredZones);
@@ -343,8 +346,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
   };
 
   const reviewRow = (label: CopyKey, to: number, value: ReactNode) => {
-    const [en, vi] = COPY[label];
-    const [changeEn, changeVi] = COPY["review.change"];
+
     return (
       <div className={s.reviewRow} key={label}>
         <dt>
@@ -354,9 +356,9 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
           {value}
           <button type="button" className={s.change} onClick={() => go(to)}>
             <span className={s.pair}>
-              <span lang="en">{changeEn}</span> / <span lang="vi">{changeVi}</span>
+              <L k="review.change" />
               <span className={s.announcer}>
-                <span lang="en">{` ${en.toLowerCase()}`}</span> / <span lang="vi">{` ${vi.toLowerCase()}`}</span>
+                {` ${COPY[label][copyIndex].toLowerCase()}`}
               </span>
             </span>
           </button>
@@ -419,7 +421,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
           >
             {!known && (
               <option value="" disabled>
-                Choose / Chọn
+                <T k="zone.placeholder" />
               </option>
             )}
             {options.map((zone) => (
@@ -430,10 +432,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
           </select>
           {!known && (
             <p className={s.echo}>
-              <span lang="en">
-                Saved: <bdi>{draft.timezone}</bdi> (not available)
-              </span>{" "}
-              / Đã lưu: <bdi>{draft.timezone}</bdi> (không khả dụng)
+              <T k="zone.savedLabel" vars={{ zone: draft.timezone }} />
             </p>
           )}
           <p id="zone-help" className={s.small}>
@@ -499,7 +498,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
         value.split(/(\{days\})/).map((part, i) => (part === "{days}" ? <span key={i} className={s.chip}>{part}</span> : part));
       return (
         <p className={s.sample} key={key}>
-          <span lang="en">{chip(fill(text.en, nameA_, nameB_))}</span> / {chip(fill(text.vi, nameA_, nameB_))}
+          {chip(fill(text[uiLang], nameA_, nameB_))}
         </p>
       );
     };
@@ -560,7 +559,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
               </button>
             ))}
           </div>
-          <div className={s.radio} role="group" aria-label={`${COPY["preview.language"][0]} / ${COPY["preview.language"][1]}`}>
+          <div className={s.radio} role="group" aria-label={COPY["preview.language"][copyIndex]}>
             {(["en", "vi"] as const).map((lang) => (
               <button
                 key={lang}
@@ -689,7 +688,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
                 </p>
               )}
               <p className={s.counter}>
-                <span lang="en">{`Step ${step} of 5`}</span> / {`Bước ${step}/5`}
+                <T k="setup.stepCount" vars={{ step }} />
               </p>
               <div className={s.steps} aria-hidden="true">
                 {TITLES.map((title, i) => (
@@ -788,7 +787,7 @@ export function Wizard({ page, drafts: initialDrafts, initialStep, onExit, uncer
                 <h2 id="dialog-heading">
                   <T k={dialogKeys.title} />
                 </h2>
-                <button type="button" className={s.secondary} aria-label={`${COPY["shell.close"][0]} / ${COPY["shell.close"][1]}`} onClick={dismiss}>
+                <button type="button" className={s.secondary} aria-label={COPY["shell.close"][copyIndex]} onClick={dismiss}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" width="24" height="24">
                     <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="1.5" />
                   </svg>

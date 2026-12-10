@@ -3,14 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { checkName, THEMES, type Page } from "@/lib/setup";
 import { offeredZones, zoneKnown } from "@/lib/zone";
 import { COPY, type CopyKey } from "./copy";
-import { L, LANG_NAMES, T, post } from "./parts";
+import { L, LANG_NAMES, T, post, useCopy } from "./parts";
+import { observeSettingsPanels } from "./settings-navigation";
 import s from "./owner.module.css";
-// The swatches wear each theme's own tokens (owner UI O19 panel 3).
-import "../../../themes/a_dreamy/tokens.css";
-import "../../../themes/b_cosmic/tokens.css";
-import "../../../themes/c_cozy/tokens.css";
-import "../../../themes/d_elegant/tokens.css";
-
 // O19 Page settings (owner UI "O19 Page settings"; PRD Q115; `.design/settings/CHECKS.md` "Build contract" and focus
 // table): three panels, each saved on its own and live once its save succeeds. A panel's draft holds only the touched
 // fields, each with the saved value it was edited against; Save sends those (T2.8a `/api/owner/settings`). O9's rules
@@ -36,6 +31,10 @@ type State = {
 const FIELDS: Record<PanelId, Field[]> = { names: ["label_a", "label_b", "default_lang"], timezone: ["timezone"], theme: ["theme"] };
 const PANELS = Object.keys(FIELDS) as PanelId[];
 const ALL = PANELS.flatMap((p) => FIELDS[p]);
+const NAV = [
+  ["names", "step.names"], ["timezone", "step.zone"], ["theme", "settings.theme"],
+  ["wording", "review.wording"], ["email", "settings.email"], ["members", "settings.members"],
+] as const;
 const TITLE: Record<PanelId, CopyKey> = { names: "step.names", timezone: "step.zone", theme: "settings.theme" };
 const panelOf = (f: Field) => PANELS.find((p) => FIELDS[p].includes(f))!;
 const READY: Panel = { phase: "ready", note: null, req: null, errors: {} };
@@ -91,6 +90,17 @@ function accept(st: State, page: Page, req: Req | null = null): State {
   return { ...st, snap: page, screen: "ready", edits, panels };
 }
 
+function PanelHelp({ id, label }: { id: string; label: CopyKey }) {
+  const text = useCopy()(label);
+  const firstSentence = text.indexOf(". ") + 1;
+  return (
+    <p id={id} className={s.settingsHelp}>
+      {firstSentence ? text.slice(0, firstSentence) : text}
+      {firstSentence > 0 && <span>{text.slice(firstSentence)}</span>}
+    </p>
+  );
+}
+
 // returnFocus: the control focused once the first read draws (Back from O18, O14 or O15). onWording, onEmail and
 // onMembers open O18, O14 and O15 in this tab.
 export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, onMembers, returnFocus }: { offline: boolean; onBack: (snap: Page | null) => void; onSetup: () => void; onWording: () => void; onEmail: () => void; onMembers: () => void; returnFocus?: string }) {
@@ -102,6 +112,12 @@ export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, onM
   const say = (...groups: CopyKey[][]) => setSaid((old) => ({ groups, n: (old?.n ?? 0) + 1 }));
   const [zones] = useState(offeredZones);
   const heading = useRef<HTMLHeadingElement>(null);
+  const cards = useRef<HTMLDivElement>(null);
+  const [currentPanel, setCurrentPanel] = useState("names-panel");
+  const showPanels = st.screen === "ready" && !!st.snap;
+  useEffect(() => {
+    if (showPanels && cards.current) return observeSettingsPanels(cards.current, setCurrentPanel);
+  }, [showPanels]);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const focusNext = useRef<string[] | null>(null);
   // The last rendered state, for replies that announce what they changed (an updater cannot set other state).
@@ -347,7 +363,7 @@ export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, onM
     const help: CopyKey | null = phase === "readFailed" ? "settings.retryReadHelp" : phase === "conflict" ? (restored(p) ? "settings.reconcileHelp" : "settings.reloadHelp") : null;
     return (
       <>
-        <p id={`${p}-status`} className={note && ["visibility.conflict", "visibility.unconfirmed", "common.readError"].includes(note) ? s.error : s.help}>
+        <p id={`${p}-status`} className={status === "visibility.saved" ? s.saved : note && ["visibility.conflict", "visibility.unconfirmed", "common.readError"].includes(note) ? s.error : s.small}>
           {status && <T k={status} />}
           {isDirty && status !== "visibility.unsaved" && (
             <>
@@ -460,9 +476,9 @@ export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, onM
   const langError = errorOf("default_lang");
 
   return (
-    <div className={`${s.page} ${s.wide}`}>
+    <div className={`${s.page} ${s.settings}`}>
       <header className={s.usageTop}>
-        <button id="settings-back" type="button" className={s.secondary} onClick={() => leave("settings-back")}>
+        <button id="settings-back" type="button" className={s.quiet} onClick={() => leave("settings-back")}>
           <L k="navigation.back" />
         </button>
       </header>
@@ -497,7 +513,7 @@ export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, onM
             <T k="visibility.offline" />
           </p>
         )}
-        <div className={s.usageBody}>
+        <div className={s.settingsPanels}>
           {st.screen === "loading" && (
             <section className={`${s.panel} ${s.wideRow}`} aria-busy="true">
               <p>
@@ -565,173 +581,159 @@ export function SettingsView({ offline, onBack, onSetup, onWording, onEmail, onM
           )}
           {st.screen === "ready" && snap && (
             <>
-              <section id="names-panel" className={s.panel} aria-labelledby="names-heading">
-                <h2 id="names-heading">
-                  <T k="step.names" />
-                </h2>
-                <p className={s.help}>
-                  <T k="settings.namesHelp" />
-                </p>
-                {nameField("label_a")}
-                {nameField("label_b")}
-                <fieldset className={s.fieldset}>
-                  <legend>
-                    <T k="language.label" />
-                  </legend>
-                  <div className={s.radio}>
-                    {(["en", "vi"] as const).map((l) => (
-                      <label key={l}>
-                        <input
-                          id={`settings-lang-${l}`}
-                          type="radio"
-                          name="settings-lang"
-                          checked={lang === l}
-                          aria-disabled={held("names") || undefined}
-                          aria-invalid={(!!langError && lang === l) || undefined}
-                          aria-describedby={langError && lang === l ? "settings-lang-error settings-lang-help" : "settings-lang-help"}
-                          onChange={() => setField("default_lang", l)}
-                        />
-                        {LANG_NAMES[l]}
-                      </label>
-                    ))}
-                  </div>
-                  <p id="settings-lang-help" className={s.small}>
-                    <T k="settings.languageHelp" />
+              <nav className={s.settingsNav} aria-labelledby="settings-title">
+                {NAV.map(([panel, label]) => (
+                  <a key={panel} href={`#${panel}-panel`} aria-current={currentPanel === `${panel}-panel` ? "true" : undefined}>
+                    <T k={label} />
+                  </a>
+                ))}
+              </nav>
+              <div ref={cards} className={s.settingsCards}>
+                <section id="names-panel" tabIndex={-1} className={s.panel} aria-labelledby="names-heading">
+                  <h2 id="names-heading">
+                    <T k="step.names" />
+                  </h2>
+                  <p className={s.help}>
+                    <T k="settings.namesHelp" />
                   </p>
-                  {langError && (
-                    <p id="settings-lang-error" className={s.error}>
-                      <T k={langError} />{" "}
-                      {/* O18 on the refused language, in a new tab so this draft stays (owner UI O19 "Saves"). */}
-                      <a id="settings-wording" className={s.secondary} href={`/app/wording?lang=${lang}`} target="_blank" rel="noopener">
-                        <span className={s.newTab}>
-                          <L k="step.wording" />
-                          <span>
-                            (<T k="settings.wordingTab" />)
+                  {nameField("label_a")}
+                  {nameField("label_b")}
+                  <fieldset className={`${s.fieldset} ${s.languageField}`}>
+                    <legend>
+                      <T k="language.label" />
+                    </legend>
+                    <div className={s.radio}>
+                      {(["en", "vi"] as const).map((l) => (
+                        <label key={l}>
+                          <input
+                            id={`settings-lang-${l}`}
+                            type="radio"
+                            name="settings-lang"
+                            checked={lang === l}
+                            aria-disabled={held("names") || undefined}
+                            aria-invalid={(!!langError && lang === l) || undefined}
+                            aria-describedby={langError && lang === l ? "settings-lang-error settings-lang-help" : "settings-lang-help"}
+                            onChange={() => setField("default_lang", l)}
+                          />
+                          {LANG_NAMES[l]}
+                        </label>
+                      ))}
+                    </div>
+                    <p id="settings-lang-help" className={s.small}>
+                      <T k="settings.languageHelp" />
+                    </p>
+                    {langError && (
+                      <p id="settings-lang-error" className={s.error}>
+                        <T k={langError} />{" "}
+                        {/* O18 on the refused language, in a new tab so this draft stays (owner UI O19 "Saves"). */}
+                        <a id="settings-wording" className={s.secondary} href={`/app/wording?lang=${lang}`} target="_blank" rel="noopener">
+                          <span className={s.newTab}>
+                            <L k="step.wording" />
+                            <span>
+                              (<T k="settings.wordingTab" />)
+                            </span>
                           </span>
-                        </span>
-                      </a>
-                    </p>
-                  )}
-                </fieldset>
-                {saveArea("names")}
-              </section>
-              <section id="timezone-panel" className={s.panel} aria-labelledby="timezone-heading">
-                <h2 id="timezone-heading">
-                  <T k="step.zone" />
-                </h2>
-                <div className={s.field}>
-                  <label htmlFor="settings-timezone">
-                    <T k="zone.label" />
-                  </label>
-                  <select
-                    id="settings-timezone"
-                    className={`${s.input} ${s.zone}`}
-                    value={zoneOk ? zone : ""}
-                    aria-disabled={held("timezone") || undefined}
-                    aria-invalid={!!zoneError}
-                    aria-describedby={[zoneError && "settings-zone-error", savedRejected && "settings-zone-saved", "settings-zone-note"].filter(Boolean).join(" ")}
-                    onChange={(e) => setField("timezone", e.target.value)}
-                  >
-                    {!zoneOk && (
-                      <option value="" disabled>
-                        Choose / Chọn
-                      </option>
+                        </a>
+                      </p>
                     )}
-                    {zoneOptions.map((z) => (
-                      <option key={z} value={z}>
-                        {z}
-                      </option>
-                    ))}
-                  </select>
-                  {savedRejected && (
-                    <p id="settings-zone-saved" className={s.small}>
-                      <T k="zone.savedLabel" vars={{ zone: savedZone }} />
-                    </p>
-                  )}
-                  {zoneError && (
-                    <p id="settings-zone-error" className={s.error}>
-                      <T k={zoneError} />
-                    </p>
-                  )}
-                  <p id="settings-zone-note" className={s.small}>
-                    <T k="settings.zoneNote" />
-                  </p>
-                </div>
-                {saveArea("timezone")}
-              </section>
-              <section id="theme-panel" className={s.panel} aria-labelledby="theme-heading">
-                <fieldset className={`${s.fieldset} ${s.stack}`} aria-describedby="settings-theme-help">
-                  <legend id="theme-heading">
-                    <T k="settings.theme" />
-                  </legend>
-                  <p id="settings-theme-help" className={s.small}>
-                    <T k="settings.themeHelp" />
-                  </p>
-                  <div className={s.swatches}>
-                    {[...THEMES, null].map((theme) => (
-                      <label key={theme ?? "none"} className={s.swatch} data-theme={theme ?? undefined}>
-                        <input
-                          id={`settings-theme-${theme ?? "none"}`}
-                          type="radio"
-                          name="settings-theme"
-                          checked={shown(st, "theme") === theme}
-                          aria-disabled={held("theme") || undefined}
-                          onChange={() => setField("theme", theme)}
-                        />
-                        <L k={themeName(theme)} />
-                      </label>
-                    ))}
+                  </fieldset>
+                  {saveArea("names")}
+                </section>
+                <section id="timezone-panel" tabIndex={-1} className={s.panel} aria-labelledby="timezone-heading">
+                  <h2 id="timezone-heading">
+                    <T k="step.zone" />
+                  </h2>
+                  <div className={s.field}>
+                    <label htmlFor="settings-timezone">
+                      <T k="zone.label" />
+                    </label>
+                    <select
+                      id="settings-timezone"
+                      className={`${s.input} ${s.zone}`}
+                      value={zoneOk ? zone : ""}
+                      aria-disabled={held("timezone") || undefined}
+                      aria-invalid={!!zoneError}
+                      aria-describedby={[zoneError && "settings-zone-error", savedRejected && "settings-zone-saved", "settings-zone-note"].filter(Boolean).join(" ")}
+                      onChange={(e) => setField("timezone", e.target.value)}
+                    >
+                      {!zoneOk && (
+                        <option value="" disabled>
+                          <T k="zone.placeholder" />
+                        </option>
+                      )}
+                      {zoneOptions.map((z) => (
+                        <option key={z} value={z}>
+                          {z}
+                        </option>
+                      ))}
+                    </select>
+                    {savedRejected && (
+                      <p id="settings-zone-saved" className={s.small}>
+                        <T k="zone.savedLabel" vars={{ zone: savedZone }} />
+                      </p>
+                    )}
+                    {zoneError && (
+                      <p id="settings-zone-error" className={s.error}>
+                        <T k={zoneError} />
+                      </p>
+                    )}
+                    <PanelHelp id="settings-zone-note" label="settings.zoneNote" />
                   </div>
-                </fieldset>
-                {saveArea("theme")}
-              </section>
-              <section id="wording-panel" className={s.panel} aria-labelledby="wording-panel-heading">
-                <h2 id="wording-panel-heading">
-                  <T k="review.wording" />
-                </h2>
-                <p id="wording-panel-help" className={s.small}>
-                  <T k="wording.intro" />
-                </p>
-                <button id="settings-wording-open" type="button" className={s.secondary} aria-describedby="wording-panel-help" onClick={() => leave("settings-wording-open", onWording)}>
-                  <L k="review.wording" />
-                </button>
-              </section>
-              <section id="email-panel" className={s.panel} aria-labelledby="email-panel-heading">
-                <h2 id="email-panel-heading">
-                  <T k="settings.email" />
-                </h2>
-                <p id="email-panel-help" className={s.small}>
-                  <T k="settings.emailHelp" />
-                </p>
-                <button
-                  id="settings-email-open"
-                  type="button"
-                  className={s.secondary}
-                  aria-labelledby="settings-email-open email-panel-heading"
-                  aria-describedby="email-panel-help"
-                  onClick={() => leave("settings-email-open", onEmail)}
-                >
-                  <L k="content.open" />
-                </button>
-              </section>
-              <section id="members-panel" className={s.panel} aria-labelledby="members-panel-heading">
-                <h2 id="members-panel-heading">
-                  <T k="settings.members" />
-                </h2>
-                <p id="members-panel-help" className={s.small}>
-                  <T k="settings.membersHelp" />
-                </p>
-                <button
-                  id="settings-members-open"
-                  type="button"
-                  className={s.secondary}
-                  aria-labelledby="settings-members-open members-panel-heading"
-                  aria-describedby="members-panel-help"
-                  onClick={() => leave("settings-members-open", onMembers)}
-                >
-                  <L k="content.open" />
-                </button>
-              </section>
+                  {saveArea("timezone")}
+                </section>
+                <section id="theme-panel" tabIndex={-1} className={s.panel} aria-labelledby="theme-heading">
+                  <fieldset className={`${s.fieldset} ${s.stack}`} aria-describedby="settings-theme-help">
+                    <legend id="theme-heading" className={s.panelLegend}>
+                      <T k="settings.theme" />
+                    </legend>
+                    <div className={s.swatches}>
+                      {[...THEMES, null].map((theme) => (
+                        <label key={theme ?? "none"} className={s.swatch} data-swatch={theme ?? "none"}>
+                          <input
+                            id={`settings-theme-${theme ?? "none"}`}
+                            type="radio"
+                            name="settings-theme"
+                            checked={shown(st, "theme") === theme}
+                            aria-disabled={held("theme") || undefined}
+                            onChange={() => setField("theme", theme)}
+                          />
+                          <L k={themeName(theme)} />
+                        </label>
+                      ))}
+                    </div>
+                    <PanelHelp id="settings-theme-help" label="settings.themeHelp" />
+                  </fieldset>
+                  {saveArea("theme")}
+                </section>
+                <div className={`${s.panel} ${s.settingsLinks}`}>
+                  {([
+                    ["wording", "review.wording", "wording.intro", "review.wording", onWording],
+                    ["email", "settings.email", "settings.emailHelp", "content.open", onEmail],
+                    ["members", "settings.members", "settings.membersHelp", "content.open", onMembers],
+                  ] as const).map(([panel, title, description, action, open]) => {
+                    const id = `${panel}-panel`;
+                    const opener = `settings-${panel}-open`;
+                    return (
+                      <section key={panel} id={id} tabIndex={-1} className={s.settingsRow} aria-labelledby={`${id}-heading`}>
+                        <div>
+                          <h2 id={`${id}-heading`}><T k={title} /></h2>
+                          <p id={`${id}-help`} className={s.small}><T k={description} /></p>
+                        </div>
+                        <button
+                          id={opener}
+                          type="button"
+                          className={s.secondary}
+                          aria-labelledby={action === title ? undefined : `${opener} ${id}-heading`}
+                          aria-describedby={`${id}-help`}
+                          onClick={() => leave(opener, open)}
+                        >
+                          <L k={action} />
+                        </button>
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
             </>
           )}
         </div>

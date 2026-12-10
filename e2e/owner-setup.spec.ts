@@ -346,7 +346,8 @@ test("the wording step's theme preview changes only the preview and saves nothin
   expect((await ownerPage(info.project.name)).theme).toBeNull();
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await page.getByRole("button", { name: /^Next/ }).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s, 0s");
+  // Every transitioned property (colour, background, border, shadow since Q182) stops under reduced motion.
+  expect((await page.getByRole("button", { name: /^Next/ }).evaluate((el) => getComputedStyle(el).transitionDuration)).split(", ").every((d) => d === "0s")).toBe(true);
 });
 
 // The five-step review (Q128): the paths the renumbering moved.
@@ -584,7 +585,8 @@ test("a running save dims the primary button; the phone layout keeps its sizes a
     await route.continue();
   });
   await next(page);
-  await expect(page.getByRole("button", { name: /^Next/ })).toHaveCSS("opacity", "0.55");
+  // Q182: a held save shows the disabled look (muted text on the muted surface) instead of the old 0.55 fade.
+  await expect(page.getByRole("button", { name: /^Next/ })).toHaveCSS("background-color", "rgb(251, 249, 246)");
   release();
   await expect(heading(page, /time zone/)).toBeFocused();
   await page.unroute("**/api/owner/setup");
