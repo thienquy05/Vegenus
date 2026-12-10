@@ -365,7 +365,7 @@ test("the picker stages choices until Use these photos; Esc discards them and re
   expect(host.querySelector("dialog[open]")?.textContent).toContain("Trip");
   expect(box("Beach").checked).toBe(true); // already in the stack
   // The tile label is a flex row: the bilingual name is one item, not a column per language.
-  expect(box("No description yet").labels![0].lastElementChild?.textContent).toBe("No description yet / Chưa có mô tả");
+  expect(box("No description yet").labels![0].textContent).toBe("No description yet");
   expect(text()).toContain("Edit photo descriptions on the memory.");
   await userEvent.click(box("View 4"));
   expect(text()).toContain("2 of 7 photos selected");

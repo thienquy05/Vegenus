@@ -87,7 +87,7 @@ test("E54: a language the owner has not finished is not offered; the default sho
     await expect(page.locator("html")).toHaveAttribute("lang", "vi");
     await page.getByRole("button", { name: "Mở menu" }).click();
     await page.locator("#guest-nav").getByRole("button", { name: "Cài đặt" }).click();
-    const settings = page.getByRole("dialog", { name: "Cài đặt" });
+    const settings = page.getByRole("dialog", { name: "Theo cách của bạn" });
     await expect(settings.getByRole("radio", { name: /English/ })).toBeDisabled();
     await expect(settings.getByRole("radio", { name: "Tiếng Việt" })).toBeChecked();
     await expect(settings.getByRole("group", { name: "Ngôn ngữ" })).toHaveAccessibleDescription("Chủ trang chưa thiết lập tiếng Anh.");

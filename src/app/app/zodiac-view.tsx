@@ -1,4 +1,5 @@
 "use client";
+import { useOwnerLanguage } from "./language";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { checkName } from "@/lib/setup";
 import { canChi, menh } from "@/lib/zodiac/names";
@@ -37,11 +38,6 @@ type Answer = { status: number; body: { zodiac?: Snap; error?: string; reason?: 
 const FIELDS: Field[] = ["label", "date", "place", "time"];
 const NAME_ERROR = { required: "name.required", length: "name.length", characters: "name.characters" } as const;
 const QUIET: (CopyKey | null)[] = [null, "save.busy", "visibility.saved", "zodiac.reloaded", "zodiac.removed"];
-const pair = (en: string, vi: string) => (
-  <>
-    <span lang="en">{en}</span> / {vi}
-  </>
-);
 const placeName = (places: Place[] | null, id: number) => {
   const row = places?.find((r) => r[0] === id);
   return row ? `${row[1]}, ${row[3] && row[3] !== row[1] ? `${row[3]}, ` : ""}${row[2]}` : "";
@@ -72,6 +68,7 @@ function matches(places: Place[] | null, query: string) {
 }
 
 export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: boolean; zone?: string; onBack: () => void; onSetup: () => void }) {
+  const uiLang = useOwnerLanguage();
   const [screen, setScreen] = useState<Screen>(offline ? "error" : "loading");
   const [snap, setSnapState] = useState<Snap | null>(null);
   const [slots, setSlots] = useState<Record<Slot, SlotState> | null>(null);
@@ -288,13 +285,13 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
   const anyDirty = !!snap && !!slots && ([1, 2] as const).some((slot) => dirty(slots[slot].draft, snap.partners[slot - 1]));
   const anyChanged = !!snap?.partners.some((p) => p.changed);
   const waiting = busy || !!slots && (slots[1].busy || slots[2].busy); // a running save or Remove moves a version
-  const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: zone });
+  const when = (iso: string) => new Date(iso).toLocaleString(uiLang === "en" ? "en-GB" : "vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: zone });
 
   const results = (p: Partner) => {
     const sign = SIGNS[p.western_sign!];
     const animal = ANIMALS[p.vn_year! % 12];
     const element = MENH[menh(p.vn_year!)];
-    const signOf = (i: number | null | undefined, missing: CopyKey) => (i === null || i === undefined ? <T k={missing} /> : pair(SIGNS[i].en, SIGNS[i].vi));
+    const signOf = (i: number | null | undefined, missing: CopyKey) => (i === null || i === undefined ? <T k={missing} /> : SIGNS[i][uiLang]);
     const row = (k: CopyKey, value: ReactNode) => (
       <div key={k}>
         <dt>
@@ -306,15 +303,15 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
     return (
       <>
         <dl className={s.stack}>
-          {row("zodiac.sun", <>{pair(sign.en, sign.vi)} · {pair(ELEMENT[sign.element].en, ELEMENT[sign.element].vi)} · {pair(MODALITY[sign.modality].en, MODALITY[sign.modality].vi)}</>)}
+          {row("zodiac.sun", <>{sign[uiLang]} · {ELEMENT[sign.element][uiLang]} · {MODALITY[sign.modality][uiLang]}</>)}
           {row("zodiac.moon", signOf(p.moon_sign, "zodiac.needTime"))}
           {row("zodiac.rising", signOf(p.rising_sign, p.has_time && p.has_place ? "zodiac.polar" : "zodiac.needPlaceTime"))}
           {row("zodiac.year", canChi(p.vn_year!))}
           {row("zodiac.month", canChi(p.vn_month!))}
           {row("zodiac.day", canChi(p.vn_day!))}
           {row("zodiac.hour", p.vn_hour === null || p.vn_hour === undefined ? <T k="zodiac.needTime" /> : canChi(p.vn_hour))}
-          {row("zodiac.animal", pair(animal.en, animal.vi))}
-          {row("zodiac.menh", pair(element.en, element.vi))}
+          {row("zodiac.animal", animal[uiLang])}
+          {row("zodiac.menh", element[uiLang])}
           {p.lunar && row("zodiac.lunar", <>{`${p.lunar.day}/${p.lunar.month}/${p.lunar.year}`}{p.lunar.leap && <> · <T k="zodiac.leap" /></>}</>)}
         </dl>
         {p.hide_animal && (
@@ -327,7 +324,7 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
             <T k="zodiac.sky.title" />
           </h4>
           {p.birth_sky ? (
-            <SkyFacts sky={p.birth_sky} lang="both" fun={<T k="zodiac.fun" />} positions={<T k="zodiac.sky.positions" />} heading="h4" className={s.skyFacts} />
+            <SkyFacts sky={p.birth_sky} lang={uiLang} fun={<T k="zodiac.fun" />} positions={<T k="zodiac.sky.positions" />} heading="h4" className={s.skyFacts} />
           ) : (
             <p className={s.small}>
               <T k="zodiac.sky.legacy" />
@@ -479,7 +476,7 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
         </div>
         <div>
           <div className={s.check}>
-            <input id={id("details")} type="checkbox" checked={d.details} disabled={saving} aria-describedby={id("details-risk")} onChange={(e) => edit(slot, { details: e.target.checked })} />
+            <input id={id("details")} type="checkbox" role="switch" checked={d.details} disabled={saving} aria-describedby={id("details-risk")} onChange={(e) => edit(slot, { details: e.target.checked })} />
             <label htmlFor={id("details")}>
               <T k="zodiac.details" />
             </label>
@@ -489,7 +486,7 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
             <T k={p.birth_sky || p.birth || d.date ? "zodiac.sky.detailsRisk" : "zodiac.detailsRisk"} />
           </p>
           <div className={s.check}>
-            <input id={id("hide")} type="checkbox" checked={d.hide} disabled={saving} onChange={(e) => edit(slot, { hide: e.target.checked })} />
+            <input id={id("hide")} type="checkbox" role="switch" checked={d.hide} disabled={saving} onChange={(e) => edit(slot, { hide: e.target.checked })} />
             <label htmlFor={id("hide")}>
               <T k="zodiac.hideToggle" />
             </label>
@@ -581,8 +578,8 @@ export function ZodiacOwnerView({ offline, zone, onBack, onSetup }: { offline: b
                   aria-describedby="zodiac-system-help zodiac-system-status"
                   onChange={(e) => void chooseSystem(e.target.value as "western" | "vietnamese")}
                 >
-                  <option value="western">Western / Cung Hoàng Đạo</option>
-                  <option value="vietnamese">Vietnamese / Con Giáp</option>
+                  <option value="western"><T k="zodiac.western" /></option>
+                  <option value="vietnamese"><T k="zodiac.vietnamese" /></option>
                 </select>
                 <p id="zodiac-system-help" className={s.small}>
                   <T k="zodiac.firstHelp" />

@@ -36,6 +36,7 @@ export async function proxy(request: NextRequest) {
   const next = () => {
     const headers = new Headers(request.headers);
     headers.set("content-security-policy", csp);
+    headers.set("x-vegenus-owner-ui", owner || pathname === "/login" ? "1" : "0");
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("content-security-policy", csp);
     return response;

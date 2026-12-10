@@ -60,9 +60,9 @@ export function Content({ initialSection, status: arrived = null, onBack, onOpen
         setRows(r.body!.items);
         setAnchors(r.body!.anchors ?? []);
         setLoad("ready");
+        if (conflict) setAlert("content.listConflict");
       });
       if (!conflict) return;
-      setAlert("content.listConflict");
       // The row whose change was refused may be gone now, taking focus with it.
       if (document.activeElement === document.body) heading.current?.focus();
     });

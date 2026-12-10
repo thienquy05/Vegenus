@@ -1,36 +1,33 @@
+"use client";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { SECTIONS } from "@/lib/setup";
 import { COPY, type CopyKey } from "./copy";
 import s from "./owner.module.css";
 import { requestSignal } from "@/lib/ui";
 
-// Inline text: the English part in lang="en", then the Vietnamese (the document is lang="vi"; Q118). vars fill the
-// copy's {name} slots, such as server numbers; a pair fills each language with its own (a date, a nested string).
-// The two page languages by name, each in its own language (O2, O3, O19).
+import { useOwnerLanguage } from "./language";
+
 export const LANG_NAMES: Record<string, ReactNode> = { en: <span lang="en">English</span>, vi: <span lang="vi">Tiếng Việt</span> };
 
 export type Vars = Record<string, string | number | readonly [string, string]>;
-export function T({ k, vars }: { k: CopyKey; vars?: Vars }) {
-  const fill = (text: string, i: 0 | 1) =>
-    vars ? text.replace(/\{(\w+)\}/g, (_, name: string) => { const v = vars[name]; return String(Array.isArray(v) ? v[i] : v); }) : text;
-  const [en, vi] = COPY[k];
-  return (
-    <>
-      <span lang="en">{fill(en, 0)}</span> / {fill(vi, 1)}
-    </>
-  );
+
+export function useCopy() {
+  const index = useOwnerLanguage() === "en" ? 0 : 1;
+  return (key: CopyKey, vars?: Vars) => {
+    const text = COPY[key][index];
+    return vars ? text.replace(/\{(\w+)\}/g, (_, name: string) => {
+      const value = vars[name];
+      return String(Array.isArray(value) ? value[index] : value);
+    }) : text;
+  };
 }
 
-// A button or link label: one wrapper, each language on its own line on phones (design ruling R10).
+export function T({ k, vars }: { k: CopyKey; vars?: Vars }) {
+  return useCopy()(k, vars);
+}
+
 export function L({ k }: { k: CopyKey }) {
-  const [en, vi] = COPY[k];
-  return (
-    <span className={s.pair}>
-      <span lang="en">{en}</span>
-      <span className={s.slash}> / </span>
-      <span lang="vi">{vi}</span>
-    </span>
-  );
+  return <span className={s.pair}><T k={k} /></span>;
 }
 
 // The persistent live regions: they stay in the tree, so a message is announced once when it appears.
@@ -65,7 +62,7 @@ export function SectionList({ sections }: { sections: readonly string[] }) {
 export function LogOut() {
   return (
     <form method="post" action="/api/owner/logout" className={s.logout}>
-      <button type="submit" className={s.secondary}>
+      <button type="submit" className={s.quiet}>
         <L k="dashboard.logout" />
       </button>
     </form>

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import type { Row } from "@/lib/content";
 import { canSave, options, recover, SLOTS, tierSize, type Pin, type SlotOption } from "@/lib/map";
-import { COPY, type CopyKey } from "./copy";
+import type { CopyKey } from "./copy";
 import { L, T, post } from "./parts";
 import s from "./owner.module.css";
 
@@ -16,7 +16,6 @@ const pinOf = (r: Row): Pin => ({ id: r.id, status: r.status, version: r.version
 export const movable = (r: Row) => r.status === "published" && r.map_slot != null;
 export const isFull = (rows: Row[]) => rows.filter((r) => r.map_slot != null).length >= SLOTS;
 // A native option holds plain text only: both languages on one line, as the other O4 pickers do.
-const option = (k: CopyKey, n: number) => `${COPY[k][0]} / ${COPY[k][1]}`.replaceAll("{n}", String(n));
 const OPTION: Record<SlotOption["state"], CopyKey> = {
   current: "together.map.current",
   free: "together.map.free",
@@ -227,7 +226,7 @@ export function MoveDialog({ row, rows, anchors, online, onRows, onSaved, onClos
           >
             {slots.map((o) => (
               <option key={o.slot} value={o.slot} disabled={o.state === "occupied"}>
-                {option(OPTION[o.state], o.slot + 1)}
+                <T k={OPTION[o.state]} vars={{ n: o.slot + 1 }} />
               </option>
             ))}
           </select>

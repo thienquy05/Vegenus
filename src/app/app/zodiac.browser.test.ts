@@ -346,7 +346,6 @@ test("a saved partner shows the sky at birth in 2D, in both languages; the detai
   await expect.poll(() => skyOf(1)).toBeTruthy();
   expect(skyOf(1).textContent).toContain("Sky at birth");
   expect(skyOf(1).textContent).toContain("Moon phase: Waxing crescent.");
-  expect(skyOf(1).textContent).toContain("Pha Mặt Trăng: Trăng lưỡi liềm đầu tháng.");
   expect(skyOf(1).textContent).toContain("These positions are estimated for midday.");
   expect(skyOf(1).querySelectorAll("li")).toHaveLength(9);
   expect(skyOf(1).querySelector("svg[data-moon]")).toBeTruthy();

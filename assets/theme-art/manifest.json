@@ -6,305 +6,150 @@
       "theme": "a_dreamy",
       "use": "painted ground, tall (phone, tablet)",
       "type": "image/webp",
-      "width": 1024,
-      "height": 1536,
-      "bytes": 77810,
-      "sha256": "61426855ded997e6d12b6152386ad0b2493ae4ba4089e6177ae5fa00f7f6d2c0"
+      "width": 941,
+      "height": 1672,
+      "bytes": 113816,
+      "sha256": "6746587409fdaa9d7623e47c9fa6b115efeda20dbd639e9fb4701110b3e0c24c"
     },
     {
       "file": "a_dreamy/ground-wide.webp",
       "theme": "a_dreamy",
       "use": "painted ground, wide (laptop)",
       "type": "image/webp",
-      "width": 1536,
-      "height": 1024,
-      "bytes": 78072,
-      "sha256": "b1ec28ae4f835f44143df2e7157be2e800ac6dfde637973719b1569d9cc6f2bf"
+      "width": 1672,
+      "height": 941,
+      "bytes": 116048,
+      "sha256": "2531f8cbe6db7e9d005d7b375ee1e595e811b945cfb6d5958ae5030e84e3b921"
     },
     {
       "file": "a_dreamy/motif.webp",
       "theme": "a_dreamy",
       "use": "theme motif picture (Home hero, Static and Page)",
       "type": "image/webp",
-      "width": 640,
-      "height": 640,
-      "bytes": 71516,
-      "sha256": "bf04d2f393a1b5745c39147d838de623e8c92b569d502fb6363697c7f7b945c9"
+      "width": 960,
+      "height": 960,
+      "bytes": 197102,
+      "sha256": "d853c628edcd5611f7d085b1836567b882456a2c5d5a8719f73beeb0802012db"
     },
     {
       "file": "a_dreamy/logo.webp",
       "theme": "a_dreamy",
       "use": "corner logo, the menu button",
       "type": "image/webp",
-      "width": 128,
-      "height": 128,
-      "bytes": 5226,
-      "sha256": "c9d01c07aa2faa29872ef59af3de69ce1754b5edcb112089f9d7340ca4b0790e"
+      "width": 256,
+      "height": 256,
+      "bytes": 22638,
+      "sha256": "3b4b077e916d78ef8b6e15309653dffa44ab0b4e27a4e610d1506652b565dbb0"
     },
     {
       "file": "b_cosmic/ground-tall.webp",
       "theme": "b_cosmic",
       "use": "painted ground, tall (phone, tablet)",
       "type": "image/webp",
-      "width": 1024,
-      "height": 1536,
-      "bytes": 134094,
-      "sha256": "7469e52a557a375eb1a3568cae0ffd31043979c560e06f073fe961a20395a024"
+      "width": 941,
+      "height": 1672,
+      "bytes": 118314,
+      "sha256": "c8f149dc9b2febd6127572126a9cc9a088c3e988c9023556283e928a239ab9a1"
     },
     {
       "file": "b_cosmic/ground-wide.webp",
       "theme": "b_cosmic",
       "use": "painted ground, wide (laptop)",
       "type": "image/webp",
-      "width": 1536,
-      "height": 1024,
-      "bytes": 152300,
-      "sha256": "0752d9c20b7b945bcc64f4fdf845a86f5f64267e39820d300f7254ca077b38a8"
+      "width": 1672,
+      "height": 941,
+      "bytes": 168520,
+      "sha256": "594adac2ebab544aac6f7f0be13ec20a74bf6a7efc0846c9b4f7122c13cd89a7"
     },
     {
       "file": "b_cosmic/motif.webp",
       "theme": "b_cosmic",
       "use": "theme motif picture (Home hero, Static and Page)",
       "type": "image/webp",
-      "width": 640,
-      "height": 640,
-      "bytes": 63792,
-      "sha256": "28ff8e847a106938ea074c8aa250f66b78a9935a8e2491098cbf6411c00ba34e"
+      "width": 960,
+      "height": 960,
+      "bytes": 164228,
+      "sha256": "38fa10a6fb53c16565370a15b1d7b6cff3bf8327e4b54625bae6e90f0fc14d96"
     },
     {
       "file": "b_cosmic/logo.webp",
       "theme": "b_cosmic",
       "use": "corner logo, the menu button",
       "type": "image/webp",
-      "width": 128,
-      "height": 128,
-      "bytes": 5426,
-      "sha256": "50162a6f403936199a1a05e7f9a43aa5eb899a376c53284982c006c2308a5449"
+      "width": 256,
+      "height": 256,
+      "bytes": 19154,
+      "sha256": "3c5bcb12294f568656fdf06a38e538df679aaa6f935c898b893937d9e209a6fc"
     },
     {
       "file": "c_cozy/ground-tall.webp",
       "theme": "c_cozy",
       "use": "painted ground, tall (phone, tablet)",
       "type": "image/webp",
-      "width": 1024,
-      "height": 1536,
-      "bytes": 45750,
-      "sha256": "336b59c6151e550eddf7585bb0d0a83c35749c439ecbf054f34da16b3178bc2e"
+      "width": 941,
+      "height": 1672,
+      "bytes": 49508,
+      "sha256": "18d111b08b6342290784003221d52930a8a52a46d8e70cecfa125830314f989e"
     },
     {
       "file": "c_cozy/ground-wide.webp",
       "theme": "c_cozy",
       "use": "painted ground, wide (laptop)",
       "type": "image/webp",
-      "width": 1536,
-      "height": 1024,
-      "bytes": 37618,
-      "sha256": "710df1142f19359d0111db032669a410aaa7aceb6d20d16c6f0fc5226ecdc21a"
+      "width": 1672,
+      "height": 941,
+      "bytes": 56398,
+      "sha256": "1b8a7604cad85c3ff5dc7a7572d7a7790082aa780523f25127a98a4c48173998"
     },
     {
       "file": "c_cozy/motif.webp",
       "theme": "c_cozy",
       "use": "theme motif picture (Home hero, Static and Page)",
       "type": "image/webp",
-      "width": 640,
-      "height": 640,
-      "bytes": 37712,
-      "sha256": "04d6c8ab3d2bbda54d9b162e566e066e5c4802d86fecc73cfd24b9add6c8d039"
+      "width": 960,
+      "height": 960,
+      "bytes": 109772,
+      "sha256": "2212b5e132dd8b1da21f67365c4540d2768f651a88a30542876728f28e781149"
     },
     {
       "file": "c_cozy/logo.webp",
       "theme": "c_cozy",
       "use": "corner logo, the menu button",
       "type": "image/webp",
-      "width": 128,
-      "height": 128,
-      "bytes": 3314,
-      "sha256": "24204249be7f4257d0fb7b6e373da3e0f9f80035a413b769d9ece73e3a4f8b31"
+      "width": 256,
+      "height": 256,
+      "bytes": 12906,
+      "sha256": "97f2e84a58a5775c329a9d6c49ede9d207c9da5c6286373ab4f9745bf1cc85d8"
     },
     {
       "file": "d_elegant/ground-tall.webp",
       "theme": "d_elegant",
       "use": "painted ground, tall (phone, tablet)",
       "type": "image/webp",
-      "width": 1024,
-      "height": 1536,
-      "bytes": 91992,
-      "sha256": "4e6195fb2697ea7afa94a58755e5f30c29a48a5905b80692c42710bd34ca6079"
+      "width": 941,
+      "height": 1672,
+      "bytes": 86062,
+      "sha256": "e415ee035a50e888d5e53aa3338e3772dfdb151ebc1bbd1042f244733b6ae756"
     },
     {
       "file": "d_elegant/ground-wide.webp",
       "theme": "d_elegant",
       "use": "painted ground, wide (laptop)",
       "type": "image/webp",
-      "width": 1536,
-      "height": 1024,
-      "bytes": 72298,
-      "sha256": "9412f2ddc165233d88f3419403e457a75ff4eaa5fb1ab860a239c866e607775e"
+      "width": 1672,
+      "height": 941,
+      "bytes": 64118,
+      "sha256": "3456d663dc311079f2e581561a1893512c269c0bf8a1d7da08869fa621b57de7"
     },
     {
       "file": "d_elegant/motif.webp",
       "theme": "d_elegant",
       "use": "theme motif picture (Home hero, Static and Page)",
       "type": "image/webp",
-      "width": 640,
-      "height": 640,
-      "bytes": 114252,
-      "sha256": "dad169d3d7d10e27c18aee4dcdaefef8c9a0233f78e945284c2f54722aa478a8"
+      "width": 960,
+      "height": 960,
+      "bytes": 247118,
+      "sha256": "67454c87a384295800fda08310b0d39d3312db71cd644c82ffa76cb023056e47"
     }
-  ],
-  "approved_next": {
-    "about": "Q182 repaint (T4.8, PR #125): hashes approved ahead of the images so no commit approves its own image. No file key, so the tree check ignores these; #125 replaces the art list with them and drops this block.",
-    "art": [
-      {
-        "for": "a_dreamy/ground-tall.webp",
-        "theme": "a_dreamy",
-        "use": "painted ground, tall (phone, tablet)",
-        "type": "image/webp",
-        "width": 941,
-        "height": 1672,
-        "bytes": 113816,
-        "sha256": "6746587409fdaa9d7623e47c9fa6b115efeda20dbd639e9fb4701110b3e0c24c"
-      },
-      {
-        "for": "a_dreamy/ground-wide.webp",
-        "theme": "a_dreamy",
-        "use": "painted ground, wide (laptop)",
-        "type": "image/webp",
-        "width": 1672,
-        "height": 941,
-        "bytes": 116048,
-        "sha256": "2531f8cbe6db7e9d005d7b375ee1e595e811b945cfb6d5958ae5030e84e3b921"
-      },
-      {
-        "for": "a_dreamy/motif.webp",
-        "theme": "a_dreamy",
-        "use": "theme motif picture (Home hero, Static and Page)",
-        "type": "image/webp",
-        "width": 960,
-        "height": 960,
-        "bytes": 197102,
-        "sha256": "d853c628edcd5611f7d085b1836567b882456a2c5d5a8719f73beeb0802012db"
-      },
-      {
-        "for": "a_dreamy/logo.webp",
-        "theme": "a_dreamy",
-        "use": "corner logo, the menu button",
-        "type": "image/webp",
-        "width": 256,
-        "height": 256,
-        "bytes": 22638,
-        "sha256": "3b4b077e916d78ef8b6e15309653dffa44ab0b4e27a4e610d1506652b565dbb0"
-      },
-      {
-        "for": "b_cosmic/ground-tall.webp",
-        "theme": "b_cosmic",
-        "use": "painted ground, tall (phone, tablet)",
-        "type": "image/webp",
-        "width": 941,
-        "height": 1672,
-        "bytes": 118314,
-        "sha256": "c8f149dc9b2febd6127572126a9cc9a088c3e988c9023556283e928a239ab9a1"
-      },
-      {
-        "for": "b_cosmic/ground-wide.webp",
-        "theme": "b_cosmic",
-        "use": "painted ground, wide (laptop)",
-        "type": "image/webp",
-        "width": 1672,
-        "height": 941,
-        "bytes": 168520,
-        "sha256": "594adac2ebab544aac6f7f0be13ec20a74bf6a7efc0846c9b4f7122c13cd89a7"
-      },
-      {
-        "for": "b_cosmic/motif.webp",
-        "theme": "b_cosmic",
-        "use": "theme motif picture (Home hero, Static and Page)",
-        "type": "image/webp",
-        "width": 960,
-        "height": 960,
-        "bytes": 164228,
-        "sha256": "38fa10a6fb53c16565370a15b1d7b6cff3bf8327e4b54625bae6e90f0fc14d96"
-      },
-      {
-        "for": "b_cosmic/logo.webp",
-        "theme": "b_cosmic",
-        "use": "corner logo, the menu button",
-        "type": "image/webp",
-        "width": 256,
-        "height": 256,
-        "bytes": 19154,
-        "sha256": "3c5bcb12294f568656fdf06a38e538df679aaa6f935c898b893937d9e209a6fc"
-      },
-      {
-        "for": "c_cozy/ground-tall.webp",
-        "theme": "c_cozy",
-        "use": "painted ground, tall (phone, tablet)",
-        "type": "image/webp",
-        "width": 941,
-        "height": 1672,
-        "bytes": 49508,
-        "sha256": "18d111b08b6342290784003221d52930a8a52a46d8e70cecfa125830314f989e"
-      },
-      {
-        "for": "c_cozy/ground-wide.webp",
-        "theme": "c_cozy",
-        "use": "painted ground, wide (laptop)",
-        "type": "image/webp",
-        "width": 1672,
-        "height": 941,
-        "bytes": 56398,
-        "sha256": "1b8a7604cad85c3ff5dc7a7572d7a7790082aa780523f25127a98a4c48173998"
-      },
-      {
-        "for": "c_cozy/motif.webp",
-        "theme": "c_cozy",
-        "use": "theme motif picture (Home hero, Static and Page)",
-        "type": "image/webp",
-        "width": 960,
-        "height": 960,
-        "bytes": 109772,
-        "sha256": "2212b5e132dd8b1da21f67365c4540d2768f651a88a30542876728f28e781149"
-      },
-      {
-        "for": "c_cozy/logo.webp",
-        "theme": "c_cozy",
-        "use": "corner logo, the menu button",
-        "type": "image/webp",
-        "width": 256,
-        "height": 256,
-        "bytes": 12906,
-        "sha256": "97f2e84a58a5775c329a9d6c49ede9d207c9da5c6286373ab4f9745bf1cc85d8"
-      },
-      {
-        "for": "d_elegant/ground-tall.webp",
-        "theme": "d_elegant",
-        "use": "painted ground, tall (phone, tablet)",
-        "type": "image/webp",
-        "width": 941,
-        "height": 1672,
-        "bytes": 86062,
-        "sha256": "e415ee035a50e888d5e53aa3338e3772dfdb151ebc1bbd1042f244733b6ae756"
-      },
-      {
-        "for": "d_elegant/ground-wide.webp",
-        "theme": "d_elegant",
-        "use": "painted ground, wide (laptop)",
-        "type": "image/webp",
-        "width": 1672,
-        "height": 941,
-        "bytes": 64118,
-        "sha256": "3456d663dc311079f2e581561a1893512c269c0bf8a1d7da08869fa621b57de7"
-      },
-      {
-        "for": "d_elegant/motif.webp",
-        "theme": "d_elegant",
-        "use": "theme motif picture (Home hero, Static and Page)",
-        "type": "image/webp",
-        "width": 960,
-        "height": 960,
-        "bytes": 247118,
-        "sha256": "67454c87a384295800fda08310b0d39d3312db71cd644c82ffa76cb023056e47"
-      }
-    ]
-  }
+  ]
 }

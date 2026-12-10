@@ -10,7 +10,7 @@ test("an owner page failure shows the read-failure state with a Retry that re-fe
   const retry = vi.fn();
   const html = renderToStaticMarkup(createElement(OwnerError, { error: new Error("x"), reset: vi.fn(), retry }));
   expect(html).toContain('role="alert"');
-  expect(html).toContain("Couldn’t load this. Try again. / Chưa tải được. Thử lại.");
+  expect(html).toContain("Couldn’t load this. Try again.");
   expect(html).toContain(`min-height:${MIN_TARGET_PX}px;min-width:${MIN_TARGET_PX}px`);
 
   const button = (OwnerError({ error: new Error("x"), reset: vi.fn(), retry }).props.children as ReactElement[]).find(

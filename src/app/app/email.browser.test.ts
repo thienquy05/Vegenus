@@ -192,7 +192,7 @@ test("ready with mixed history: newest first, the newest 20, the page's zone, ea
   expect(list[0].textContent).toContain("Attempts: 1");
   expect(list[0].querySelector("time")?.getAttribute("datetime")).toBe(HISTORY[0].sent_at);
   expect(list[0].textContent).toContain(usageDate(HISTORY[0].sent_at!, ZONE, "en"));
-  expect(list[0].textContent).toContain(usageDate(HISTORY[0].sent_at!, ZONE, "vi"));
+
   expect(list[1].textContent).toContain("New-wish digest");
   expect(list[1].textContent).toContain("Queued");
   expect(list[1].textContent).toContain(usageDate(HISTORY[1].created_at, ZONE, "en")); // no send time: created
@@ -222,14 +222,14 @@ test("Save sends both settings with the base version while mail is not set up; s
   expect(disabled("email-save")).toBe(true);
   byId("email-save").click();
   release();
-  await expect.poll(() => text("email-save-status")).toContain("Saved / Đã lưu");
+  await expect.poll(() => text("email-save-status")).toBe("Saved");
   expect(to(SAVE).map((c) => c.body)).toEqual([{ reminder_lead_days: 10, digest_enabled: false, notify_subscribers: false, version: 1 }]);
   expect(srv.version).toBe(2);
   expect(text("email-save-status")).not.toContain("Changes not saved");
   expect(disabled("email-save")).toBe(true);
   await focused("email-save");
   await edit("11");
-  expect(text("email-save-status")).not.toContain("Saved /");
+  expect(text("email-save-status")).toMatch(/^Changes not saved/);
   expect(text("email-save-status")).toContain("Saved values: 10 days before · Digest off");
 });
 
@@ -260,7 +260,7 @@ test("a Save answer draws the whole snapshot (readiness, quota, history) and kee
   const after = { ...readEmail().body.email, ready: false, reminder_lead_days: 12, version: 2, sent_today: 5, sends: [{ template: "reminder", status: "failed", attempts: 2, created_at: iso(DAY + 9_000_000), sent_at: null }] };
   answer(SAVE, { status: 200, body: { email: after } });
   await userEvent.click(byId("email-save"));
-  await expect.poll(() => text("email-save-status")).toContain("Saved / Đã lưu");
+  await expect.poll(() => text("email-save-status")).toBe("Saved");
   await focused("email-save");
   expect(text("email-readiness")).toContain("Email isn’t set up yet.");
   expect(described("email-test")).toContain("Send test is unavailable until email is set up.");
@@ -363,7 +363,7 @@ test("a generic 400 says check your choices; a lost reply whose save committed i
   await expect.poll(() => text("email-save-status")).toContain("We couldn’t confirm the save.");
   expect(srv.version).toBe(2); // it committed
   await userEvent.click(byId("email-save"));
-  await expect.poll(() => text("email-save-status")).toContain("Saved / Đã lưu");
+  await expect.poll(() => text("email-save-status")).toBe("Saved");
   expect(to(SAVE).map((c) => c.body.version)).toEqual([1, 1, 1]);
   expect(value("email-lead")).toBe("9");
   await edit("8");
@@ -617,15 +617,15 @@ test("O14 subscribers: the switch beside the digest inside the one Save, the act
   expect(box.checked).toBe(false);
   expect(box.closest("form")!.id).toBe("email-preferences");
   expect(byId("email-digest").compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(text("email-notify-label")).toBe("Notify subscribers about new memories / Thông báo cho người đăng ký khi có kỷ niệm mới");
-  expect(text("email-priority")).toBe("Owner emails go first when there’s little room left in the daily limit. / Khi hạn mức gửi trong ngày sắp hết, email của chủ trang được ưu tiên.");
+  expect(text("email-notify-label")).toBe("Notify subscribers about new memories");
+  expect(text("email-priority")).toBe("Owner emails go first when there’s little room left in the daily limit.");
   expect(text("email-active")).toBe("3/50");
-  expect(text("email-last-digest")).toBe("Never / Chưa từng gửi");
+  expect(text("email-last-digest")).toBe("Never");
   expect(byId("email-subscribers").closest("#email-history")).toBeNull(); // apart from the owner's send history
   await userEvent.click(box);
   expect(text("email-save-status")).toContain("Changes not saved");
   await userEvent.click(byId("email-save"));
-  await expect.poll(() => text("email-save-status")).toContain("Saved");
+  await expect.poll(() => text("email-save-status")).toBe("Saved");
   expect(to(SAVE)[0].body).toEqual({ reminder_lead_days: 7, digest_enabled: true, notify_subscribers: true, version: 1 });
   expect(byId<HTMLInputElement>("email-notify").checked).toBe(true);
 });
@@ -635,8 +635,8 @@ test("O14 subscribers while mail is not set up: the switch is disabled with its 
   await ready();
   const box = byId<HTMLInputElement>("email-notify");
   expect([box.checked, box.disabled]).toEqual([true, true]);
-  expect(described("email-notify")).toContain("Updates are paused until email is set up. / Tạm dừng gửi tin cập nhật cho đến khi email được thiết lập.");
-  expect(text("email-last-digest")).toBe(`${usageDate(iso(DAY), ZONE, "en")} / ${usageDate(iso(DAY), ZONE, "vi")}`);
+  expect(described("email-notify")).toContain("Updates are paused until email is set up.");
+  expect(text("email-last-digest")).toBe(`${usageDate(iso(DAY), ZONE, "en")}`);
   await edit("9");
   await userEvent.click(byId("email-save"));
   await expect.poll(() => to(SAVE)).toHaveLength(1);
@@ -662,7 +662,7 @@ test("O14 Save and conflict Reload adopt the server's subscribers snapshot; the 
   await userEvent.click(byId("email-reload"));
   await expect.poll(() => text("email-active")).toBe("1/50");
   expect(byId<HTMLInputElement>("email-notify").checked).toBe(false);
-  expect(text("email-last-digest")).toBe("Never / Chưa từng gửi");
+  expect(text("email-last-digest")).toBe("Never");
   answer(SAVE, { status: 200, body: { email: { ...readEmail().body.email, version: 8, subscribers: { notify: true, active: 1, cap: 50, last_digest_at: null } } } });
   await userEvent.click(byId("email-notify"));
   await userEvent.click(byId("email-save"));

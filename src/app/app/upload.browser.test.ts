@@ -191,11 +191,11 @@ test("a photo goes from Waiting to Saved through the server, each stage announce
   await expect.poll(() => text()).toContain("615 MB of 900 MB used");
   expect(text()).toContain("All files are confirmed. Return to the item to continue editing.");
   expect(spoken.filter((s) => s.includes("photo-01.jpg"))).toEqual([
-    "photo-01.jpg: Preparing photo… / Đang chuẩn bị ảnh…",
-    "photo-01.jpg: Photo prepared / Đã chuẩn bị ảnh",
-    "photo-01.jpg: Uploading / Đang tải lên",
-    "photo-01.jpg: Confirming with the server… / Đang xác nhận với máy chủ…",
-    "photo-01.jpg: Saved / Đã lưu",
+    "photo-01.jpg: Preparing photo…",
+    "photo-01.jpg: Photo prepared",
+    "photo-01.jpg: Uploading",
+    "photo-01.jpg: Confirming with the server…",
+    "photo-01.jpg: Saved",
   ]);
   expect(spoken.some((s) => s.includes("%"))).toBe(false);
 });

@@ -17,7 +17,7 @@
 | Wishes G5 | 7 | Generated 2026-10-26 (Codex lead design); Codex review done, most findings fixed, canvas version 95; owner review pending | §7 below |
 | Leave a wish G6/G7 | 8 | Same, with the daily-limit notice (page 14) and example wording | §8 below |
 | Settings G8 | 9 | Same, plus the language-not-set-up state; Claude's Playwright check of 72 boards found no page errors | §9 below |
-| Owner area | 10 | Rebuilt; plain look (Q56). O18 Wording built at three sizes (canvas version 93-95, rendered check and some slots still open: editable wording §6); O16 boards on canvas page 15 "Account and invites" (phone, tablet, laptop), approved by the owner 2026-10-28 | [owner UI](vegenus_owner_ui.md) |
+| Owner area | 10 | Rebuilt; one fixed look (Q56), refreshed to ivory/plum with one language at a time (Q182, 2026-12-09). O18 Wording built at three sizes (canvas version 93-95, rendered check and some slots still open: editable wording §6); O16 boards on canvas page 15 "Account and invites" (phone, tablet, laptop), approved by the owner 2026-10-28 | [owner UI](vegenus_owner_ui.md) |
 | Nav icons | 11 | Approved 2026-10-23 | [theme system §2](vegenus_theme_system.md) |
 | Logo | 12 | Approved emblem; canvas page updated 2026-10-26 | [assets/logo](../../assets/logo/README.md); PRD Q60 |
 | Decisions | 13 | Built, checked in Playwright and **answered by the owner 2026-10-26** (Q71-Q74); page 14 "Daily limit notice" boards (12) built for Q75 | PRD §12 |
@@ -62,7 +62,7 @@ These specifications inherit approved Home backgrounds, Zodiac’s full night sk
 - **Q68:** while any overlay is open, the menu button is hidden and unfocusable. Background is inert; Escape and a visible ≥44 px Close control work; focus returns to the invoker.
 - **Type:** existing theme fonts and tokens; 16 px minimum inputs/body, 1.5 body line height. Titles use the shared scale and expand naturally for Vietnamese marks.
 - **Targets:** ≥44 × 44 px, 8 px minimum separation; 48 px primary buttons; menu remains 56 px.
-- **Reflow:** 16/24/32 px phone/tablet/laptop gutters unless a narrower centered form applies. At 320 px or 200% text, use one column, wrapped actions and natural vertical scrolling. Never require horizontal page scrolling.
+- **Reflow:** 16/24/32 px phone/tablet/laptop gutters unless a narrower centered form applies. At 320 px or 200% text, use one column, wrapped actions and natural vertical scrolling. Never require horizontal page scrolling. **Wide screens (Q182, 2026-12-09):** above 1600 px the laptop composition scales with the viewport instead of staying a 1440 px island (Home: the whole HomeLap composition × up to 1.6 at 2560 px, centred in the first screen; Memories: a year rail and more columns); 1440 px stays as on the boards. Owner area: one language with an EN/VI switch and the calm plum look ([owner UI](vegenus_owner_ui.md)).
 - **Content:** long names and URLs wrap; no essential message truncation. Decorative cards may grow. Reading order follows visual order.
 - **Guest preview:** owner/partner can select A–D in a scoped preview. The neutral owner shell remains unchanged. Label “Guest preview / Xem như khách”; previews cannot submit wishes or modify public state.
 

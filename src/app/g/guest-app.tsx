@@ -11,6 +11,7 @@ import { chooseMode, hasWebgl2, msOf, token, type Mode } from "./mode";
 import { Scene } from "./motif";
 import { AlbumView, baseOf, HomeView, ListView, useOnline } from "./views";
 import { ZodiacView } from "./zodiac";
+import { routeFrames, routeSnapshot } from "./route-motion";
 import { LOGO_ART } from "./theme-art";
 import s from "./guest.module.css";
 import "../../../themes/a_dreamy/tokens.css";
@@ -182,8 +183,8 @@ const poseOf = (li: Element): Pose => {
 // The fan items on the menu's interval (§3), each from `from` to its place, or folded back to the button as the card
 // returns; a change mid-way starts from where the items are drawn, so it reverses. A fresh open brings them out in the
 // middle of the card's step-back.
-function moveFan(items: HTMLElement[], from: Pose[], fold: boolean, fresh = false) {
-  const duration = msOf("--dur-menu");
+function moveFan(items: HTMLElement[], from: Pose[], fold: boolean, fresh = false, interval = "--dur-menu") {
+  const duration = msOf(interval);
   const easing = token("--ease-route") || "ease-out";
   return items.map((li, i) => {
     li.getAnimations().forEach((a) => a.cancel());
@@ -228,6 +229,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [placed, setPlaced] = useState(false);
   const [folding, setFolding] = useState(false);
   const [routing, setRouting] = useState(0);
+  const routeNumber = useRef(0);
+  const outgoing = useRef<HTMLDivElement>(null);
   const fade = useRef<Animation | null>(null);
   const trip = useRef<Trip>({ stops: 2, from: null });
   const effect = useRef<Animation | null>(null); // the relay (Q70) running
@@ -398,11 +401,11 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   }, [remembered, base]);
 
   // An open fan folds back (inert, hidden from assistive technology) and goes when folded; Static and the list go at once.
-  const closeMenu = useCallback((refocus: boolean) => {
+  const closeMenu = useCallback((refocus: boolean, route = false) => {
     const fan = nav.current;
     if (fan && !fan.inert && fan.className === s.fan && document.documentElement.dataset.mode === "page") {
       const items = [...fan.querySelectorAll("li")];
-      const moves = moveFan(items, items.map(poseOf), true);
+      const moves = moveFan(items, items.map(poseOf), true, false, route ? "--dur-route" : "--dur-menu");
       setFolding(true);
       Promise.all(moves.map((a) => a.finished)).then(() => setFolding(false), () => {}); // a reopen cancels the fold
     }
@@ -473,7 +476,15 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     const moving = next !== section || detail !== null;
     returnTo.current = null;
     setRestore(null);
-    closeMenu(false);
+    const animate = moving && mode === "page";
+    const main = shell.current?.querySelector("main");
+    if (animate && main && outgoing.current) {
+      const snapshot = routeSnapshot(main);
+      snapshot.style.marginTop = `${-scrollY}px`;
+      outgoing.current.replaceChildren(snapshot);
+    }
+    closeMenu(false, animate);
+    if (moving) window.scrollTo({ top: 0, behavior: "instant" });
     focusHeading.current = true;
     setSection(next);
     setDetail(null);
@@ -487,7 +498,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       const order = BUILT.filter((x) => summary.sections.includes(x));
       const [a, b] = [order.indexOf(section), order.indexOf(next)];
       trip.current = { stops: a < 0 || b < 0 ? 2 : Math.max(2, Math.abs(a - b) + 1), from: anchorOf() };
-      setRouting((n) => n + 1);
+      setRouting(++routeNumber.current);
     }
   };
   // G3 from a memory card: its own address (not in a visit run from memory); the album focuses its heading once read.
@@ -522,20 +533,20 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     if (!focusHeading.current) return;
     focusHeading.current = false;
     quiet.current = true;
-    document.querySelector<HTMLElement>("main h1")?.focus();
+    shell.current?.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
     quiet.current = false;
   }, [visits]);
 
   // The route interval (guest motion §3, §7): the route, history and focus have already changed; the destination's
-  // content fades in from 20 % of `--dur-route` while the card expands, then stays still. A new choice restarts it from
-  // the content's current opacity (latest destination wins); a tap, a key, focus moved by the guest, a hidden tab or Back
-  // settles it at once. Nothing waits for it: route, history and focus have already changed.
+  // content fades in from 20 % of `--dur-route` while the card expands. The inert outgoing content overlaps it until
+  // 35 %. A tap, a key, focus moved by the guest, a hidden tab or Back settles the interval at once.
   useLayoutEffect(() => {
     const main = shell.current?.querySelector("main");
     if (!routing || !main) return;
-    // A new choice brings new content, so it fades in from the start; the tap or key that made it has already settled
-    // the interval before (latest destination wins).
-    const start = { opacity: "0", transform: `translateY(${token("--motion-enter-distance") || "0px"})` };
+    const { exit, enter } = routeFrames(token("--motion-enter-distance") || "0px", token("--ease-route") || "ease-out");
+    const snapshot = outgoing.current?.firstElementChild;
+    const duration = msOf("--dur-route");
+    const leaving = snapshot?.animate(exit, { duration, fill: "forwards" });
     fade.current?.cancel();
     // The Q70 transition ends where the destination will rest, measured before the content's entrance offset: the
     // card's own return is seeked to its end and back in this task (a seek, not finish(), which would end the CSS
@@ -546,24 +557,28 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     returning.forEach((a) => (a.currentTime = Number(a.effect?.getComputedTiming().endTime ?? 0)));
     const to = anchorOf();
     returning.forEach((a, i) => (a.currentTime = was[i] ?? 0));
-    const run = main.animate([start, { ...start, offset: 0.2 }, { opacity: "1", transform: "none" }], { duration: msOf("--dur-route"), easing: token("--ease-route") || "ease-out" });
+    const run = main.animate(enter, { duration });
     fade.current = run;
     const decor = shell.current?.querySelector<HTMLElement>('[data-fx="relay"]');
-    const fx = decor ? runRelay(decor, trip.current, to) : null;
+    const fx = decor && shell.current?.dataset.surface !== "night" ? runRelay(decor, trip.current, to) : null;
     effect.current = fx;
     // The interval lasts until the content and the transition have both arrived (a far rail outlasts the route), so
     // the settle listeners and the resting stage stay for the whole of it.
     Promise.all([run.finished, fx?.finished]).then(() => {
       if (fade.current !== run) return;
       fade.current = null;
+      snapshot?.remove();
       setRouting(0);
     }, () => {});
     // Settling ends the card's own return and the fan's fold too, so the live Views never come back over a moving card.
     const settle = () => {
       run.finish();
+      leaving?.finish();
+      snapshot?.remove();
       effect.current?.finish();
       main.parentElement?.getAnimations().forEach((a) => a.finish());
       nav.current?.getAnimations({ subtree: true }).forEach((a) => a.finish());
+      shell.current?.querySelector("[data-night-ground]")?.getAnimations().forEach((a) => a.finish());
     };
     const focused = () => !quiet.current && settle();
     const hidden = () => document.hidden && settle();
@@ -575,6 +590,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       for (const name of events) removeEventListener(name, settle, { capture: true });
       removeEventListener("focusin", focused, { capture: true });
       document.removeEventListener("visibilitychange", hidden);
+      snapshot?.remove();
     };
   }, [routing]);
 
@@ -740,6 +756,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         <i />
         <b data-fx="relay" />
       </div>
+      <div className={s.nightGround} data-night-ground="" aria-hidden="true" />
       {mode === "page" && (
         <NoScene onFail={downgrade}>
           <Stage eventSource={shell} onFail={downgrade} />
@@ -765,7 +782,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         <Fab theme={theme} />
       </button>
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
-      <div className={s.page} data-open={(menuOpen && placed && !listMode) || undefined} data-routing={routing > 0 || undefined} inert={menuOpen || undefined}>
+      <div className={s.page} data-open={(menuOpen && placed && !listMode) || undefined} data-routing={routing > 0 || undefined} data-card-folding={folding || undefined} inert={menuOpen || undefined}>
         <Scene.Provider value={{ theme, mode }}>
         <main className={s.main}>
           {saying && (
@@ -815,19 +832,31 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           )}
         </main>
         </Scene.Provider>
+        <div ref={outgoing} className={s.outgoing} aria-hidden="true" />
       </div>
-      <dialog ref={dialog} className={s.sheet} aria-labelledby="settings-title" onClose={() => { setSettingsOpen(false); setSettingsIntro(null); }}>
+      <dialog
+        ref={dialog}
+        className={`${s.sheet} ${s.settings}`}
+        aria-labelledby="settings-title"
+        onClose={(event) => {
+          // A queued native close event can arrive after the account sheet has restored Settings.
+          if (event.currentTarget.open) return;
+          setSettingsOpen(false);
+          setSettingsIntro(null);
+        }}
+      >
         <div className={s.sheetHead}>
-          <h2 id="settings-title">{t("nav.settings")}</h2>
-          <button type="button" className={s.secondary} onClick={() => setSettingsOpen(false)}>
-            {t("settings.close")}
-          </button>
+          <div>
+            <p className={s.settingsBrand}>{t("brand")}</p>
+            <h2 id="settings-title">{t("settings.title")}</h2>
+          </div>
+          <button type="button" className={`${s.secondary} ${s.closeGlyph}`} aria-label={t("settings.close")} onClick={() => setSettingsOpen(false)} />
         </div>
         <Signature family="settings" intro={settingsIntro} onIntro={() => markPlayed("settings")} />
         {/* A language whose wording is not all published is shown disabled, with the notice (E54). */}
         <fieldset className={`${s.group} ${s.segmented}`} aria-describedby={summary.languages_ready.length < 2 ? "lang-notice" : undefined}>
           <legend>{t("settings.language")}</legend>
-          {(["en", "vi"] as const).map((l) => {
+          {(["vi", "en"] as const).map((l) => {
             const off = !summary.languages_ready.includes(l);
             return (
               <label key={l} className={s.row}>
@@ -861,19 +890,18 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             </p>
           )}
         </fieldset>
-        <div className={s.group}>
+        <fieldset className={s.group}>
+          <legend>{t("settings.motion")}</legend>
           <label className={s.row}>
-            <input id="reduce-motion" className={s.switch} type="checkbox" checked={reduce} onChange={(event) => change({ motion: event.target.checked ? "reduce" : "full" })} />
-            <span>{t("settings.motion")}</span>
+            <input aria-label={t("settings.motion")} id="reduce-motion" className={s.switch} type="checkbox" checked={reduce} onChange={(event) => change({ motion: event.target.checked ? "reduce" : "full" })} />
+            <span>{t(prefs.motion ? "settings.motion" : "settings.usingDevice")}</span>
           </label>
           {prefs.motion ? (
             <button type="button" className={s.secondary} onClick={() => change({ motion: undefined })}>
               {t("settings.useDevice")}
             </button>
-          ) : (
-            <p className={s.small}>{t("settings.usingDevice")}</p>
-          )}
-        </div>
+          ) : null}
+        </fieldset>
         {/* Guest motion §10.1.4: kept while Static or Reduce motion stops the intros from playing. */}
         <fieldset className={`${s.group} ${s.segmented}`}>
           <legend>{t("settings.intro")}</legend>
@@ -883,6 +911,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               <span>{t(v === "always" ? "settings.introAlways" : v === "first" ? "settings.introFirst" : "settings.introOff")}</span>
             </label>
           ))}
+          <p className={s.small}>{t("settings.introHelp")}</p>
         </fieldset>
         <fieldset className={`${s.group} ${s.segmented}`}>
           <legend>{t("settings.corner")}</legend>
@@ -892,6 +921,9 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               <span>{t(c === "left" ? "settings.left" : "settings.right")}</span>
             </label>
           ))}
+          <span className={s.cornerPreview} data-corner={corner} aria-hidden="true">
+            <span>{icon("home")}</span>
+          </span>
         </fieldset>
         {/* G20 (T3.6b): the Account group, with G26's updates row for anyone not signed in (T3.7). */}
         <section className={s.group} id="g8-account-group" aria-labelledby="g8-account-title">
@@ -925,7 +957,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             {g8Status ? t(g8Status) : ""}
           </p>
         </section>
-        <p className={s.small} role="status">
+        <p className={`${s.small} ${s.settingsSaved}`} role="status">
           {t(stored ? "settings.saved" : "settings.visitOnly")}
         </p>
       </dialog>

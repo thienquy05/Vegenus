@@ -1,4 +1,5 @@
 "use client";
+import { useOwnerLanguage } from "./language";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usageDate } from "@/lib/usage";
 import type { CopyKey } from "./copy";
@@ -70,13 +71,10 @@ export const blockedBy = (status: number, body: { error?: string } | null) =>
   status === 401 ? "401" : status === 403 ? "403" : status === 409 && body?.error === "setup_not_finished" ? "setup" : null;
 export const ids = (...list: (string | null | false | undefined)[]) => list.filter(Boolean).join(" ") || undefined;
 
-// A time in the page's zone, in both languages (the owner area's convention, as O14's sends).
+// A time in the page's zone, in the owner interface language.
 export function When({ iso, zone }: { iso: string; zone: string }) {
-  return (
-    <time dateTime={iso}>
-      <span lang="en">{usageDate(iso, zone, "en")}</span> / {usageDate(iso, zone, "vi")}
-    </time>
-  );
+  const lang = useOwnerLanguage();
+  return <time dateTime={iso}>{usageDate(iso, zone, lang)}</time>;
 }
 
 // The usage block both screens show right after their heading: the server's used/cap, the cap reason and, while email

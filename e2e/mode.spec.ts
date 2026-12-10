@@ -45,7 +45,7 @@ async function guest(browser: Browser, userAgent: string, webgl: boolean, reduce
 async function settings(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.locator("#guest-nav").getByRole("button", { name: "Settings" }).click();
-  return page.getByRole("dialog", { name: "Settings" });
+  return page.getByRole("dialog", { name: "Make yourself at home" });
 }
 
 for (const ua of IN_APP) {

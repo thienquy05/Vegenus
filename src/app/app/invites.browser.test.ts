@@ -159,11 +159,10 @@ test("the list: the shared count and email notice in O15's place, each code's st
   expect(text("invites-name-" + uuid(1))).toContain("[LABEL_1]");
   expect(text("invites-name-" + uuid(2))).toContain("No label");
   const states = [1, 2, 3, 4, 5, 6].map((n) => text(`invites-state-${uuid(n)}`));
-  expect(states.map((s) => s.split(" / ")[0])).toEqual(["Open", "Reserved", "Redeemed", "Redeemed", "Revoked", "Expired"]);
-  expect(states[5]).toContain("Đã hết hạn");
+  expect(states).toEqual(["Open", "Reserved", "Redeemed", "Redeemed", "Revoked", "Expired"]);
   const row = (n: number) => text(`invites-row-${uuid(n)}`);
   expect(row(1)).toContain(usageDate(at(-1), ZONE, "en"));
-  expect(row(1)).toContain("None / Không hết hạn");
+  expect(row(1)).toContain("None");
   expect(row(2)).toContain(usageDate(at(7 * 1440), ZONE, "en"));
   expect(row(2)).toContain(usageDate(at(30), ZONE, "en"));
   for (const n of [1, 2]) expect(has(`invites-revoke-${uuid(n)}`), `revoke ${n}`).toBe(true);

@@ -8,7 +8,7 @@ import { Content } from "./content";
 import type { CopyKey } from "./copy";
 import { HomeEditor } from "./home";
 import { Item } from "./item";
-import { Announcers, L, LANG_NAMES, LogOut, SectionList, T, post, useOnline } from "./parts";
+import { Announcers, L, SectionList, T, post, useOnline } from "./parts";
 import { Upload } from "./upload";
 import { ShareCard, ShareView } from "./share";
 import { VisibilityView } from "./visibility";
@@ -263,38 +263,9 @@ export function Dashboard({ state, page, offline, onSetup, onRetry, onContent, s
                     <T k="common.lastKnown" />
                   </p>
                 )}
-                <dl className={s.stack}>
-                  <div>
-                    <dt>
-                      <T k="review.names" />
-                    </dt>
-                    <dd>
-                      <bdi>{page.label_a}</bdi> &amp; <bdi>{page.label_b}</bdi>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <T k="language.label" />
-                    </dt>
-                    <dd>{LANG_NAMES[page.default_lang]}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <T k="zone.label" />
-                    </dt>
-                    <dd>
-                      <bdi>{page.timezone}</bdi>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <T k="settings.theme" />
-                    </dt>
-                    <dd>
-                      <T k={page.theme ? (`theme.${page.theme}` as CopyKey) : "settings.none"} />
-                    </dd>
-                  </div>
-                </dl>
+                <p className={s.small}>
+                  <T k={page.theme ? (`theme.${page.theme}` as CopyKey) : "settings.none"} />
+                </p>
                 <button
                   id="settings-change"
                   type="button"
@@ -328,7 +299,6 @@ export function Dashboard({ state, page, offline, onSetup, onRetry, onContent, s
             {usageCard}
           </div>
         )}
-        <LogOut />
       </main>
     </div>
   );
@@ -364,24 +334,12 @@ function HomeCard({ home, now, offline, onHome, onRetry }: { home: HomeRead; now
       )}
       {ready !== undefined && (
         <>
-          <p className={s.badge}>
-            <T k={CARD_STATUS[cardState(ready)]} />
+          <p className={s.cardStatus}>
+            <span className={s.badge}><T k={CARD_STATUS[cardState(ready)]} /></span>
+            {start?.kind === "none" && <T k="home.noDate" />}
+            {start?.kind === "future" && <T k="home.future" vars={{ date: start.date }} />}
+            {start?.kind === "day" && <T k={start.utc ? "home.dayUtc" : "home.day"} vars={{ days: start.days }} />}
           </p>
-          {start?.kind === "none" && (
-            <p>
-              <T k="home.noDate" />
-            </p>
-          )}
-          {start?.kind === "future" && (
-            <p>
-              <T k="home.future" vars={{ date: start.date }} />
-            </p>
-          )}
-          {start?.kind === "day" && (
-            <p>
-              <T k={start.utc ? "home.dayUtc" : "home.day"} vars={{ days: start.days }} />
-            </p>
-          )}
           <button id="home-action" type="button" className={s.secondary} disabled={offline} aria-describedby={reason} onClick={onHome}>
             <L k={ready ? "home.edit" : "home.setup"} />
           </button>

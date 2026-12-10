@@ -28,6 +28,7 @@ async function start(page: Page, project: keyof typeof PAGES) {
 }
 
 test("the owner creates the guest link on O8, sees it once with its QR, and the link opens the page", async ({ page, browser }, info) => {
+  test.slow(); // layout checks at four sizes per state: past 30 s on a CI WebKit runner (PR #125), the default limit
   const id = await start(page, info.project.name as keyof typeof PAGES);
   const blocked: string[] = [];
   page.on("console", (message) => message.text().includes("Content Security Policy") && blocked.push(message.text()));
@@ -129,6 +130,7 @@ test("the owner changes sections and visibility on O9, each panel saved on its o
 
 // O19 Page settings (owner UI "O19 Page settings"; PRD Q115): each panel saved on its own, O2's card shows the result.
 test("the owner changes names, time zone and suggested theme on O19, each panel saved on its own", async ({ page }, info) => {
+  test.slow(); // layout checks at four sizes per state: past 30 s on a CI WebKit runner (PR #125), the default limit
   const id = await start(page, info.project.name as keyof typeof PAGES);
   const row = async () => (await sql`select label_a, label_b, timezone, theme from public.pages where id = ${id}`)[0];
   await page.locator("#settings-change").click();
@@ -157,6 +159,9 @@ test("the owner changes names, time zone and suggested theme on O19, each panel 
   await checkSizes(page, "O19 leave dialog");
   await page.locator("#dialog-act").click();
   await expect(page.locator("#settings-change")).toBeFocused();
-  for (const part of ["Partner C", "Asia/Tokyo", "No suggestion"]) await expect(page.locator("#settings-card")).toContainText(part);
+  await expect(page.locator("#settings-card")).toContainText("No suggestion");
+  await page.locator("#settings-change").click();
+  await expect(page.locator("#settings-label_b")).toHaveValue("Partner C");
+  await expect(page.locator("#settings-timezone")).toHaveValue("Asia/Tokyo");
   expect((await row()).theme).toBeNull();
 });

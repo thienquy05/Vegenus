@@ -28,14 +28,14 @@ test("O1: Keep me signed in is unticked, described by its help, between the pass
   await expect.poll(() => keep()).toBeTruthy();
   expect(keep().type).toBe("checkbox");
   expect(keep().checked).toBe(false);
-  expect(keep().closest("label")?.textContent).toBe("Keep me signed in / Duy trì đăng nhập");
+  expect(keep().closest("label")?.textContent).toBe("Keep me signed in");
   const help = document.getElementById(keep().getAttribute("aria-describedby")!)!;
-  expect(help.textContent).toBe("Stays signed in on this device for 30 days. / Giữ đăng nhập trên thiết bị này trong 30 ngày.");
+  expect(help.textContent).toBe("Stays signed in on this device for 30 days.");
   const password = host.querySelector("input[name=password]")!;
   const submit = host.querySelector("button[type=submit]")!;
   expect(password.compareDocumentPosition(keep()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(keep().compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(submit.textContent).toBe("Sign in / Đăng nhập");
+  expect(submit.textContent).toBe("Sign in");
   await userEvent.click(keep());
   expect(new FormData(form()).get("keep")).toBe("on");
 });
@@ -43,7 +43,7 @@ test("O1: Keep me signed in is unticked, described by its help, between the pass
 test("O1: Show password is a button with a pressed state, no longer a checkbox", async () => {
   mount();
   await expect.poll(() => host.querySelector("form")).toBeTruthy();
-  const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Show password / Hiện mật khẩu")!;
+  const button = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Show password")!;
   expect(button.type).toBe("button");
   expect(button.getAttribute("aria-pressed")).toBe("false");
   expect(host.querySelectorAll("input[type=checkbox]")).toHaveLength(1); // only Keep me signed in

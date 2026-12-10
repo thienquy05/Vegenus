@@ -31,6 +31,7 @@ async function openEmail(page: Page) {
 }
 
 test("the owner opens Email from Settings, sees not set up yet, saves both settings, and Send test waits", async ({ page }, info) => {
+  test.slow(); // layout checks at four sizes per state: past 30 s on a CI WebKit runner (PR #125), the default limit
   const project = info.project.name as keyof typeof PAGES;
   const blocked: string[] = [];
   page.on("console", (message) => message.type() === "error" && blocked.push(message.text()));
@@ -51,7 +52,7 @@ test("the owner opens Email from Settings, sees not set up yet, saves both setti
   await expect(page.locator("#email-save-status")).toContainText("Changes not saved");
   await checkSizes(page, "O14 with unsaved changes");
   await page.locator("#email-save").click();
-  await expect(page.locator("#email-save-status")).toContainText("Saved / Đã lưu");
+  await expect(page.locator("#email-save-status")).toContainText("Saved");
   const [row] = await sql`select reminder_lead_days, digest_enabled from public.page_email_settings where page_id = ${PAGES[project]}`;
   expect(row).toEqual({ reminder_lead_days: 12, digest_enabled: false });
 

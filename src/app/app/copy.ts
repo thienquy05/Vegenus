@@ -1,5 +1,5 @@
 // Owner strings for O2 and O3 as [English, Vietnamese] (owner UI "O2 and O3 revision for T2.1b"; the copy the owner
-// approved on 2026-11-02, Q119). Shown as inline pairs, the English part in lang="en" (Q118).
+// approved on 2026-11-02, Q119). The owner interface renders the selected language.
 export const COPY = {
   "dashboard.overview": ["Overview", "Tổng quan"],
   "dashboard.empty": ["Make room for your memories", "Tạo nơi lưu giữ kỷ niệm"],
@@ -865,6 +865,13 @@ export const COPY = {
   "invites.empty": ["No invite codes yet. Each code lets one person make an account for this page.", "Chưa có mã mời. Mỗi mã cho phép một người tạo tài khoản cho trang này."],
   "invites.lost": ["A lost code is revoked and replaced, never recovered.", "Mã bị mất cần được thu hồi và thay thế, không thể xem lại."],
   // O1 (T3.6b; privacy design §4.3; .design/member-signup COPY.md): shown as one bilingual line on the login page.
+  "login.title": ["Sign in", "Đăng nhập"],
+  "login.email": ["Email", "Email"],
+  "login.password": ["Password", "Mật khẩu"],
+  "login.failed": ["Couldn’t sign in. Check your details.", "Chưa đăng nhập được. Kiểm tra thông tin."],
+  "login.offline": ["You’re offline. Please try again when you’re connected.", "Bạn đang ngoại tuyến. Vui lòng hãy thử lại khi có mạng."],
+  "zone.placeholder": ["Choose", "Chọn"],
+  "setup.stepCount": ["Step {step} of 5", "Bước {step}/5"],
   "login.show": ["Show password", "Hiện mật khẩu"],
   "login.keep": ["Keep me signed in", "Duy trì đăng nhập"],
   "login.keepHelp": ["Stays signed in on this device for 30 days.", "Giữ đăng nhập trên thiết bị này trong 30 ngày."],

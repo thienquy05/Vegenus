@@ -12,7 +12,7 @@ import { LOGO_ART, MOTIF_ART } from "./theme-art";
 
 // T4.7 (match the canvas): the shared parts every guest board draws the same way in its theme, the corner logo that
 // opens the menu, the motif picture and the painted ground. Placeholder data only.
-const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"];
+const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"] as const;
 const word = (en: string, vi: string) => ({ en, vi });
 const SUMMARY: GuestSummary = {
   theme: "a_dreamy",
@@ -82,8 +82,11 @@ test.each(THEMES)("%s: the ground is the theme's painting, tall on phones and ta
   await page.viewport(390, 844);
   mount(theme);
   await expect.poll(() => getComputedStyle(ground()).backgroundImage).toContain(`theme-art/${theme}/ground-tall`);
-  await page.viewport(1440, 900);
-  await expect.poll(() => getComputedStyle(ground()).backgroundImage).toContain(`theme-art/${theme}/ground-wide`);
+  for (const [width, height, art] of [[820, 1180, "tall"], [1440, 900, "wide"], [1920, 1080, "wide"]] as const) {
+    await page.viewport(width, height);
+    await expect.poll(() => getComputedStyle(ground()).backgroundImage).toContain(`theme-art/${theme}/ground-${art}`);
+    expect(getComputedStyle(ground()).backgroundSize).toContain("cover");
+  }
 });
 
 // G2/G5 boards: next to the corner logo a small "Vegenus" line in the theme's display face over the section title,
@@ -145,6 +148,12 @@ test.each(THEMES)("%s: Memories are year groups of photo cards, two columns on a
   expect(b.left).toBeGreaterThan(a.right - 1);
   expect(cards[0].textContent).toContain("3 ảnh");
   expect(cards[1].querySelector("[data-slot]"), "no photo yet: the empty slot").toBeTruthy();
+  const grid = cards[0].parentElement!;
+  for (const [width, height, columns] of [[820, 1180, 3], [1440, 900, 4], [1920, 1080, 5], [2560, 1440, 6]] as const) {
+    await page.viewport(width, height);
+    expect(getComputedStyle(grid).gridTemplateColumns.split(" ")).toHaveLength(columns);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  }
   chips()[2].click();
   await expect.poll(() => groups()).toEqual(["2023, 1 kỷ niệm"]);
   expect(chips()[2].getAttribute("aria-pressed")).toBe("true");
@@ -178,8 +187,9 @@ test.each(THEMES)("%s: Settings choices are segmented pills, Reduce motion a swi
   const pill = (id: string) => host.querySelector<HTMLInputElement>(`#${id}`)!.closest("label")!;
   const [page_, still] = [pill("mode-page"), pill("mode-static")];
   expect(Math.abs(page_.getBoundingClientRect().top - still.getBoundingClientRect().top), "side by side").toBeLessThan(2);
-  // the theme's pill shape (D's is square, as its boards)
-  expect(parseFloat(getComputedStyle(still).borderTopLeftRadius)).toBe(parseFloat(getComputedStyle(still).getPropertyValue("--radius-pill")));
+  expect(host.querySelector("#settings-title")?.textContent).toBe("Theo cách của bạn");
+  const corners = { a_dreamy: 16, b_cosmic: 12, c_cozy: 12, d_elegant: 2 } as const;
+  expect(parseFloat(getComputedStyle(still).borderTopLeftRadius)).toBe(corners[theme]);
   expect(still.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   const chosen = getComputedStyle(still).backgroundColor;
   expect(chosen, "the chosen pill is filled").not.toBe(getComputedStyle(page_).backgroundColor);

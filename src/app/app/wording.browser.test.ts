@@ -317,7 +317,7 @@ test("Use example and Clear save at once; Use all examples sends one call for th
   await expect.poll(() => srv.draft[CUE_VI]).toBe(example(CUE_VI));
   expect(text("wording-replace-help")).toContain("Using all examples replaces the text in that group or language.");
   // Each group's two shortcuts look alike, so each sits under its visible language name (the board's group header).
-  for (const [l, name] of [["en", "English / Tiếng Anh"], ["vi", "Vietnamese / Tiếng Việt"]]) {
+  for (const [l, name] of [["en", "English"], ["vi", "Vietnamese"]]) {
     const label = byId(`wording-bulk-home-${l}`).querySelector("strong");
     expect(label?.textContent).toBe(name);
     expect(label?.getBoundingClientRect().height).toBeGreaterThan(1);

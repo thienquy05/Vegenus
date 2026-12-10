@@ -19,7 +19,7 @@ import {
   type Pick as Photo,
 } from "@/lib/home";
 import type { Drafts, Page } from "@/lib/setup";
-import { COPY, type CopyKey } from "./copy";
+import type { CopyKey } from "./copy";
 import { Announcers, L, LogOut, T, post, useOnline } from "./parts";
 import s from "./owner.module.css";
 
@@ -45,7 +45,6 @@ const DIALOGS = {
 } as const;
 const LABELS: Record<string, CopyKey> = { "home-note": "home.note", "home-second-lang": "content.language", "home-second-note": "content.secondText" };
 // A <select> option is plain text, so both languages go in one string.
-const option = (k: CopyKey) => `${COPY[k][0]} / ${COPY[k][1]}`;
 const fill = (text: string, page: Page) => text.replaceAll("{partner_a}", page.label_a ?? "").replaceAll("{partner_b}", page.label_b ?? "");
 
 async function readHome(): Promise<{ status: number; home: Home | null }> {
@@ -402,8 +401,8 @@ export function HomeEditor({ page, drafts, now, onBack, onSignedOut, onContent }
         aria-describedby={`${control}-error`}
         onChange={(event) => onChange(event.target.value as Lang)}
       >
-        <option value="vi">{option("content.vi")}</option>
-        <option value="en">{option("content.en")}</option>
+        <option value="vi"><T k="content.vi" /></option>
+        <option value="en"><T k="content.en" /></option>
       </select>
       <p className={s.error} id={`${control}-error`}>
         {errorOf(control) && <T k={errorOf(control)!} />}
@@ -631,6 +630,7 @@ export function HomeEditor({ page, drafts, now, onBack, onSignedOut, onContent }
                   <input
                     id="home-second"
                     type="checkbox"
+                    role="switch"
                     checked={draft.second}
                     disabled={!!busy}
                     aria-describedby="home-second-hint"
@@ -730,7 +730,7 @@ export function HomeEditor({ page, drafts, now, onBack, onSignedOut, onContent }
                 <select id="preview-lang" className={s.input} value={shownLang} onChange={(event) => setPreviewLang(event.target.value as Lang)}>
                   {(["vi", "en"] as const).map((l) => (
                     <option key={l} value={l}>
-                      {option(`content.${l}`)}
+                      <T k={`content.${l}`} />
                     </option>
                   ))}
                 </select>

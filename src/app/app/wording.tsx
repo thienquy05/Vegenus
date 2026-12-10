@@ -767,7 +767,7 @@ export function WordingView({ offline, lang, onBack, onSetup }: { offline: boole
                         const k = labelKey(row.key);
                         return (
                           <option key={row.key} value={row.key}>
-                            {k ? COPY[k].join(" / ") : row.key}
+                            {k ? <T k={k} /> : row.key}
                           </option>
                         );
                       })}

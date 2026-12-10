@@ -1,4 +1,5 @@
 "use client";
+import { useOwnerLanguage } from "./language";
 import { useEffect, useRef, useState } from "react";
 import { usageDate } from "@/lib/usage";
 import { COPY, type CopyKey } from "./copy";
@@ -59,6 +60,7 @@ const savedLine = (e: Snap) =>
 
 // zone: the page's time zone, for the send times (the owner area's convention).
 export function EmailView({ offline, zone, onBack, onSetup }: { offline: boolean; zone: string; onBack: () => void; onSetup: () => void }) {
+  const uiLang = useOwnerLanguage();
   const [st, setSt] = useState<St>(START);
   const latest = useRef(st); // the state replies build on, ahead of the render
   const focusNext = useRef<string | null>(null);
@@ -324,7 +326,7 @@ export function EmailView({ offline, zone, onBack, onSetup }: { offline: boolean
                 </div>
                 <div>
                   <div className={s.check}>
-                    <input id="email-digest" type="checkbox" checked={draft.digest} disabled={saving} aria-describedby="email-digest-help" onChange={(event) => edit({ digest: event.target.checked })} />
+                    <input id="email-digest" type="checkbox" role="switch" checked={draft.digest} disabled={saving} aria-describedby="email-digest-help" onChange={(event) => edit({ digest: event.target.checked })} />
                     <label htmlFor="email-digest">
                       <T k="email.digest" />
                     </label>
@@ -338,6 +340,7 @@ export function EmailView({ offline, zone, onBack, onSetup }: { offline: boolean
                     <input
                       id="email-notify"
                       type="checkbox"
+                      role="switch"
                       checked={draft.notify}
                       disabled={saving || !email.ready}
                       aria-describedby={ids(email.ready ? null : "email-notify-paused", "email-priority")}
@@ -363,7 +366,7 @@ export function EmailView({ offline, zone, onBack, onSetup }: { offline: boolean
                     <span id="email-last-digest">
                       {email.subscribers.last_digest_at ? (
                         <time dateTime={email.subscribers.last_digest_at}>
-                          <span lang="en">{usageDate(email.subscribers.last_digest_at, zone, "en")}</span> / {usageDate(email.subscribers.last_digest_at, zone, "vi")}
+                          {usageDate(email.subscribers.last_digest_at, zone, uiLang)}
                         </time>
                       ) : (
                         <T k="email.never" />
@@ -457,7 +460,7 @@ export function EmailView({ offline, zone, onBack, onSetup }: { offline: boolean
                           </p>
                           <p className={s.small}>
                             <time dateTime={at}>
-                              <span lang="en">{usageDate(at, zone, "en")}</span> / {usageDate(at, zone, "vi")}
+                              {usageDate(at, zone, uiLang)}
                             </time>
                           </p>
                           <p className={s.small}>

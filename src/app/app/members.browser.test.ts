@@ -178,11 +178,9 @@ test("stuck Auth deletions: a notice in the usage area, singular for 1, gone onc
   await ready();
   expect(byId("members-usage").contains(byId("members-deletions"))).toBe(true);
   expect(text("members-deletions")).toContain("1 removed account couldn’t be deleted yet. Deletion is retried every day.");
-  expect(text("members-deletions")).toContain("Chưa xóa được 1 tài khoản đã gỡ. Hệ thống sẽ thử lại mỗi ngày.");
   srv.failing = 3;
   await removeRow(uuid(1)); // the removal's answer carries the count too
   await expect.poll(() => text("members-deletions")).toContain("3 removed accounts couldn’t be deleted yet. Deletion is retried every day.");
-  expect(text("members-deletions")).toContain("Chưa xóa được 3 tài khoản đã gỡ. Hệ thống sẽ thử lại mỗi ngày.");
   srv.failing = 0;
   offline(true);
   offline(false); // reconnecting reads again
@@ -195,13 +193,13 @@ test("the list: newest first, No name for a null name, long names isolated, the 
   await ready();
   expect(rows()).toEqual([uuid(1), uuid(2), uuid(3), uuid(4)]);
   expect(text("members-capacity")).toContain("6/50 places used");
-  expect(text(`members-name-${uuid(2)}`)).toContain("No name / Chưa có tên");
+  expect(text(`members-name-${uuid(2)}`)).toContain("No name");
   expect(byId(`members-name-${uuid(4)}`).querySelector("bdi")?.textContent).toBe(long);
   for (const n of [1, 2, 3, 4]) {
     const date = byId(`members-date-${uuid(n)}`);
     expect(date.querySelector("time")?.getAttribute("datetime")).toBe(at(n));
     expect(date.textContent).toContain(usageDate(at(n), ZONE, "en"));
-    expect(date.textContent).toContain(usageDate(at(n), ZONE, "vi"));
+
   }
   // Two "[GUEST_2]" rows a minute apart stay told apart by their dates, also in the Remove names.
   expect(text(`members-date-${uuid(1)}`)).not.toBe(text(`members-date-${uuid(3)}`));
@@ -239,7 +237,6 @@ test("Remove one: consequences, Cancel and Escape return to the row, one POST of
   await focused("members-cancel");
   expect(dialogOpen()).toBe(true);
   expect(text("members-dialog-title")).toContain("Remove [GUEST_2]?");
-  expect(text("members-dialog-title")).toContain("Xóa tài khoản [GUEST_2]?");
   const consequences = text("members-consequences");
   expect(consequences).toContain("This guest loses account access to the page immediately. Account deletion is queued and runs in the background.");
   expect(consequences).toContain("Wishes stay with the names shown on them.");
@@ -291,7 +288,6 @@ test("Remove all sends the 50 UUIDs captured when the dialog opened and reports 
   await userEvent.click(byId("members-all"));
   await focused("members-cancel");
   expect(text("members-dialog-title")).toContain("Remove all 50 listed accounts?");
-  expect(text("members-dialog-title")).toContain("Xóa cả 50 tài khoản trong danh sách?");
   expect(text("members-consequences")).toContain("These guests lose account access to the page immediately.");
   await userEvent.click(byId("members-submit"));
   await expect.poll(dialogOpen).toBe(false);
@@ -658,15 +654,15 @@ test("subscribers: below Members with their own count against 50, each row the a
   serve({ subs: [sub(1), sub(2)] });
   await ready();
   expect(byId("members-list").compareDocumentPosition(byId("subscribers-title")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(text("subscribers-title")).toBe("Email subscribers / Người đăng ký email");
-  expect(text("subscribers-count")).toBe("2/50 subscriber places used / Đã dùng 2/50 chỗ đăng ký");
+  expect(text("subscribers-title")).toBe("Email subscribers");
+  expect(text("subscribers-count")).toBe("2/50 subscriber places used");
   expect(subRows()).toEqual([uuid(101), uuid(102)]);
   expect(text(`subscribers-email-${uuid(101)}`)).toBe("[EMAIL_1]@example.test");
-  expect(text(`subscribers-date-${uuid(101)}`)).toContain(`Confirmed / Đã xác nhận · ${usageDate(at(1), ZONE, "en")}`);
+  expect(text(`subscribers-date-${uuid(101)}`)).toContain(`Confirmed · ${usageDate(at(1), ZONE, "en")}`);
   expect(named(`subscribers-remove-${uuid(101)}`)).toContain("[EMAIL_1]@example.test");
   expect(named(`subscribers-remove-${uuid(101)}`)).toContain(usageDate(at(1), ZONE, "en"));
-  expect(text("subscribers-all")).toBe("Remove all subscribers / Xóa tất cả người đăng ký");
-  expect(text("members-all")).toBe("Remove all guest accounts / Xóa tất cả tài khoản khách");
+  expect(text("subscribers-all")).toBe("Remove all subscribers");
+  expect(text("members-all")).toBe("Remove all guest accounts");
   expect(text("members-records")).not.toContain("[EMAIL_"); // addresses only in the subscriber list
   cleanup();
   serve({ subs: Array.from({ length: 50 }, (_, i) => sub(i + 1)) });
@@ -676,7 +672,7 @@ test("subscribers: below Members with their own count against 50, each row the a
   cleanup();
   serve({ subs: [] });
   await ready();
-  expect(text("subscribers-empty")).toBe("No email subscribers yet. / Chưa có người đăng ký email.");
+  expect(text("subscribers-empty")).toBe("No email subscribers yet.");
   expect(has("subscribers-all")).toBe(false);
 });
 
@@ -685,7 +681,7 @@ test("subscribers Remove one: the address and date in the question, Cancel and E
   await ready();
   await userEvent.click(byId(`subscribers-remove-${uuid(102)}`));
   await focused("members-cancel");
-  expect(text("members-dialog-title")).toBe("Remove 1 subscriber? / Xóa 1 người đăng ký?");
+  expect(text("members-dialog-title")).toBe("Remove 1 subscriber?");
   expect(text("members-dialog-row")).toContain("[EMAIL_2]@example.test");
   expect(text("members-dialog-row")).toContain(usageDate(at(2), ZONE, "en"));
   expect(text("members-consequences")).toContain("The selected subscribers will stop getting updates through these subscriptions.");
@@ -699,7 +695,7 @@ test("subscribers Remove one: the address and date in the question, Cancel and E
   await focused("members-cancel");
   const release = hold(SUB_REMOVE);
   await userEvent.click(byId("members-submit"));
-  await expect.poll(() => text("members-dialog-status")).toContain("Removing… / Đang xóa…");
+  await expect.poll(() => text("members-dialog-status")).toContain("Removing…");
   expect(disabled("members-submit")).toBe(true);
   await userEvent.keyboard("{Escape}");
   expect(dialogOpen()).toBe(true);
@@ -718,7 +714,7 @@ test("subscribers Remove all sends exactly the listed ids; already removed count
   await ready();
   await userEvent.click(byId("subscribers-all"));
   await focused("members-cancel");
-  expect(text("members-dialog-title")).toBe("Remove all 3 listed subscribers? / Xóa cả 3 người đăng ký trong danh sách?");
+  expect(text("members-dialog-title")).toBe("Remove all 3 listed subscribers?");
   meanwhile(SUB_REMOVE, () => {
     srv.subs = srv.subs.filter((x) => x.id !== uuid(103)); // unsubscribed meanwhile
     srv.subs.unshift(sub(9)); // a new confirmation

@@ -163,6 +163,8 @@ export const COPY = {
   "home.since": ["Since {year}", "Từ {year}"],
   "home.preface": ["Preface", "Lời ngỏ"],
   "home.page2": ["P. 02", "Tr. 02"],
+  "settings.title": ["Make yourself at home", "Theo cách của bạn"],
+  "settings.introHelp": ["First time only is the default. Static always skips intros.", "Chỉ lần đầu là mặc định. Chế độ Tĩnh luôn bỏ qua hiệu ứng."],
   "settings.close": ["Close", "Đóng"],
   "settings.language": ["Language", "Ngôn ngữ"],
   // T3.3 (editable copy §4 "Language availability"; the G8 language-not-set-up board).

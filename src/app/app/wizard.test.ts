@@ -22,15 +22,15 @@ const render = (step: number, page: typeof PAGE | null = PAGE) =>
 test("every step shows the counter, a focusable step heading, Back, Next and Leave setup", () => {
   for (const step of [1, 2, 3, 4, 5]) {
     const html = render(step);
-    expect(html, `step ${step}`).toContain(`<span lang="en">Step ${step} of 5</span> / Bước ${step}/5`);
+    expect(html, `step ${step}`).toContain(`Step ${step} of 5`);
     expect(html, `step ${step}`).toMatch(/<h2 tabindex="-1"/);
-    expect(html, `step ${step}`).toContain('<span lang="en">Back</span>');
-    expect(html, `step ${step}`).toContain('<span lang="en">Leave setup</span>');
+    expect(html, `step ${step}`).toContain('Back');
+    expect(html, `step ${step}`).toContain('Leave setup');
     expect(html, `step ${step}`).toContain("Your page stays private.");
   }
   expect(render(1)).toMatch(/<button type="button"[^>]*disabled=""[^>]*>.*?Back/s);
-  expect(render(4)).toContain('<span lang="en">Next</span>');
-  expect(render(5)).toContain('<span lang="en">Finish and publish</span>');
+  expect(render(4)).toContain('Next');
+  expect(render(5)).toContain('Finish and publish');
 });
 
 test("the owner never chooses a theme: no step offers theme choices except the wording preview (Q128)", () => {
@@ -63,7 +63,7 @@ test("step 3: Home on and disabled with its reason; no Zodiac", () => {
 
 test("step 4: the drafted wording, the only path checked and disabled, a collapsed inert preview", () => {
   const html = render(4);
-  expect(html).toContain('<span lang="en">Hello guests.</span> / Chào khách.');
+  expect(html).toContain('Hello guests.');
   expect(html).toContain("{days}");
   expect(hasTag(html, 'type="checkbox"', 'checked=""', 'disabled=""', 'aria-describedby="wording-reason"')).toBe(true);
   expect(html).toMatch(/aria-expanded="false" aria-controls="wording-preview"/);
@@ -71,7 +71,7 @@ test("step 4: the drafted wording, the only path checked and disabled, a collaps
 
 test("step 4: four preview themes (never saved) and two preview languages; the preview starts on the suggested theme", () => {
   const html = render(4);
-  expect(html).toMatch(/id="preview-theme-label"[^>]*>.*Preview theme.*Chủ đề xem trước/);
+  expect(html).toMatch(/id="preview-theme-label"[^>]*>.*Preview theme<\/p>/);
   expect(html).toMatch(/role="group" aria-labelledby="preview-theme-label"/);
   expect(html.match(/aria-pressed=/g)).toHaveLength(6);
   expect(html).toMatch(/data-theme="b_cosmic"[^>]*inert=""/);
@@ -102,12 +102,12 @@ test("after an uncertain Finish the wizard no longer says the page stays private
 
 test("step 5: Token-only as a fact, every saved value with Change, a missing name flagged; no theme row (Q128)", () => {
   const html = render(5);
-  expect(html).toContain('<strong><span lang="en">Token-only</span> / Chỉ qua liên kết riêng</strong>');
+  expect(html).toContain('<strong>Token-only</strong>');
   expect(html.match(/<dt>/g)).toHaveLength(5);
   expect(html).not.toContain("Theme");
-  expect(html).toContain('<span lang="en">Not added yet</span> / Chưa thêm');
+  expect(html).toContain('Not added yet');
   expect(html).toContain("<bdi>Asia/Ho_Chi_Minh</bdi>");
-  expect(html).toContain('<span lang="en"> time zone</span>');
+  expect(html).toContain(' time zone');
 });
 
 const NAMED = { ...PAGE, label_b: "Partner B" };

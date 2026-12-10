@@ -174,7 +174,7 @@ test("Together: Publish places a pin, and Move pin puts it on a free slot", asyn
     await expect(dialog).toBeHidden();
     const [moved] = await sql`select map_slot from public.items where id = ${ids[0]}`;
     expect(moved.map_slot).toBe(free);
-    await expect(one).toContainText(new RegExp(`Slot ${free + 1} /`)); // not a prefix of a longer number
+    await expect(one).toContainText(new RegExp(`Slot ${free + 1}(?!\\d)`)); // not a prefix of a longer number
     await expect(one.getByRole("button", { name: /^Move pin/ })).toBeFocused();
   } finally {
     await sql`delete from public.items where id in ${sql(ids)}`;

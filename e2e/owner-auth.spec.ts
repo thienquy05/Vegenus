@@ -29,6 +29,16 @@ test("/app without a session redirects to login", async ({ request }) => {
   expect(res.headers().location).toBe("/login?next=%2Fapp");
 });
 
+test("the login HTML uses the owner language cookie before hydration", async ({ request }) => {
+  const english = await request.get("/login", { headers: { "accept-language": "fr, en-US;q=0.9, vi;q=0.8" } });
+  expect(await english.text()).toMatch(/<html lang="en">.*<h1 id="login-title">Sign in<\/h1>/s);
+
+  const vietnamese = await request.get("/login", {
+    headers: { "accept-language": "en-US", cookie: "vegenus_owner_language=vi" },
+  });
+  expect(await vietnamese.text()).toMatch(/<html lang="vi">.*<h1 id="login-title">Đăng nhập<\/h1>/s);
+});
+
 // E22: wrong password, unknown address and the rate limit all give one generic answer.
 test("wrong password and unknown address look the same", async ({ page }, info) => {
   await page.goto("/login");
