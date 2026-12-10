@@ -4,7 +4,7 @@ export type Pair = readonly [en: string, vi: string];
 
 // The notice version and its date. The database requires this version with each wish (privacy_notice_version());
 // a change that needs new consent bumps both, in a new migration.
-export const PRIVACY = { version: 2, updated: "2026-12-06" } as const;
+export const PRIVACY = { version: 2, updated: "2026-12-09" } as const;
 
 // The guest's saved settings on the device (the table's row; guest-app writes it, /privacy reads its language).
 export const PREFS_KEY = "vegenus_prefs";
@@ -67,8 +67,8 @@ export const NOTICE = {
           "Chúng tôi không theo dõi bạn trên các trang khác, nên tín hiệu Do Not Track không làm thay đổi điều gì ở đây.",
         ],
         [
-          "We do not use analytics, advertising, social widgets, session recordings or fingerprinting. Fonts and scripts are not loaded from other sites: the page uses your device's own fonts.",
-          "Chúng tôi không dùng công cụ phân tích, quảng cáo, tiện ích mạng xã hội, ghi lại phiên truy cập hoặc nhận dạng thiết bị bằng dấu vân tay. Phông chữ và mã lệnh không được tải từ trang khác: trang dùng phông chữ có sẵn trên thiết bị của bạn.",
+          "We do not use analytics, advertising, social widgets, session recordings or fingerprinting. Fonts and scripts are not loaded from other sites: the fonts are served by this site.",
+          "Chúng tôi không dùng công cụ phân tích, quảng cáo, tiện ích mạng xã hội, ghi lại phiên truy cập hoặc nhận dạng thiết bị bằng dấu vân tay. Phông chữ và mã lệnh không được tải từ trang khác: phông chữ do chính trang này cung cấp.",
         ],
       ],
     },
@@ -282,6 +282,20 @@ export const NOTICE = {
         ],
       ],
       [
+        ["vegenus_owner_language", "vegenus_owner_language"],
+        ["Cookie, Secure, SameSite=Lax", "Cookie, Secure, SameSite=Lax"],
+        [
+          "The page, when someone picks EN or VI on the sign-in page, or the couple in their area.",
+          "Trang này, khi ai đó chọn EN hoặc VI ở trang đăng nhập, hoặc cặp đôi chọn trong khu vực quản lý.",
+        ],
+        [
+          "Remembers the language of the couple's sign-in page and area. It holds only “en” or “vi”.",
+          "Nhớ ngôn ngữ của trang đăng nhập và khu vực quản lý. Cookie chỉ chứa “en” hoặc “vi”.",
+        ],
+        ["1 year.", "1 năm."],
+        ["Strictly necessary: a preference the couple sets.", "Rất cần thiết: lựa chọn do cặp đôi đặt."],
+      ],
+      [
         ["vegenus_prefs (local storage)", "vegenus_prefs (lưu trữ cục bộ)"],
         [
           "Browser storage, never sent to a server",
@@ -298,7 +312,7 @@ export const NOTICE = {
         ],
         [
           "Strictly necessary: preferences the visitor sets.",
-          "Rất cần thiết: lựa chọn khách cài đặt.",
+          "Rất cần thiết: lựa chọn do khách đặt.",
         ],
       ],
       [
@@ -324,7 +338,7 @@ export const NOTICE = {
           "Nhớ lựa chọn Để sau, nên thẻ nhận tin qua email hoặc thẻ đăng nhập không hiện lại sau mỗi lời chúc.",
         ],
         ["Until cleared in the browser.", "Đến khi xóa trong trình duyệt."],
-        ["Strictly necessary: preferences the visitor sets.", "Rất cần thiết: lựa chọn khách cài đặt."],
+        ["Strictly necessary: preferences the visitor sets.", "Rất cần thiết: lựa chọn do khách đặt."],
       ],
       [
         ["vegenus_said (session storage)", "vegenus_said (lưu trữ phiên)"],

@@ -10,28 +10,34 @@ import { hasSessionCookie, supabaseAuth } from "./lib/auth";
 // upgrade-insecure-requests only over https: on the local http server it would break every script.
 // Owner pages also show preview images signed by Supabase Storage (O5) and send files to its signed upload URLs (O6),
 // so only they name it: any image there, but connections only to the upload path (a trailing / matches as a prefix).
+// Guest pages (/g, /p/) show photos, posters, map textures, video and voice from 5-minute signed URLs (Q29): images and
+// media from the signed-object path only, never connections (Phase 4 gate).
 const supabaseOrigin = () => (process.env.SUPABASE_URL ? ` ${new URL(process.env.SUPABASE_URL).origin}` : "");
-const policy = (nonce: string, https: boolean, owner: boolean, supabase = owner ? supabaseOrigin() : "") =>
-  [
+const policy = (nonce: string, https: boolean, owner: boolean, guest: boolean, supabase = owner || guest ? supabaseOrigin() : "") => {
+  const signed = guest && supabase && `${supabase}/storage/v1/object/sign/`;
+  return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'nonce-${nonce}'`,
     "style-src-attr 'unsafe-inline'",
-    `img-src 'self' blob: data:${supabase}`,
+    `img-src 'self' blob: data:${signed || supabase}`,
+    ...(signed ? [`media-src 'self'${signed}`] : []),
     "font-src 'self'",
-    `connect-src 'self'${supabase && `${supabase}/storage/v1/object/upload/sign/`}`,
+    `connect-src 'self'${owner ? supabase && `${supabase}/storage/v1/object/upload/sign/` : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
     ...(https ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
+};
 
 export async function proxy(request: NextRequest) {
   const https = request.nextUrl.protocol === "https:";
   const { pathname } = request.nextUrl;
   const owner = pathname === "/app" || pathname.startsWith("/app/");
-  const csp = policy(Buffer.from(crypto.randomUUID()).toString("base64"), https, owner);
+  const guest = pathname === "/g" || pathname.startsWith("/g/");
+  const csp = policy(Buffer.from(crypto.randomUUID()).toString("base64"), https, owner, guest || pathname.startsWith("/p/"));
   // Built after any cookie refresh, so the forwarded request carries both the CSP and the new cookies.
   const next = () => {
     const headers = new Headers(request.headers);
@@ -42,7 +48,7 @@ export async function proxy(request: NextRequest) {
     return response;
   };
   let response = next();
-  const guest = pathname === "/g" || pathname.startsWith("/g/"); // /p/ pages never read a session (requireVisitor)
+  // /p/ pages never read a session (requireVisitor), so only /g refreshes one.
   if (!owner && !(guest && hasSessionCookie(request.cookies.getAll().map((c) => c.name)))) return response;
   const supabase = supabaseAuth(
     {

@@ -51,3 +51,51 @@ test("guest media URLs are signed only for media the guest may see", async ({ re
     await sql.end();
   }
 });
+
+// Phase 4 gate (design 7 §6.2: CSP with 3D textures): inside a real guest page the signed URLs above must not be refused
+// by the page's own CSP: as an image (photos, posters, the Together map's thumbnail textures) or as media (video, voice).
+// A refusal fires `securitypolicyviolation`. The photo is a real 1x1 WebP (Chromium re-requests an undecodable image,
+// which reads as a connect-src refusal); the voice and video load need only pass the policy, not decode.
+const WEBP_1X1 = "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==";
+test("a guest page's CSP lets its signed photo, video and voice URLs load", async ({ page, baseURL }) => {
+  const { SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_DB_URL, E2E_GUEST_TOKEN } = process.env;
+  const sql = postgres(SUPABASE_DB_URL!, { max: 1 });
+  const storage = createClient(SUPABASE_URL!, SUPABASE_SECRET_KEY!).storage.from("media-thumb");
+  const origin = new URL(baseURL!).origin;
+  const [item, mediaId] = [randomUUID(), randomUUID()];
+  const path = `pages/${PAGE}/media/${mediaId}/thumb`;
+  try {
+    await sql`insert into public.items (id, page_id, kind, lang, title, event_date, date_precision)
+      values (${item}, ${PAGE}, 'memory', 'en', 'Guest media CSP test', '2024-05-01', 'day')`;
+    await sql`update public.items i set status = 'published', published = public.item_snapshot(i) where i.id = ${item}`;
+    await sql`insert into public.media (id, page_id, item_id, kind, state, width, height)
+      values (${mediaId}, ${PAGE}, ${item}, 'photo', 'ready', 4, 3)`;
+    await sql`insert into public.media_variants (media_id, page_id, variant, bucket, path, mime, bytes, write_until)
+      values (${mediaId}, ${PAGE}, 'thumb', 'media-thumb', ${path}, 'image/webp', 5, now())`;
+    expect((await storage.upload(path, new Blob([Buffer.from(WEBP_1X1, "base64")], { type: "image/webp" }), { contentType: "image/webp" })).error).toBeNull();
+    expect((await page.request.post("/api/guest/session", { headers: { origin, "x-vegenus-guest": "1" }, data: { token: E2E_GUEST_TOKEN } })).status()).toBe(200);
+    await page.goto("/g/home");
+    const refused = await page.evaluate(async (id) => {
+      const res = await fetch("/api/guest/media", { method: "POST", headers: { "content-type": "application/json", "x-vegenus-guest": "1" }, body: JSON.stringify({ ids: [id], variant: "thumb" }) });
+      const url = (await res.json()).urls[id] as string;
+      const seen: string[] = [];
+      document.addEventListener("securitypolicyviolation", (e) => seen.push(e.effectiveDirective));
+      const settle = (el: HTMLImageElement | HTMLAudioElement) =>
+        new Promise((done) => { el.addEventListener("load", done); el.addEventListener("loadedmetadata", done); el.addEventListener("error", done); setTimeout(done, 5000); });
+      const img = new Image();
+      img.crossOrigin = "anonymous"; // as the map's texture atlas loads it
+      img.src = url;
+      const audio = new Audio();
+      audio.src = url;
+      await Promise.all([settle(img), settle(audio)]);
+      await new Promise((r) => setTimeout(r, 200)); // violation events are queued as tasks
+      return { seen, width: img.naturalWidth };
+    }, mediaId);
+    expect(refused).toEqual({ seen: [], width: 1 });
+  } finally {
+    await storage.remove([path]);
+    await sql`delete from public.items where id = ${item}`;
+    await sql`delete from public.storage_deletions where path = ${path}`;
+    await sql.end();
+  }
+});

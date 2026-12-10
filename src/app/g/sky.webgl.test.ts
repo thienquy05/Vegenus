@@ -30,24 +30,24 @@ const partner = (slot: number, birth_sky?: BirthSky) => ({
   slot, label: `[PARTNER_${slot === 1 ? "A" : "B"}]`, calc_version: 1, western_sign: 0, vn_year: 0,
   details: { moon_sign: 2, rising_sign: null, vn_month: null, vn_day: null, vn_hour: null, ...(birth_sky && { birth_sky }) },
 });
-const summary = (partners: ReturnType<typeof partner>[]): GuestSummary => ({
-  theme: "a_dreamy", default_lang: "en", sections: ["home", "zodiac"], names: ["[PARTNER_A]", "[PARTNER_B]"], timezone: "UTC",
+const summary = (partners: ReturnType<typeof partner>[], theme = "a_dreamy"): GuestSummary => ({
+  theme, default_lang: "en", sections: ["home", "zodiac"], names: ["[PARTNER_A]", "[PARTNER_B]"], timezone: "UTC",
   languages_ready: ["en", "vi"], copy: {}, home: null, zodiac: { default_system: "western", partners },
 });
 
 let root: Root | null = null;
 let host: HTMLElement;
-function mount(partners: ReturnType<typeof partner>[]) {
+function mount(partners: ReturnType<typeof partner>[], theme = "a_dreamy") {
   const real = HTMLCanvasElement.prototype.getContext;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: object) {
     return real.call(this, kind as "webgl2", kind === "webgl2" ? { ...options, failIfMajorPerformanceCaveat: false } : options);
   } as never);
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ urls: {} }), { status: 200 })));
-  localStorage.setItem("vegenus_prefs", JSON.stringify({ theme: "a_dreamy", motion: "full", mode: "page" }));
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ theme, motion: "full", mode: "page" }));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  root.render(createElement(GuestApp, { summary: summary(partners), section: "zodiac" }));
+  root.render(createElement(GuestApp, { summary: summary(partners, theme), section: "zodiac" }));
 }
 afterEach(() => {
   root?.unmount();
@@ -201,4 +201,34 @@ test("tests 12 and 13: the Zodiac View takes no touch or taps, and nothing opaqu
   } finally {
     layer.style.pointerEvents = canvas.style.pointerEvents = "";
   }
+});
+
+// Phase 4 budget run (3D approach §6.1, design 5 test 11): the Zodiac View with details, both partners' skies, in every
+// theme. Every frame the renderer draws stays within the draw-call and triangle budgets, and the textures within 16 MB.
+test.each(["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"])("test 11, %s: the Zodiac View with details stays within the draw-call and triangle budgets and uses no textures", async (theme) => {
+  const frames: { calls: number; triangles: number }[] = [];
+  watchRenders();
+  const spy = vi.mocked(THREE.Object3D.prototype.onAfterRender);
+  const counted = spy.getMockImplementation()!;
+  spy.mockImplementation(function (this: THREE.Object3D, renderer: THREE.WebGLRenderer, ...rest: unknown[]) {
+    if ((this as THREE.Scene).isScene) frames.push({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+    return (counted as (...a: unknown[]) => void).call(this, renderer, ...rest);
+  } as never);
+  mount([partner(1, SKY_A), partner(2, SKY_B)], theme);
+  await expect.poll(live, { timeout: 5000 }).toBe(true);
+  await expect.poll(() => drawnBodies().length, { timeout: 5000 }).toBe(9);
+  await userEvent.click(host.querySelector<HTMLButtonElement>("#z2-sky-2")!); // the second sky: a gibbous Moon, the most lit geometry
+  const sun = () => drawnBodies().find((m) => m.userData.body === "sun")?.position;
+  await expect.poll(() => sun() && Math.round(((Math.atan2(sun()!.y, sun()!.x) * 180) / Math.PI + 360) % 360), { timeout: 5000 }).toBe(100);
+  expect(frames.length).toBeGreaterThan(0);
+  expect(Math.max(...frames.map((f) => f.calls))).toBeLessThanOrEqual(50);
+  expect(Math.max(...frames.map((f) => f.triangles))).toBeLessThanOrEqual(100_000);
+  // The sky is drawn from colours only, so its texture memory is 0 (budget 16 MB): any texture in any material slot,
+  // on single or multi-material meshes, fails here and needs a real byte count against the budget.
+  const textures: string[] = [];
+  skyScene().traverse((o) => {
+    for (const m of [(o as THREE.Mesh).material ?? []].flat())
+      for (const [slot, v] of Object.entries(m)) if (v instanceof THREE.Texture) textures.push(slot);
+  });
+  expect(textures).toEqual([]);
 });
