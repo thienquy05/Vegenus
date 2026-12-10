@@ -260,7 +260,7 @@ test("a Save answer draws the whole snapshot (readiness, quota, history) and kee
   const after = { ...readEmail().body.email, ready: false, reminder_lead_days: 12, version: 2, sent_today: 5, sends: [{ template: "reminder", status: "failed", attempts: 2, created_at: iso(DAY + 9_000_000), sent_at: null }] };
   answer(SAVE, { status: 200, body: { email: after } });
   await userEvent.click(byId("email-save"));
-  await expect.poll(() => text("email-save-status")).toContain("Saved");
+  await expect.poll(() => text("email-save-status")).toBe("Saved");
   await focused("email-save");
   expect(text("email-readiness")).toContain("Email isn’t set up yet.");
   expect(described("email-test")).toContain("Send test is unavailable until email is set up.");
@@ -363,7 +363,7 @@ test("a generic 400 says check your choices; a lost reply whose save committed i
   await expect.poll(() => text("email-save-status")).toContain("We couldn’t confirm the save.");
   expect(srv.version).toBe(2); // it committed
   await userEvent.click(byId("email-save"));
-  await expect.poll(() => text("email-save-status")).toContain("Saved");
+  await expect.poll(() => text("email-save-status")).toBe("Saved");
   expect(to(SAVE).map((c) => c.body.version)).toEqual([1, 1, 1]);
   expect(value("email-lead")).toBe("9");
   await edit("8");
@@ -625,7 +625,7 @@ test("O14 subscribers: the switch beside the digest inside the one Save, the act
   await userEvent.click(box);
   expect(text("email-save-status")).toContain("Changes not saved");
   await userEvent.click(byId("email-save"));
-  await expect.poll(() => text("email-save-status")).toContain("Saved");
+  await expect.poll(() => text("email-save-status")).toBe("Saved");
   expect(to(SAVE)[0].body).toEqual({ reminder_lead_days: 7, digest_enabled: true, notify_subscribers: true, version: 1 });
   expect(byId<HTMLInputElement>("email-notify").checked).toBe(true);
 });
