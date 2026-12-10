@@ -24,6 +24,9 @@ miss(){
   echo "      fix: $2"; missing=1
 }
 
+# graphify in the project .venv (AGENTS.md: installs only into .venv), else one on PATH; prints nothing when absent.
+graphify_bin(){ local v="${1:-.}/.venv/graphify/bin/graphify"; [ -x "$v" ] && echo "$v" || command -v graphify; }
+
 main(){
   cd "$(dirname "$0")/.." || exit 1
   INSTALL=${1:-}; missing=0
@@ -55,8 +58,10 @@ main(){
     else miss "$d matches its pin" "the skill changed: re-check it before use (design/vegenus_security.md)"; fi
   done
 
-  command -v graphify >/dev/null && ok "graphify installed" || miss "graphify installed" "pipx install graphifyy==0.9.66 (owner approval, pypi.org)"
-  [ -d graphify-out ] && ok "code graph built" || miss "code graph built" "graphify update . --no-cluster" "local"
+  graphify_bin >/dev/null && ok "graphify installed" || miss "graphify installed" \
+    "python3 -m venv .venv/graphify && .venv/graphify/bin/python -m pip install --only-binary=:all: 'graphifyy[sql]==0.9.66' (owner approval; without ensurepip: venv --without-pip, then run pip from its wheel)" \
+    "pypi.org, files.pythonhosted.org"
+  [ -d graphify-out ] && ok "code graph built" || miss "code graph built" ".venv/graphify/bin/graphify update . --no-cluster" "local"
 
   [ $missing = 0 ] && echo "all set"
   return $missing
