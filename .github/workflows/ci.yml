@@ -82,6 +82,14 @@ jobs:
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      # The WebGL files run one at a time in software WebGL, after everything else (T5.2: World's flights and dives
+      # alone take minutes), so they get their own runner beside the node and browser projects.
+      matrix:
+        projects: ["node browser", "webgl"]
+    env:
+      PROJECTS: ${{ matrix.projects }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,7 +101,7 @@ jobs:
       - run: npm ci
       # The media processing tests run in Vitest browser mode (T2.3b).
       - run: npx playwright install --with-deps chromium
-      - run: npx vitest run --coverage
+      - run: npx vitest run --coverage $(printf -- '--project %s ' $PROJECTS)
 
   db:
     needs: changes
