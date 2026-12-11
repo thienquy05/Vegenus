@@ -548,12 +548,19 @@ export function ListView(
   const end = useRef<Key | null>(null);
   const reads = useRef(0);
   const told = useRef(false); // §10.1.6: "Map ready. N places." once, when the places are first there
-  // A withdrawn place's open sheet closes onto the heading (MAP.md); the page itself stays.
+  // A withdrawn place's open sheet closes onto the heading (MAP.md); the page itself stays. The heading takes focus
+  // once the sheet is gone: a modal dialog removed later would hand focus back to its opener, the withdrawn card.
+  const toHeading = useRef(false);
   const withdraw = useEffectEvent((gone: Set<string>) => {
     if (!open || !gone.has(open)) return;
+    toHeading.current = true;
     setOpen(null);
-    requestAnimationFrame(() => root.current?.querySelector("h1")?.focus());
   });
+  useEffect(() => {
+    if (open || !toHeading.current) return;
+    toHeading.current = false;
+    root.current?.querySelector("h1")?.focus();
+  }, [open]);
 
   useEffect(() => {
     let live = true;
