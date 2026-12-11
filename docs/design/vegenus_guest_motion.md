@@ -124,6 +124,28 @@ One shared canvas only. Keep guest-shell ground state through same-page routes; 
 
 Phase 3: usable still screens, focus/history/loading behavior. Phase 4: menu and route coordination, grouped reveals, dynamic grounds and corresponding still versions in all four themes, then evaluate on phones. Phase 5: optional World retains design 5's rail and ≤ 1.2 s camera flight; do not add the Page route interval on top of that flight. World sheets must remain usable while the camera settles. No new animation dependency is selected by this document; any later library/API work follows context7 and the network gate.
 
+### 8.1 World mode motion (T5.1, approved 2026-12-10)
+
+Approved with the World boards (Q185; design 5 §4.3.1). Every move starts from a guest action, never from a timer (design 5 §7); timers run on the scene clock, so recordings keep the phone's rhythm.
+
+| Move | Timing | Notes |
+|---|---|---|
+| Flight between stations | ≤ 1.2 s, the theme's `--ease` (an ease-out curve, else a cosine ease-in-out) | One arc per flight: a jump over several stations is one sweep aimed at the destination, never a bounce at each station passed. The camera swings clear of the departing landmark and drops towards the rail; the next station grows ahead by the midpoint. A newer navigation retargets from the current pose. No Page route interval on top |
+| Camera damping | 85 ms exponential | Every pose change eases in, so no kink survives a retarget; snaps on the first frame |
+| Sheet in and out | 320 ms | The camera shifts the landmark into the free part of the view (phone and tablet up, laptop left) |
+| Together arrival, Zodiac arrival | camera moves part way in (ease constant 0.2 s) | Pins and signs become large enough to tap |
+| Pin lift, then the place sheet | 0.36 s, then the sheet | Previous/next moves the lift; a withdrawn pin drops back |
+| Sign turn, then the Zodiac sheet | 0.42 s, then the sheet | The partner's sign render forms inside the dome |
+| Map turn | 45° per press, ease constant 0.18 s | The angle is announced |
+| Wish posted | the envelope drops in 1.6 s; the status note after 0.9 s, for 3.6 s | |
+| Into a room (the dive) | two legs of 1.05 s: the camera closes on the landmark and narrows (fov -35 %), a theme-coloured glow covers the cut, the room's camera keeps moving forward as it fades in | The glow rises over the last 45 % of the first leg and clears in the first half of the second |
+| Out of a room | the same two legs in reverse, 1.6× faster | Another station from the menu: leave first, then fly |
+| Room drag | follows the finger, then inertia | A tap within 8 px is a pick, not a drag |
+| Room hint | shows on arrival, fades at 3.2 s, gone at 3.8 s | Hidden at the first drag or pick |
+| Ambient life | drifts, then eases to rest 20 s after the last interaction (0.45 s settle) | Hidden tabs stop rendering; a return shows the last state without catch-up |
+
+Reduced motion: World never runs under effective Reduce motion (design 5 §3.2 rule 2); the guest gets Static. If the preference turns on during a visit, the move in progress settles at once (a cut: flight, dive, lift, turn and post jump to their end state) before the mode steps down; focus, route and input are kept. The loading pill's ring is still under reduced motion.
+
 ## 9. Tests to write first
 
 These are future behavioral tests, each demonstrated RED before implementation. The documentation check only verifies handoff coverage and references; it cannot prove animation quality.
