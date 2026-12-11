@@ -335,6 +335,46 @@ test("G8 View: Page where 3D is available; Static applies at once, is saved and 
   expect(byId("mode-static").checked).toBe(true);
 });
 
+// T5.2 (3D approach §3.2, design 5 test 1 "World offered"): G8 lists World, Page and Static in that order; the default
+// stays Page until the go/no-go; a World pick applies at once and is saved.
+test("G8 View lists World, Page and Static; the default stays Page; a World pick applies and is saved", async () => {
+  working3d();
+  serve();
+  mount();
+  const dialog = await openSettings();
+  const group = dialog.querySelector("fieldset:has(#mode-world)")!;
+  expect([...group.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["World", "Page", "Static"]);
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
+  expect(byId("mode-world").checked).toBe(false);
+  await userEvent.click(byId("mode-world"));
+  expect(document.documentElement.dataset.mode).toBe("world");
+  expect(JSON.parse(localStorage.getItem("vegenus_prefs")!)).toMatchObject({ mode: "world" });
+});
+
+test("G8 View in Vietnamese names World Thế giới", async () => {
+  working3d();
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ lang: "vi" }));
+  serve();
+  mount();
+  await openSettings();
+  expect(byId("mode-world").closest("label")?.textContent).toBe("Thế giới");
+});
+
+// §3.3: a World → Page step is remembered as a Page cap; G8 selects Page with all three enabled; a pick clears it.
+test("a remembered Page cap holds a World pick at Page; G8 selects Page with World enabled; a World pick clears it", async () => {
+  working3d();
+  realSetItem.call(localStorage, "vegenus_prefs", JSON.stringify({ theme: SUMMARY.theme, mode: "world", downgraded: "page" }));
+  serve();
+  mount();
+  await openSettings();
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 3000 }).toBe("page");
+  expect(byId("mode-page").checked).toBe(true);
+  expect([byId("mode-world"), byId("mode-page"), byId("mode-static")].map((x) => x.disabled)).toEqual([false, false, false]);
+  await userEvent.click(byId("mode-world"));
+  expect(document.documentElement.dataset.mode).toBe("world");
+  expect(JSON.parse(localStorage.getItem("vegenus_prefs")!)).not.toHaveProperty("downgraded");
+});
+
 test("a remembered downgrade caps the next visit at Static; a newer G8 pick of Page clears it (3D approach §3.2 cap)", async () => {
   working3d();
   realSetItem.call(localStorage, "vegenus_prefs", JSON.stringify({ theme: SUMMARY.theme, mode: "page", downgraded: true }));
@@ -363,6 +403,7 @@ test("G8 View: Reduce motion forces Static and disables Page with its reason; tu
   expect(document.documentElement.dataset.mode).toBe("static");
   expect(byId("mode-static").checked).toBe(true);
   expect(byId("mode-page").disabled).toBe(true);
+  expect(byId("mode-world").disabled).toBe(true);
   const group = dialog.querySelector("fieldset:has(#mode-page)")!;
   expect(document.getElementById(group.getAttribute("aria-describedby")!)?.textContent).toBe("Turn off Reduce motion to use 3D.");
   expect(JSON.parse(localStorage.getItem("vegenus_prefs")!)).toMatchObject({ mode: "page" }); // the pick is kept
@@ -380,6 +421,7 @@ test("G8 View: without WebGL 2 the view is Static and Page is disabled with its 
   const dialog = await openSettings();
   expect(document.documentElement.dataset.mode).toBe("static");
   expect(byId("mode-page").disabled).toBe(true);
+  expect(byId("mode-world").disabled).toBe(true);
   expect(byId("mode-static").checked).toBe(true);
   const group = dialog.querySelector("fieldset:has(#mode-page)")!;
   expect(group.querySelector("legend")?.textContent).toBe("Chế độ xem");
@@ -508,7 +550,7 @@ test("a renderer that cannot start takes the 3D layer away, never the content (E
   expect(menu()).toBeTruthy();
   // Review (T4.3): a failed start is a 3D failure like any other (§3.3): remembered, so the next visit does not download
   // the chunk again, and announced once.
-  await expect.poll(() => JSON.parse(localStorage.getItem("vegenus_prefs")!)).toMatchObject({ downgraded: true });
+  await expect.poll(() => JSON.parse(localStorage.getItem("vegenus_prefs")!)).toMatchObject({ downgraded: "static" });
   expect(document.documentElement.dataset.mode).toBe("static");
   await expect.poll(() => host.querySelector("#guest-said")?.textContent).toBe("Switched to a lighter view.");
 });

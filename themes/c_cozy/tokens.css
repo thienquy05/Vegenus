@@ -66,6 +66,11 @@
   --dur-intro-wishes: 460ms;
   --dur-intro-form-edge: 220ms;
   --dur-intro-settings: 180ms;
+  /* World (guest motion §8.1, T5.2), the same in every theme: the room hint fades from 3.2 s and is gone at 3.8 s;
+     the loading ring turns once a second. */
+  --delay-world-hint: 3200ms;
+  --dur-world-hint: 600ms;
+  --dur-world-spin: 1000ms;
   --ease-settle: cubic-bezier(.22,1,.36,1);
   --ease-impact-overshoot: cubic-bezier(.34,1.56,.64,1); /* small decorative objects only, scale at most 1.04 */
   --intro-return-ratio: .40; /* Always's return, opacity only */

@@ -7,12 +7,14 @@ import { Auth, leave, post, ReceiptCards, shortName, takeSaid, UpdatesSheet, typ
 import { chooseLang, say, type CopyKey, type Lang } from "./copy";
 import type { Intro } from "./landing";
 import { Signature } from "./signature";
-import { chooseMode, hasWebgl2, msOf, token, type Mode } from "./mode";
+import { inAppBrowser } from "./browser";
+import { chooseMode, hasWebgl2, msOf, token, WORLD, type Mode } from "./mode";
 import { Scene } from "./motif";
-import { AlbumView, baseOf, HomeView, ListView, useOnline } from "./views";
+import { AlbumView, baseOf, Gone, HomeView, ListView, roomItems, useOnline, type RoomItem } from "./views";
 import { ZodiacView } from "./zodiac";
 import { routeFrames, routeSnapshot } from "./route-motion";
 import { LOGO_ART } from "./theme-art";
+import { WorldLoading } from "./world-loading";
 import s from "./guest.module.css";
 import "../../../themes/a_dreamy/tokens.css";
 import "../../../themes/b_cosmic/tokens.css";
@@ -32,7 +34,7 @@ const pathOf = (base: string, x: Section) => (x === "home" && base !== "/g" ? ba
 export const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"];
 
 // downgraded: 3D failed on this device after the last mode pick (3D approach §3.2 cap); a newer pick removes it.
-type Prefs = { lang?: Lang; theme?: string; motion?: "reduce" | "full"; corner?: "left" | "right"; mode?: Mode; downgraded?: true; intro?: "always" | "first" | "off" };
+type Prefs = { lang?: Lang; theme?: string; motion?: "reduce" | "full"; corner?: "left" | "right"; mode?: Mode; downgraded?: Exclude<Mode, "world">; intro?: "always" | "first" | "off" };
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const noop = () => () => {};
 const watchMotion = (onChange: () => void) => {
@@ -103,8 +105,9 @@ export function readPrefs(): Prefs {
       theme: THEMES.includes(raw.theme) ? raw.theme : undefined,
       motion: ["reduce", "full"].includes(raw.motion) ? raw.motion : undefined,
       corner: ["left", "right"].includes(raw.corner) ? raw.corner : undefined,
-      mode: ["page", "static"].includes(raw.mode) ? raw.mode : undefined,
-      downgraded: raw.downgraded === true || undefined,
+      mode: ["world", "page", "static"].includes(raw.mode) ? raw.mode : undefined,
+      // the remembered lower mode (§3.3); `true` is the cap as stored before World (T4.3): Static
+      downgraded: raw.downgraded === true || raw.downgraded === "static" ? "static" : raw.downgraded === "page" ? "page" : undefined,
       intro: ["always", "first", "off"].includes(raw.intro) ? raw.intro : undefined,
     };
   } catch {
@@ -130,6 +133,13 @@ export const orNothing =
   () =>
     load().catch(() => ({ default: (() => null) as ComponentType<P> }));
 const Stage = dynamic(orNothing(() => import("./three/stage")), { ssr: false });
+const World = dynamic(orNothing(() => import("./three/world")), { ssr: false, loading: () => <WorldLoading /> });
+// World (design 5 §4.3.1): the list stations, and any route below a station, open their sheet on arrival; Home, Together
+// and Zodiac are the 3D object itself and keep the scene.
+const listy = (x: Section, below: boolean) => below || x === "memories" || x === "guestbook";
+// T5.2 rooms (Q185): the list stations; Home's and Zodiac's rooms come with T5.3.
+const ROOMS: readonly Section[] = ["memories", "together", "guestbook"];
+const INSIDE = "#inside"; // being inside a room is a history entry: the station's address with this fragment
 class NoScene extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -222,6 +232,15 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [gone, setGone] = useState(false);
   const [visits, setVisits] = useState(0);
   const [section, setSection] = useState(initial);
+  // World: the sheet over the scene (screen state, not in the address), the list station whose sheet opens when the
+  // camera arrives, and a sheet opening that takes focus to its heading.
+  // Inside the station's room (World): from the address, so a reload comes back inside.
+  const [inside, setInside] = useState(() => typeof location !== "undefined" && !remembered && location.hash === INSIDE);
+  const [sheet, setSheet] = useState(() => !inside && listy(initial, !!props.item));
+  const [rooms, setRooms] = useState<Partial<Record<Section, RoomItem[] | "failed">>>({});
+  const roomFocus = useRef<"in" | "out" | null>(null);
+  const pending = useRef<Section | null>(null);
+  const sheetFocus = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [listMode, setListMode] = useState(false);
   // T4.6 (guest motion §3): the fan measured (the card steps back only once fan or list is known), the fan folding back
@@ -312,13 +331,117 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     };
   }, [probe]);
   const device = browser ? (navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }) : undefined;
-  const { mode, locked } = chooseMode({ webgl, reduce, pick: prefs?.mode, capped: prefs?.downgraded, saveData: device?.connection?.saveData, deviceMemory: device?.deviceMemory });
+  const { mode, locked } = chooseMode({
+    webgl,
+    reduce,
+    pick: prefs?.mode,
+    capped: prefs?.downgraded,
+    saveData: device?.connection?.saveData,
+    deviceMemory: device?.deviceMemory,
+    inApp: !!device && inAppBrowser(device.userAgent),
+    world: WORLD,
+  });
   const t = (key: CopyKey, vars?: Record<string, string | number>) => say(key, lang, vars);
-  const online = useOnline();
+  const now = useRef({ mode, section, inside, sheet });
+  useEffect(() => {
+    now.current = { mode, section, inside, sheet };
+  });
+  // World: reaching `x`. Another station while the scene is live: the sheet closes while the camera flies and a list
+  // station's opens on arrival. The same station, or no live scene (loading, a chunk that cannot load): at once.
+  const reach = useCallback((x: Section, below: boolean) => {
+    if (now.current.mode !== "world") return;
+    const flying = x !== now.current.section && document.documentElement.dataset.scene === "live";
+    pending.current = flying && listy(x, below) ? x : null;
+    setSheet(!flying && listy(x, below));
+  }, []);
+  const arrive = useCallback((x: string) => {
+    if (pending.current !== x) return;
+    pending.current = null;
+    sheetFocus.current = true;
+    setSheet(true);
+  }, []);
+  const openSheet = () => {
+    pending.current = null;
+    sheetFocus.current = true;
+    setSheet(true);
+  };
+  // The drag-down handle: a pull of 64 px or more closes the sheet.
+  const dragSheet = (event: React.PointerEvent) => {
+    const y = event.clientY;
+    const up = (e: PointerEvent) => {
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
+      if (e.type === "pointerup" && e.clientY - y >= 64) closeSheet();
+    };
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+  };
+  const closeSheet = () => {
+    setSheet(false);
+    requestAnimationFrame(() => document.getElementById("world-open")?.focus());
+  };
+  useEffect(() => {
+    if (!sheet || !sheetFocus.current) return;
+    sheetFocus.current = false;
+    shell.current?.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
+  }, [sheet]);
   const onGone = useCallback(() => {
     setGone(true);
     setMenuOpen(false); // nothing of the page stays: no open menu, its Escape listener or a moved card (§7)
   }, []);
+  const online = useOnline();
+  // World: a room's items load when its station is reached (the first page; Page and Static never ask).
+  // shortcut: labels keep the language of the first load, until T5.3 moves the rooms onto the views' own data.
+  const roomOf = ROOMS.includes(section) ? section : null;
+  const loaded = roomOf ? rooms[roomOf] : undefined;
+  const room = Array.isArray(loaded) && loaded.length ? loaded : undefined;
+  // Back outside and Escape: through history when the room has its entry, else in place (a reload, a visit from memory).
+  const leaveRoom = useCallback(() => {
+    roomFocus.current = "out";
+    if (history.state?.room) return history.back();
+    if (location.hash === INSIDE) history.replaceState(null, "", location.pathname);
+    setInside(false);
+  }, []);
+  useEffect(() => {
+    if (mode !== "world" || !roomOf || loaded) return;
+    let live = true;
+    roomItems(roomOf as "memories" | "together" | "guestbook", lang, cred).then(
+      (r) => live && setRooms((o) => ({ ...o, [roomOf]: r })),
+      (e) => {
+        if (!live) return;
+        if (e instanceof Gone) return onGone(); // the token no longer opens the page, as for every other read
+        setRooms((o) => ({ ...o, [roomOf]: "failed" }));
+        // A room that cannot be read returns to the station with the read failure and Try again (focus on the door).
+        if (!now.current.inside || now.current.section !== roomOf) return;
+        leaveRoom();
+        setSaying("state.readFailed");
+      },
+    );
+    return () => void (live = false);
+  }, [mode, roomOf, loaded, lang, cred, leaveRoom, onGone]);
+  // Nothing to walk into (a station without a room, a room with nothing in it, e.g. a reload of /g/home#inside): out at once.
+  const empty = mode === "world" && inside && (!roomOf || (Array.isArray(loaded) && !loaded.length));
+  useEffect(() => {
+    if (empty) (async () => leaveRoom())(); // still at once: the async wrapper only keeps the set-state-in-effect lint quiet, as below
+  }, [empty, leaveRoom]);
+  const enter = () => {
+    pending.current = null; // the door during a flight: the room on arrival, not the list's sheet
+    if (loaded === "failed") setRooms((o) => ({ ...o, [section]: undefined })); // read again; the dive holds meanwhile
+    if (!remembered) history.pushState({ room: true }, "", PATHS[section] + INSIDE);
+    roomFocus.current = "in";
+    setSheet(false);
+    setInside(true);
+  };
+  const retryRoom = () => {
+    setSaying(null);
+    setSaid(null);
+    enter();
+  };
+  useEffect(() => {
+    const to = roomFocus.current;
+    roomFocus.current = null;
+    if (to) document.getElementById(to === "in" ? "world-station" : "world-enter")?.focus({ preventScroll: true });
+  }, [inside]);
   // The prompt opens as a native modal on the checked card; Continue, Not now, Close and Escape all end on Home's heading.
   const promptWasOpen = useRef(false);
   useEffect(() => {
@@ -347,8 +470,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     html.lang = lang;
     if (reduce) html.dataset.motion = "reduce";
     else delete html.dataset.motion;
-    html.dataset.mode = mode;
-  }, [ready, theme, lang, reduce, mode]);
+    html.dataset.mode = gone ? "static" : mode; // the access-gone notice is the plain page, never World's sheet
+  }, [ready, theme, lang, reduce, mode, gone]);
 
   const change = (next: Prefs) => {
     const merged = { ...prefs, ...next };
@@ -361,10 +484,10 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     }
   };
 
-  // 3D failed (3D approach §3.3: too slow, or a lost context): one step down, remembered as the cap until the guest picks
-  // a mode again, and announced once with the way back to G8. Never up again by itself.
-  const downgrade = () => {
-    change({ downgraded: true });
+  // 3D failed (3D approach §3.3: too slow, or a lost context): a step down to `to`, remembered as the cap until the guest
+  // picks a mode again, and announced once with the way back to G8. Never up again by itself.
+  const downgrade = (to: Exclude<Mode, "world"> = "static") => {
+    change({ downgraded: to });
     setSaying("settings.lighter");
   };
   // A G8 mode pick clears the cap, and the notice of the last downgrade, so another downgrade is announced again.
@@ -383,6 +506,15 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     const back = () => {
       const album = albumOf.exec(location.pathname);
       const found = album ? "memories" : BUILT.find((x) => pathOf(base, x) === location.pathname);
+      const into = location.hash === INSIDE;
+      const out = now.current.inside && !into && found === now.current.section; // out of the room: the sheet stays closed
+      if (found && !out) reach(found, !!album && !into);
+      if (into) {
+        pending.current = null;
+        setSheet(false);
+        if (found) setRooms((o) => (o[found] === "failed" ? { ...o, [found]: undefined } : o));
+      }
+      setInside(into);
       if (found) setSection(found);
       setDetail(album ? album[1] : null);
       setArrival(false); // Back and Forward restore, never replay an entrance (guest motion §4)
@@ -393,12 +525,12 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       if (found !== "memories") returnTo.current = null;
       const point = !album && found === "memories" ? returnTo.current : null;
       setRestore(point);
-      focusHeading.current = !album && !point;
+      focusHeading.current = !album && !point && !roomFocus.current; // leaving a room by its button focuses the door
       setVisits((n) => n + 1);
     };
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
-  }, [remembered, base]);
+  }, [remembered, base, reach]);
 
   // An open fan folds back (inert, hidden from assistive technology) and goes when folded; Static and the list go at once.
   const closeMenu = useCallback((refocus: boolean, route = false) => {
@@ -485,11 +617,17 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     }
     closeMenu(false, animate);
     if (moving) window.scrollTo({ top: 0, behavior: "instant" });
+    reach(next, false);
+    setInside(false); // a station from the menu leaves the room first; the scene flies once out
+    if (moving && saying === "state.readFailed") {
+      setSaying(null);
+      setSaid(null);
+    }
     focusHeading.current = true;
     setSection(next);
     setDetail(null);
     setVisits((n) => n + 1); // choosing the section already shown still moves focus to its heading
-    if (!remembered && location.pathname !== PATHS[next]) history.pushState(null, "", PATHS[next]);
+    if (!remembered && (location.pathname !== PATHS[next] || location.hash)) history.pushState(null, "", PATHS[next]);
     setArrival(moving && mode === "page");
     setIntro(moving && mode === "page" ? introFor(next) : null);
     if (moving && mode === "page") {
@@ -533,8 +671,11 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     if (!focusHeading.current) return;
     focusHeading.current = false;
     quiet.current = true;
-    shell.current?.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
+    // World with the sheet closed: the station's heading (the scene is the content).
+    const target = mode === "world" && !sheet ? "#world-station" : "main h1";
+    shell.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
     quiet.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the mode and sheet of the render that moved
   }, [visits]);
 
   // The route interval (guest motion §3, §7): the route, history and focus have already changed; the destination's
@@ -594,14 +735,43 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     };
   }, [routing]);
 
-  // Static or Reduce motion arriving mid-way (a live toggle, a downgrade) settles everything at once (§6).
+  // World: Escape closes the sheet, unless the menu or a dialog above it takes Escape itself.
+  const sheetUp = mode === "world" && sheet && !menuOpen && !settingsOpen && !auth;
   useEffect(() => {
+    if (!sheetUp) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      setSheet(false);
+      requestAnimationFrame(() => document.getElementById("world-open")?.focus());
+    };
+    addEventListener("keydown", escape);
+    return () => removeEventListener("keydown", escape);
+  }, [sheetUp]);
+
+  // World: Escape leaves a room, unless the sheet, the menu or a dialog above it (G8) takes Escape itself.
+  const roomUp = mode === "world" && inside && !sheet && !menuOpen && !settingsOpen && !auth;
+  useEffect(() => {
+    if (!roomUp) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) leaveRoom();
+    };
+    addEventListener("keydown", escape);
+    return () => removeEventListener("keydown", escape);
+  }, [roomUp, leaveRoom]);
+
+  // Static or Reduce motion arriving mid-way (a live toggle, a downgrade) settles everything at once (§6).
+  const wasWorld = useRef(false);
+  useEffect(() => {
+    // A World-only control that had focus (the station bar, a label, an item) is gone: the page's heading takes focus.
+    if (wasWorld.current && mode !== "world" && document.activeElement === document.body) shell.current?.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
+    wasWorld.current = mode === "world";
     if (mode === "page") return;
-    shell.current?.getAnimations({ subtree: true }).forEach((a) => a.finish()); // fades, Q70, menu, entrances, signatures (G8 too)
+    // fades, Q70, menu, entrances, signatures (G8 too); an endless one (the loading ring) has no end to jump to
+    for (const a of shell.current?.getAnimations({ subtree: true }) ?? []) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
   }, [mode]);
 
   // While the card is moved the stage rests and each motif box shows its still (§3; `three/stage.tsx`, CSS).
-  const moved = !gone && ((menuOpen && placed && !listMode) || folding || routing > 0);
+  const moved = !gone && mode === "page" && ((menuOpen && placed && !listMode) || folding || routing > 0);
   useEffect(() => {
     if (!moved) return;
     const html = document.documentElement;
@@ -694,9 +864,11 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   if (gone)
     return (
       <div className={s.shell}>
-        <main className={s.main}>
-          <h1 tabIndex={-1}>{t("state.gone")}</h1>
-        </main>
+        <div className={s.page}>
+          <main className={s.main}>
+            <h1 tabIndex={-1}>{t("state.gone")}</h1>
+          </main>
+        </div>
       </div>
     );
   const account = summary.account ?? null;
@@ -748,7 +920,13 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   };
 
   return (
-    <div ref={shell} className={s.shell} data-corner={corner} data-surface={section === "zodiac" ? "night" : undefined}>
+    <div
+      ref={shell}
+      className={s.shell}
+      data-corner={corner}
+      data-surface={section === "zodiac" ? "night" : undefined}
+      data-sheet={(mode === "world" && sheet) || undefined}
+    >
       <div className={s.ground} data-ground="" data-section={section} aria-hidden="true">
         <i />
         <i />
@@ -758,9 +936,68 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       </div>
       <div className={s.nightGround} data-night-ground="" aria-hidden="true" />
       {mode === "page" && (
-        <NoScene onFail={downgrade}>
-          <Stage eventSource={shell} onFail={downgrade} />
+        <NoScene onFail={() => downgrade()}>
+          <Stage eventSource={shell} onFail={() => downgrade()} />
         </NoScene>
+      )}
+      {mode === "world" && (
+        <NoScene onFail={() => downgrade()}>
+          <World
+            stations={items.flatMap((x) => (x === "auth" || x === "settings" ? [] : [{ id: x, label: t(`nav.${x}`) }]))}
+            at={section}
+            sheet={sheet}
+            theme={theme}
+            labels={t("world.labels")}
+            inside={inside}
+            loading={t("state.loading")}
+            items={room?.map((x, i) => ({ id: x.id, label: x.label ?? `${t(`nav.${section}`)} ${i + 1}`, lang: x.label ? x.lang : undefined }))}
+            itemsLabel={t("world.items")}
+            hint={t("world.hint")}
+            onGo={(x) => go(x as Section)}
+            onOpen={openSheet}
+            onEnter={enter}
+            onArrive={arrive}
+            onFail={(why) => downgrade(why === "slow" ? "page" : "static")}
+            onLost={() => !now.current.sheet && openSheet()}
+          />
+        </NoScene>
+      )}
+      {mode === "world" && (
+        <footer className={s.stationBar} data-chrome="">
+          <h2 id="world-station" tabIndex={-1}>
+            {t(`nav.${section}`)}
+          </h2>
+          <button id="world-open" type="button" className={s.secondary} hidden={sheet || inside} aria-label={t("world.open", { s: t(`nav.${section}`) })} onClick={openSheet}>
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M4 6h16v12H4zM15 6v12" />
+            </svg>
+          </button>
+          {/* The door appears with the first drawn frame (CSS: the live scene); a station without a room has none. */}
+          <button id="world-enter" type="button" className={`${s.secondary} ${s.door}`} hidden={inside || !roomOf || (Array.isArray(loaded) && !loaded.length)} aria-label={t("world.enter", { s: t(`nav.${section}`) })} onClick={enter}>
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M6 21V4.5L14 3v18M14 21h4V6h-4M11 12v1" />
+            </svg>
+          </button>
+          <button id="world-exit" type="button" className={s.secondary} hidden={!inside} aria-label={t("world.exit")} onClick={leaveRoom}>
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M10 6 4 12l6 6M4 12h16" />
+            </svg>
+          </button>
+        </footer>
+      )}
+      {/* World: one polite region over the scene, mounted and empty until a message is written into it (offline first;
+          the read failure with Try again), so it is heard and seen with the sheet closed (design 5 §4.3.1 States). */}
+      {mode === "world" && (
+        <div className={s.worldStatus} data-chrome="">
+          <p id="guest-said" role="status">
+            {!online ? t("state.offline") : said && (said !== "state.readFailed" || loaded === "failed") ? t(said) : ""}
+          </p>
+          {online && said === "state.readFailed" && loaded === "failed" && (
+            <button id="guest-retry" type="button" className={s.secondary} onClick={retryRoom}>
+              {t("state.retry")}
+            </button>
+          )}
+        </div>
       )}
       {(menuOpen || folding) && (
         <nav id="guest-nav" ref={nav} aria-labelledby="guest-menu" className={listMode ? s.list : s.fan} inert={!menuOpen || undefined} aria-hidden={!menuOpen || undefined}>
@@ -771,6 +1008,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         id="guest-menu"
         ref={menuButton}
         type="button"
+        data-chrome=""
         className={s.menuButton}
         data-corner={corner}
         hidden={settingsOpen || prompting || !!auth}
@@ -782,21 +1020,35 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         <Fab theme={theme} />
       </button>
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
-      <div className={s.page} data-open={(menuOpen && placed && !listMode) || undefined} data-routing={routing > 0 || undefined} data-card-folding={folding || undefined} inert={menuOpen || undefined}>
+      <div
+        className={s.page}
+        data-open={(menuOpen && placed && !listMode) || undefined}
+        data-routing={routing > 0 || undefined}
+        data-card-folding={folding || undefined}
+        inert={menuOpen || undefined}
+        hidden={(mode === "world" && !sheet) || undefined}
+        data-chrome=""
+      >
+        {mode === "world" && (
+          <div className={s.sheetBar}>
+            <span data-handle="" className={s.handle} aria-hidden="true" onPointerDown={dragSheet} />
+            <button id="world-close" type="button" className={`${s.secondary} ${s.closeGlyph}`} aria-label={t("world.close", { s: t(`nav.${section}`) })} onClick={closeSheet} />
+          </div>
+        )}
         <Scene.Provider value={{ theme, mode }}>
         <main className={s.main}>
-          {saying && (
+          {mode !== "world" && saying && (
             <p id="guest-said" role="status" className={s.said}>
               {said ? t(said) : ""}
             </p>
           )}
-          {said === "settings.lighter" && (
+          {mode !== "world" && said === "settings.lighter" && (
             <button id="guest-lighter" type="button" className={s.secondary} onClick={showSettings}>
               {t("settings.lighterOpen")}
             </button>
           )}
           {memoryOnly && <p role="status">{t("entry.memoryOnly")}</p>}
-          {!online && <p role="status">{t("state.offline")}</p>}
+          {mode !== "world" && !online && <p role="status">{t("state.offline")}</p>}
           {section === "home" ? (
             <HomeView
               summary={summary}
@@ -875,13 +1127,13 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           )}
         </fieldset>
         {themeCards("g8-theme", theme, (id) => change({ theme: id }))}
-        {/* Rules 1-2 force Static: Page stays visible, disabled, with the reason (3D approach §3.2). */}
+        {/* Rules 1-2 force Static: World and Page stay visible, disabled, with the reason (3D approach §3.2). */}
         <fieldset className={`${s.group} ${s.segmented}`} aria-describedby={locked ? "mode-notice" : undefined}>
           <legend>{t("settings.view")}</legend>
-          {(["page", "static"] as const).map((m) => (
+          {(["world", "page", "static"] as const).map((m) => (
             <label key={m} className={s.row}>
-              <input id={`mode-${m}`} type="radio" name="mode" disabled={m === "page" && !!locked} checked={mode === m} onChange={() => pickMode(m)} />
-              <span>{t(m === "page" ? "settings.page" : "settings.static")}</span>
+              <input id={`mode-${m}`} type="radio" name="mode" disabled={m !== "static" && !!locked} checked={mode === m} onChange={() => pickMode(m)} />
+              <span>{t(`settings.${m}`)}</span>
             </label>
           ))}
           {locked && (

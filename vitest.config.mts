@@ -7,7 +7,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ??= "0";
 // Browser tests share one setup; dependencies are optimized up front: discovering them mid-run reloads the page, which
 // can load a second React and fail a test on a cold cache (CI). Vite's own optimizeDeps is the list that holds for every
 // import, the test's own included (T4.3: a test importing three still triggered a reload with only the test list).
-const OPTIMIZE = ["react", "react-dom", "react-dom/client", "react/jsx-dev-runtime", "qrcode.react", "next/dynamic", "three", "@react-three/fiber", "@react-three/drei", "three/examples/jsm/loaders/SVGLoader.js"];
+const OPTIMIZE = ["react", "react-dom", "react-dom/client", "react/jsx-dev-runtime", "qrcode.react", "next/dynamic", "three", "@react-three/fiber", "@react-three/drei", "three/examples/jsm/loaders/SVGLoader.js", "three/examples/jsm/environments/RoomEnvironment.js"];
 const browser = (name: string) => ({
   deps: { optimizer: { client: { include: OPTIMIZE } } },
   name,
@@ -23,8 +23,9 @@ export default defineConfig({
       // Media processing needs a real canvas and WebCodecs (T2.3b), so these run in Playwright's Chromium.
       { extends: true, optimizeDeps: { include: OPTIMIZE }, test: { include: ["src/**/*.browser.test.ts"], ...browser("browser") } },
       // 3D scenes (T4.2): WebGL renders in software here, and animating it beside the other tests starved their timing,
-      // so these run after every other project has finished.
-      { extends: true, optimizeDeps: { include: OPTIMIZE }, test: { include: ["src/**/*.webgl.test.ts"], sequence: { groupOrder: 1 }, ...browser("webgl") } },
+      // so these run after every other project has finished, and one file at a time, each test with a minute (T5.2: World's
+      // flights and dives take several seconds on CI's runner).
+      { extends: true, optimizeDeps: { include: OPTIMIZE }, test: { include: ["src/**/*.webgl.test.ts"], sequence: { groupOrder: 1 }, fileParallelism: false, testTimeout: 60_000, ...browser("webgl") } },
     ],
   },
 });

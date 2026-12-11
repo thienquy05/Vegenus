@@ -67,7 +67,9 @@ const DPR_STEP = 0.25;
 // second loss while the page is shown fails at once. `html[data-scene=live]` is set only while a context draws.
 // shortcut: the settle time starts when the stage mounts; a section's scene mounting later relies on the 75th percentile
 // ignoring its one compile stall. Upgrade if a scene ever compiles over several frames.
-function Health({ setCap, fail }: { setCap: (cap: number) => void; fail: () => void }) {
+// `fail` says why: "slow" (a frame-rate decline at DPR 1: World steps down to Page) or "lost" (a context not restored, or
+// a second loss: Static). `onLost` hears every loss at once (World opens the station's sheet over the still ground).
+export function Health({ setCap, fail, onLost }: { setCap: (cap: number) => void; fail: (why: "slow" | "lost") => void; onLost?: () => void }) {
   const get = useThree((state) => state.get);
   useEffect(() => {
     const { gl } = get();
@@ -79,10 +81,10 @@ function Health({ setCap, fail }: { setCap: (cap: number) => void; fail: () => v
     let failed = false;
     let losses = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const failOnce = () => {
+    const failOnce = (why: "slow" | "lost") => {
       if (failed) return;
       failed = true;
-      fail();
+      fail(why);
     };
     const off = addAfterEffect((now) => {
       if (!html.dataset.scene && !gl.getContext().isContextLost()) html.dataset.scene = "live";
@@ -90,7 +92,7 @@ function Health({ setCap, fail }: { setCap: (cap: number) => void; fail: () => v
         sampler.clear();
         const dpr = get().viewport.dpr;
         if (dpr > 1) setCap(Math.max(1, dpr - DPR_STEP));
-        else failOnce();
+        else failOnce("slow");
       }
       last = now;
       continuing = get().internal.frames > 0;
@@ -100,7 +102,7 @@ function Health({ setCap, fail }: { setCap: (cap: number) => void; fail: () => v
     let waiting = false; // lost and not restored yet
     const wait = () => {
       clearTimeout(timer);
-      timer = document.hidden ? undefined : setTimeout(failOnce, RESTORE_MS);
+      timer = document.hidden ? undefined : setTimeout(() => failOnce("lost"), RESTORE_MS);
     };
     const visibility = () => {
       continuing = false; // a hidden tab's pause is not a frame time
@@ -111,7 +113,8 @@ function Health({ setCap, fail }: { setCap: (cap: number) => void; fail: () => v
       continuing = false;
       delete html.dataset.scene;
       waiting = true;
-      if (!document.hidden && ++losses > 1) failOnce();
+      onLost?.();
+      if (!document.hidden && ++losses > 1) failOnce("lost");
       else wait();
     };
     const restored = () => {
@@ -130,7 +133,7 @@ function Health({ setCap, fail }: { setCap: (cap: number) => void; fail: () => v
       gl.domElement.removeEventListener("webglcontextlost", lost);
       gl.domElement.removeEventListener("webglcontextrestored", restored);
     };
-  }, [get, setCap, fail]);
+  }, [get, setCap, fail, onLost]);
   return null;
 }
 
