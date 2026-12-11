@@ -217,6 +217,9 @@
 /* The page steps back on the menu's interval
    (guest motion §3), or on the route interval when a section was chosen; a change mid-way reverses from where it is. */
 .page {
+  /* The views' layouts follow the page's width, not the screen's: the same in Page mode, and in World the sheet (a
+     410 px panel on the laptop) gets the narrow layouts (T5.2). */
+  container-type: inline-size;
   min-height: 100dvh; /* the step-back card scales from the screen's corner, not from the end of short content */
   position: relative;
   transition: transform var(--dur-menu) var(--ease-route), opacity var(--dur-menu) var(--ease-route);
@@ -237,8 +240,9 @@
   transition: none !important;
 }
 /* While the card is moved the fixed canvas cannot follow it: the stage rests and is hidden, each box shows its still. */
-:global(html[data-card]) .shell canvas,
-:global(html[data-landing]) .shell canvas {
+/* World's canvas is the screen itself and never steps back with a card. */
+:global(html[data-card]:not([data-mode="world"])) .shell canvas,
+:global(html[data-landing]:not([data-mode="world"])) .shell canvas {
   visibility: hidden;
 }
 
@@ -460,12 +464,12 @@
   max-width: 1120px;
   margin: 0 auto;
 }
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .main {
     padding-inline: var(--space-5);
   }
 }
-@media (min-width: 1200px) {
+@container (min-width: 1200px) {
   .main {
     padding-inline: var(--space-6);
   }
@@ -523,12 +527,12 @@
   height: var(--hero);
   object-fit: contain;
 }
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .motif {
     --hero: 320px;
   }
 }
-@media (min-width: 1200px) {
+@container (min-width: 1200px) {
   .motif {
     --hero: 360px;
   }
@@ -771,7 +775,7 @@
   border-radius: var(--radius-sm);
   margin-bottom: var(--space-3);
 }
-@media (min-width: 1200px) {
+@container (min-width: 1200px) {
   .section {
     display: grid;
     grid-template-columns: 280px 1fr;
@@ -1208,7 +1212,7 @@
   outline-offset: 2px;
   box-shadow: 0 0 0 6px var(--bg);
 }
-@media (min-width: 760px) {
+@container (min-width: 760px) {
   .zodiacTiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1233,7 +1237,7 @@
   margin: 0;
 }
 /* Tablet and laptop (sky boards): the wheel beside the Moon, the line and the list; a phone stacks them. */
-@media (min-width: 760px) {
+@container (min-width: 760px) {
   .skyPanel:has(.skyView) {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
@@ -1333,7 +1337,7 @@
   margin: 0.65em 0 0;
   padding-inline-start: 1.2em;
 }
-@media (min-width: 760px) {
+@container (min-width: 760px) {
   .skyFacts ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1638,7 +1642,7 @@
   flex: none;
 }
 
-@media (max-width: 767px) {
+@container (max-width: 767px) {
   .home .sig {
     position: absolute;
   }
@@ -1648,7 +1652,7 @@
 }
 
 /* Tablet: words and note in a column beside the 320 px motif, then the photos as a fan with the hint above. */
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .home {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 320px;
@@ -1740,7 +1744,7 @@
   .photoCard[data-f="4"] { --fr: 9deg; --fy: 14px; }
 }
 /* Laptop: three parts, words and note (440), the 360 px motif, the pile scaled 1.25 with the count and hint. */
-@media (min-width: 1200px) {
+@container (min-width: 1200px) {
   .main:has(> .home) {
     max-width: 1340px;
   }
@@ -1814,7 +1818,7 @@
     opacity: 0;
   }
 }
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .scrollCue {
     display: none;
   }
@@ -2048,7 +2052,7 @@
   border-radius: 50%;
   background: var(--accent);
 }/* Board title sizes per theme on tablet and laptop; D keeps its head as one block there and drops the volume line. */
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .shell:global([data-theme="b_cosmic"]) .home h1,
   :global([data-theme="b_cosmic"]) .shell .home h1,
   .shell:global([data-theme="c_cozy"]) .home h1,
@@ -2071,7 +2075,7 @@
   }  :global([data-theme="d_elegant"]) .home .photos {
     margin-top: 28px;
   }}
-@media (min-width: 1200px) {
+@container (min-width: 1200px) {
   .shell:global([data-theme="b_cosmic"]) .home h1,
   :global([data-theme="b_cosmic"]) .shell .home h1,
   .shell:global([data-theme="c_cozy"]) .home h1,
@@ -2108,7 +2112,7 @@
   font-size: 1.75rem;
   line-height: 1.08;
 }
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .sectionTitle {
     min-height: 64px;
     margin-top: -64px;
@@ -2236,13 +2240,13 @@
   font-size: var(--fs-xs);
   font-weight: 600;
 }
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .memoryGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-4);
   }
 }
-@media (min-width: 1200px) {
+@container (min-width: 1200px) {
   .main:has(> [data-memories]) {
     max-width: 1280px;
   }
@@ -2488,7 +2492,7 @@
   font-weight: 600;
   text-decoration: none;
 }
-@media (min-width: 768px) {
+@container (min-width: 768px) {
   .album > .back {
     margin-top: -64px;
   }
@@ -2745,7 +2749,7 @@
 
 
 /* Extend the laptop compositions once there is room beyond the 1440 px boards. */
-@media (min-width: 1600px) {
+@container (min-width: 1600px) {
   .main:has(> .home) {
     box-sizing: border-box;
     max-width: none;
@@ -2776,7 +2780,7 @@
     font-size: clamp(17px, 1.05vw, 25px);
   }
 }
-@media (min-width: 2300px) {
+@container (min-width: 2300px) {
   .memoryGrid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
@@ -3010,5 +3014,297 @@
   }
   .albumCard .albumPage > :is(.albumPhoto img, .albumPhoto .photoSlot) {
     max-height: 29dvh;
+  }
+}
+
+/* T5.2 World (design 5 §4.3.1): the scene fills the screen above the ground and takes its own gestures; the page is the
+   sheet over it (phone: from the bottom, at most 66 %; tablet: docked, 640 px, 52 %; laptop: a 410 px panel on the
+   right). The station bar names the station and opens its sheet. Text stays DOM: the in-scene labels are buttons. */
+.world {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+.world canvas {
+  touch-action: none;
+}
+.worldLabels button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.worldLabels button[aria-current] {
+  font-weight: 600;
+}
+.stationBar {
+  position: fixed;
+  inset: auto var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.shell .stationBar h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
+.stationBar button {
+  display: grid;
+  place-items: center;
+}
+.stationBar button[hidden] {
+  display: none;
+}
+/* Phone and tablet: the sheet covers the station bar while it is up; the laptop's card stays beside the panel. */
+@media (max-width: 1199px) {
+  .shell[data-sheet] .stationBar {
+    display: none;
+  }
+}
+:global(html[data-mode="world"]) .page {
+  box-sizing: border-box; /* the borders stay inside the sheet's sizes */
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  min-height: 0;
+  max-height: 66dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 64px; /* content scrolled into view stays clear of the sticky close bar */
+  border-top: 1px solid var(--surface-border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: linear-gradient(var(--surface), var(--surface)), var(--bg); /* opaque, as on the boards */
+  transform: none;
+  transition: none;
+}
+:global(html[data-mode="world"]) .page[hidden] {
+  display: none;
+}
+:global(html[data-mode="world"]) .main {
+  padding-top: 0;
+}
+/* The board's sheet head: the handle on top, then one row with the brand line and title (the view's own title block,
+   pulled up into the row) and the close button. The bar is see-through: only the handle and the button take input. */
+.sheetBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-5) var(--space-3) 0;
+  pointer-events: none;
+}
+.sheetBar > * {
+  pointer-events: auto;
+}
+:global(html[data-mode="world"]) .shell .sectionTitle {
+  margin: -48px 64px var(--space-4) 0;
+}
+.sheetBar .closeGlyph {
+  position: relative;
+  width: 48px;
+  padding: 0;
+}
+/* The album's back pill sits beside the corner logo in Page mode; in the sheet there is no logo beside it. */
+:global(html[data-mode="world"]) .album > .back {
+  margin: 0;
+}
+.handle {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 35px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+  touch-action: none;
+}
+.handle::after {
+  content: "";
+  position: absolute;
+  inset: -16px -22px;
+}
+@media (min-width: 768px) {
+  .stationBar {
+    left: 50%;
+    right: auto;
+    width: min(560px, calc(100% - 48px));
+    transform: translateX(-50%);
+  }
+  :global(html[data-mode="world"]) .page {
+    inset: auto 0 24px;
+    margin-inline: auto;
+    width: min(640px, calc(100% - 48px));
+    max-height: 52dvh;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+  }
+}
+@media (min-width: 1200px) {
+  .stationBar {
+    left: var(--space-5);
+    width: 360px;
+    transform: none;
+  }
+  :global(html[data-mode="world"]) .page {
+    inset: 0 0 0 auto;
+    width: 410px;
+    max-height: none;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+  .handle {
+    display: none;
+  }
+}
+
+/* T5.2 rooms (Q185; boards: #portal, #targets, #hint). The theme glow over the dive's cut; the item targets over their
+   frames (44 px, a turned-away one see-through but focusable); the hint, which fades at 3.2 s and is gone at 3.8 s. The
+   station labels go while the camera is in or on its way; the door waits for the first drawn frame. */
+.worldGlow {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--accent) 42%, var(--bg)) 0, var(--bg) 64%);
+}
+.worldTargets button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 40vw;
+  padding: 6px 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.worldTargets button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.worldTargets button[data-away]:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+:global([data-world]:not([data-room="in"])) .worldTargets,
+:global([data-world][data-room]) .worldLabels {
+  display: none;
+}
+.worldHint {
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 16px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: center;
+  pointer-events: none;
+  animation: hintFade var(--dur-world-hint) var(--delay-world-hint) both;
+}
+@keyframes hintFade {
+  to {
+    opacity: 0;
+  }
+}
+:global(html:not([data-scene="live"])) .door {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .worldHint {
+    bottom: 124px;
+  }
+}
+
+/* T5.2 World states (boards: #status, #loading). The status card sits near the top over the scene and the sheet; empty,
+   it keeps its live region mounted with no card drawn. The loading pill holds the scene's place until the first frame. */
+.worldStatus {
+  position: fixed;
+  z-index: 12;
+  top: 84px;
+  inset-inline: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.worldStatus:not(:has(> p:empty)) {
+  padding: 12px 14px 12px 18px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--surface), var(--surface)), var(--bg);
+  box-shadow: var(--menu-card-shadow);
+}
+.worldStatus p {
+  flex: 1 1 14em;
+  margin: 0;
+  line-height: 1.4;
+}
+.worldLoading {
+  position: fixed;
+  z-index: 2;
+  top: 42%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 18px 10px 12px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--menu-card-shadow);
+}
+.ring {
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: ringTurn var(--dur-world-spin) linear infinite;
+}
+@keyframes ringTurn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    animation: none;
+    border-color: var(--accent);
+  }
+}
+@media (min-width: 768px) {
+  .worldStatus {
+    top: 100px;
+    left: 50%;
+    right: auto;
+    width: min(560px, calc(100% - 48px));
+    transform: translateX(-50%);
   }
 }

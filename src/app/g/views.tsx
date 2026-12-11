@@ -408,6 +408,19 @@ type Entry = { id: string; display_name: string; body: string; lang: Lang; creat
 type Row = Item | Entry;
 const PAGE = 50; // the database's page size (list_items, list_entries)
 
+// T5.2: a World room's items, the first page of the station's list (title or wish name; null when untitled). The five
+// rooms of the round-4 boards on real data are T5.3.
+export type RoomItem = { id: string; label: string | null; lang?: Lang };
+export const roomItems = (section: "memories" | "together" | "guestbook", lang: Lang, cred?: Cred): Promise<RoomItem[]> =>
+  section === "guestbook"
+    ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", {}, cred).then((r) => r.entries.map((e) => ({ id: e.id, label: e.display_name, lang: e.lang })))
+    : guestPost<{ items: Item[] }>("/api/guest/list", { section }, cred).then((r) =>
+        r.items.map((i) => {
+          const title = pickLang(lang, [[i.lang, i.title], [i.lang_alt, i.title_alt]]);
+          return { id: i.id, label: title?.text ?? null, lang: title?.lang };
+        }),
+      );
+
 // G4's re-read (T4.5, MAP.md "Storage and reads"). Rows keep the server's cursor order, (sort_order, id).
 type Key = { sort: number; id: string };
 const keyOf = (r: Item): Key => ({ sort: r.sort_order, id: r.id });
