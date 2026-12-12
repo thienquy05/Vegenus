@@ -52,7 +52,7 @@ const RESIGN_MS = 240_000; // signed URLs last 5 minutes (Q29); one older than 4
 
 // Signed URLs for media ids (T3.1a). Each id is signed once, in requests of at most 100; refresh() signs again the ids
 // whose URLs are about to expire, so a guest who stays past 5 minutes still gets photos. A failure leaves photos out.
-function useMedia(ids: string[], variant: GuestVariant, cred: Cred | undefined, onGone: () => void) {
+export function useMedia(ids: string[], variant: GuestVariant, cred: Cred | undefined, onGone: () => void) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const asked = useRef(new Map<string, number>());
   const [online, setOnline] = useState(0); // counts reconnections: ids whose signing failed are asked again
@@ -410,14 +410,18 @@ const PAGE = 50; // the database's page size (list_items, list_entries)
 
 // T5.2: a World room's items, the first page of the station's list (title or wish name; null when untitled). The five
 // rooms of the round-4 boards on real data are T5.3.
-export type RoomItem = { id: string; label: string | null; lang?: Lang };
+// map: a place's pin; photo: the media id of a memory's first photo (T5.3)
+// A room's item (T5.2, T5.3 step 5): what its card in the room shows, as in Page mode (a memory's title and date, a
+// wish's text and name, a place's pin).
+export type RoomItem = { id: string; label: string | null; lang?: Lang; map?: { x: number; y: number } | null; photo?: string; date?: string | null; body?: string };
 export const roomItems = (section: "memories" | "together" | "guestbook", lang: Lang, cred?: Cred): Promise<RoomItem[]> =>
   section === "guestbook"
-    ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", {}, cred).then((r) => r.entries.map((e) => ({ id: e.id, label: e.display_name, lang: e.lang })))
+    ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", {}, cred).then((r) => r.entries.map((e) => ({ id: e.id, label: e.display_name, lang: e.lang, body: e.body })))
     : guestPost<{ items: Item[] }>("/api/guest/list", { section }, cred).then((r) =>
         r.items.map((i) => {
           const title = pickLang(lang, [[i.lang, i.title], [i.lang_alt, i.title_alt]]);
-          return { id: i.id, label: title?.text ?? null, lang: title?.lang };
+          const date = i.event_date && i.date_precision ? guestDate(i.event_date, i.date_precision, lang) : null;
+          return { id: i.id, label: title?.text ?? null, lang: title?.lang, map: i.map, photo: i.media?.find((m) => m.kind === "photo")?.id, date };
         }),
       );
 
@@ -479,6 +483,8 @@ export function ListView(
     section: "memories" | "together" | "guestbook"; onOpen?: (id: string) => void; receipt?: Receipt; arrive?: boolean; restore?: { id: string; y: number } | null;
     intro?: Intro | null; onIntro?: () => void; // the section's signature entrance due on this visit (guest motion §10.1, §10.2)
     introOf?: (family: Family) => Intro | null; played?: (family: Family) => void; // G6's, decided when it opens (§10.2.2)
+    onPosted?: (note: string) => void; // World (T5.3): a sent wish closes the form and the scene shows it posted, then this note
+    place?: string | null; onPlace?: (id: string | null) => void; // World (T5.3): the open place is the guest app's (a pin opens it)
   },
 ) {
   const { section, lang, cred, t, onGone, onOpen } = props;
@@ -490,7 +496,9 @@ export function ListView(
   const [year, setYear] = useState<string | null>(null); // G2's year chip, null for All
   const copyKey = wishes ? "wishes" : section; // the editable wording's prefix (editable copy §3)
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(null); // the place shown in the sheet
+  const [own, setOwn] = useState<string | null>(null); // the place shown in the sheet
+  const open = props.onPlace ? (props.place ?? null) : own;
+  const setOpen = props.onPlace ?? setOwn;
   const [rows, setRows] = useState<Row[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [more, setMore] = useState(false);
@@ -894,8 +902,8 @@ const problemOf = (field: Field, value: string): CopyKey | undefined => {
   return n > FIELDS[field].cap ? FIELDS[field].long : undefined;
 };
 
-function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => void; onClose: (keep: boolean) => void; receipt?: Receipt; intro?: Intro | null; onIntro?: () => void }) {
-  const { summary, lang, cred, t, onGone, draft, setDraft, onClose, receipt } = props;
+function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => void; onClose: (keep: boolean) => void; receipt?: Receipt; intro?: Intro | null; onIntro?: () => void; onPosted?: (note: string) => void }) {
+  const { summary, lang, cred, t, onGone, draft, setDraft, onClose, receipt, onPosted } = props;
   const [cardsBusy, setCardsBusy] = useState(false); // G26 sending from the receipt: Back and Esc wait
   const online = useOnline();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -941,6 +949,15 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
     setErrors((old) => ({ ...old, [field]: undefined }));
     setProblem(null);
   };
+  const owner = summary.names.filter(Boolean).join(" & ");
+  const sent = wordText(props, "wishes.sent");
+  const sentBody = wordText(props, "wishes.sentBody", { owner });
+  // World: G7's own wording as one note (design 5 §4.3.1: the envelope drops in, then the note); read when sent.
+  const title = sent?.text ?? t("wish.sent");
+  const note = useRef("");
+  useEffect(() => {
+    note.current = `${title}${/[.!?…]$/.test(title) ? " " : ". "}${sentBody?.text ?? t("wish.sentBody", { owner })}`;
+  });
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending || !online || gate.shut) return;
@@ -968,7 +985,9 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
     if (res.ok) {
       if (r?.status !== "sent") return setProblem("wish.uncertain");
       setDraft(freshDraft(summary));
-      return show("sent", "h2");
+      if (!onPosted) return show("sent", "h2");
+      onPosted(note.current);
+      return onClose(false);
     }
     if (res.status === 404) return onGone();
     if (res.status === 409 && r?.error === "needs_consent") {
@@ -985,9 +1004,6 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
     setProblem(res.status === 400 || res.status === 403 ? "wish.notSent" : "wish.uncertain");
   };
   const leave = wordText(props, "wishes.button");
-  const owner = summary.names.filter(Boolean).join(" & ");
-  const sent = wordText(props, "wishes.sent");
-  const sentBody = wordText(props, "wishes.sentBody", { owner });
   const back = wordText(props, "wishes.back");
   const field = (name: Field, label: CopyKey, placeholder: string) => {
     const n = perceived(draft[name]);

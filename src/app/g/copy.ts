@@ -184,6 +184,9 @@ export const COPY = {
   "world.exit": ["Back outside", "Ra ngoài"],
   "world.hint": ["Drag to look around · tap to open", "Kéo để ngắm quanh · chạm để mở"],
   "world.items": ["In this station", "Trong trạm này"],
+  "world.turnLeft": ["Turn map left", "Xoay bản đồ sang trái"],
+  "world.turnRight": ["Turn map right", "Xoay bản đồ sang phải"],
+  "world.angle": ["Map turned to {n}°", "Bản đồ đã xoay đến góc {n}°"],
   "settings.no3d": ["3D isn't available on this device.", "Thiết bị này không hỗ trợ 3D."],
   "settings.reduceOn": ["Turn off Reduce motion to use 3D.", "Tắt Giảm chuyển động để dùng 3D."],
   // T4.3: the runtime downgrade's one announcement and its link to G8 (3D approach §3.3).

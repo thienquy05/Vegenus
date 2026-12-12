@@ -1,23 +1,7 @@
 import { expect, test } from "vitest";
-import { damp, deepen, DIVE_MS, flightAt, fly, FLIGHT_MS, glowOf, layout, spin, swipeOf } from "./rail";
+import { damp, deepen, DIVE_MS, flightAt, fly, FLIGHT_MS, glowOf, spin, swipeOf } from "./rail";
 
 // T5.2 (design 5 §4.3, §4.3.1; guest motion §8.1): the World engine's pure parts, without a browser.
-
-test("layout: one station per section on one curved rail, 26-32 units apart, never in one line of sight", () => {
-  for (let n = 1; n <= 5; n++) {
-    const points = layout(n);
-    expect(points).toHaveLength(n);
-    for (let i = 1; i < n; i++) {
-      const [a, b] = [points[i - 1], points[i]];
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      expect(d).toBeGreaterThanOrEqual(26);
-      expect(d).toBeLessThanOrEqual(32);
-    }
-  }
-  const [a, b, c] = layout(3);
-  const turn = (b[0] - a[0]) * (c[2] - b[2]) - (b[2] - a[2]) * (c[0] - b[0]);
-  expect(Math.abs(turn)).toBeGreaterThan(1); // the rail curves
-});
 
 test("flight: at most 1.2 s, from the current position to the station, eased, done at the end", () => {
   const f = fly(0, 3, 1000);

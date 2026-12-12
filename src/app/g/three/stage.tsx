@@ -2,7 +2,7 @@
 import { View } from "@react-three/drei";
 import { addAfterEffect, Canvas, useThree } from "@react-three/fiber";
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { createSampler } from "./monitor";
+import { createSampler, IDLE_MS } from "./monitor";
 
 // The one canvas of Page mode (3D approach §4.2, T4.2), loaded only once the mode is Page. It sits fixed behind the
 // DOM, takes no input itself (R3F's eventSource sets pointer-events: none on it) and is hidden from assistive
@@ -20,7 +20,7 @@ const WAKE = ["scroll", "pointerdown", "keydown", "wheel", "resize", "popstate",
 // The idle rule (§4.4): after `idle` ms without scroll, tap, keys or a section change, and whenever the tab is hidden,
 // the stage rests: scenes stop asking for frames, so none render. Any of those inputs wakes it. A layout change while
 // at rest (content loading above a View) redraws the Views where they now are, without waking the motion.
-function Rest({ idle, root, children }: { idle: number; root: RefObject<HTMLElement | null>; children: ReactNode }) {
+export function Rest({ idle, root, children }: { idle: number; root: RefObject<HTMLElement | null>; children: ReactNode }) {
   const get = useThree((state) => state.get);
   const awake = useRef(true);
   useEffect(() => {
@@ -137,7 +137,7 @@ export function Health({ setCap, fail, onLost }: { setCap: (cap: number) => void
   return null;
 }
 
-export default function Stage({ eventSource, idle = 20_000, onFail }: { eventSource: RefObject<HTMLElement | null>; idle?: number; onFail?: () => void }) {
+export default function Stage({ eventSource, idle = IDLE_MS, onFail }: { eventSource: RefObject<HTMLElement | null>; idle?: number; onFail?: () => void }) {
   const [cap, setCap] = useState(1.5); // §6.1 starts at 1.5; only ever lowered during the visit
   const failRef = useRef(onFail);
   useEffect(() => {

@@ -81,15 +81,24 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # T5.3: a theme world's frame takes 24-48 ms in software WebGL (the approved scene, 90-130 draw calls), so World's
+    # file alone takes about 6.5 minutes on two cores with coverage.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       # The WebGL files run one at a time in software WebGL, after everything else (T5.2: World's flights and dives
-      # alone take minutes), so they get their own runner beside the node and browser projects.
+      # alone take minutes), so they get their own runners beside the node and browser projects: World's file on one,
+      # the other WebGL files (T5.3's theme worlds among them) on another.
       matrix:
-        projects: ["node browser", "webgl"]
+        include:
+          - projects: node browser
+          - projects: webgl
+            files: src/app/g/world.webgl.test.ts
+          - projects: webgl
+            files: --exclude src/app/g/world.webgl.test.ts
     env:
       PROJECTS: ${{ matrix.projects }}
+      FILES: ${{ matrix.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,7 +110,7 @@ jobs:
       - run: npm ci
       # The media processing tests run in Vitest browser mode (T2.3b).
       - run: npx playwright install --with-deps chromium
-      - run: npx vitest run --coverage $(printf -- '--project %s ' $PROJECTS)
+      - run: npx vitest run --coverage $(printf -- '--project %s ' $PROJECTS) $FILES
 
   db:
     needs: changes
