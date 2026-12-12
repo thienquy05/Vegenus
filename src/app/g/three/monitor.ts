@@ -5,6 +5,8 @@ export const WINDOW = 120;
 // Above a 30 Hz frame (33.3 ms on vsync, plus jitter): a browser capped at 30 Hz to save battery holds §6's 30 FPS and
 // is not downgraded; below about 28 FPS is.
 export const SLOW_MS = 36;
+// The idle rule (3D approach §4.4): after this long without input the scene's own motion eases to rest and rendering stops.
+export const IDLE_MS = 20_000;
 
 export function createSampler() {
   let samples: number[] = [];

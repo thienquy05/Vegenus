@@ -19,11 +19,19 @@ const LiveSky = dynamic(() => import("./three/sky"), { ssr: false });
 // Z2 (T3.9c; .design/zodiac boards, REFERENCE.md; data model §3.10-§3.11; E57). Everything here comes from the published
 // snapshot in the page summary: no date, note or count ever reaches it. A hidden animal makes the reading Western.
 // ponytail: Previous and Next turn the message; the approved swipe gesture comes with the scene work.
-export function ZodiacView({ zodiac, lang, t, intro, onIntro }: { zodiac: { default_system: System; partners: ZodiacShown[] } | undefined; lang: Lang; t: Say; intro?: Intro | null; onIntro?: () => void }) {
+// The signs as the sheet shows them (World's wheel too, T5.3): each partner's Western sign or Vietnamese animal, and the
+// wheel's target label for it ("[PARTNER] · Leo").
+export function signsOf(partners: ZodiacShown[], chosen: System, lang: Lang) {
+  const system: System = partners.some((p) => p.vn_year === null) ? "western" : chosen;
+  const slots = partners.map((p) => (system === "western" ? p.western_sign : p.vn_year! % 12));
+  return { system, slots, labels: partners.map((p, i) => `${p.label} · ${(system === "western" ? SIGNS : ANIMALS)[slots[i]][lang]}`) };
+}
+
+// The system is the guest app's, so World's wheel follows the choice made here.
+export function ZodiacView({ zodiac, chosen, onChoose, lang, t, intro, onIntro }: { zodiac: { default_system: System; partners: ZodiacShown[] } | undefined; chosen: System; onChoose: (system: System) => void; lang: Lang; t: Say; intro?: Intro | null; onIntro?: () => void }) {
   const partners = zodiac?.partners ?? [];
   const westernOnly = partners.some((p) => p.vn_year === null);
-  const [chosen, setChosen] = useState<System>(zodiac?.default_system ?? "western");
-  const system = westernOnly ? "western" : chosen;
+  const { system } = signsOf(partners, chosen, lang);
   const tiles = reading(partners, system, lang);
   const [open, setOpen] = useState<number | null>(null);
   const opener = useRef<number | null>(null);
@@ -73,7 +81,7 @@ export function ZodiacView({ zodiac, lang, t, intro, onIntro }: { zodiac: { defa
           ) : (
             <div role="group" aria-label={t("z2.system")} className={s.actions}>
               {(["western", "vietnamese"] as const).map((x) => (
-                <button key={x} id={`z2-${x}`} type="button" className={s.secondary} aria-pressed={system === x} onClick={() => setChosen(x)}>
+                <button key={x} id={`z2-${x}`} type="button" className={s.secondary} aria-pressed={system === x} onClick={() => onChoose(x)}>
                   {t(`z2.${x}`)}
                 </button>
               ))}

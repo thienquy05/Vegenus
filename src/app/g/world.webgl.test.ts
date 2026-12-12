@@ -16,6 +16,7 @@ vi.mock("./three/monitor", async (original) => {
   const m = await original<typeof import("./three/monitor")>();
   return {
     ...m,
+    IDLE_MS: 0, // the theme worlds' own motion (T5.3) would keep a scene awake for 20 s after every input
     createSampler: () => {
       const real = m.createSampler();
       return { add: (ms: number) => health.real && real.add(ms), clear: real.clear };
@@ -232,6 +233,8 @@ const sheetBox = () => rect(host.querySelector("main")!.parentElement);
 test("laptop: the sheet is a 410 px panel on the right and the views inside take their narrow layout", async () => {
   await page.viewport(1440, 900);
   mount({ section: "memories" });
+  // The page is Static until the WebGL probe has run (on idle) and shows the same card: wait for World itself.
+  await expect.poll(() => document.documentElement.dataset.mode, { timeout: 5000 }).toBe("world");
   await expect.poll(() => host.querySelector("main a[href^='/g/memories/']")).toBeTruthy();
   const box = sheetBox();
   expect(Math.round(box.width)).toBe(410);
@@ -300,10 +303,10 @@ test.each([[390, 844], [820, 1180], [1440, 900]])("%i × %i: the sheet's title s
   expect(title.contains(document.elementFromPoint(box.left + 8, box.top + box.height / 2))).toBe(true); // nothing over it
 });
 
-// T5.2 step 4: walk-in rooms (Q185; design 5 §4.3.1; guest motion §8.1), on the plain layout: a list station's room
-// holds the first page of its list (the five rooms of the round-4 boards on real data are T5.3; Home and Zodiac have
-// no room until then). Enter by the door button or a tap on the block; being inside is a history entry (`#inside`);
-// leave by Back outside, Escape or Back; a menu choice leaves first, then flies.
+// T5.2 step 4: walk-in rooms (Q185; design 5 §4.3.1; guest motion §8.1): a list station's room holds the first page of
+// its list (the themed rooms, Home's and Zodiac's included, are T5.3 step 5: rooms.webgl.test.ts). Enter by the door
+// button or a tap on the block; being inside is a history entry (`#inside`); leave by Back outside, Escape or Back; a
+// menu choice leaves first, then flies.
 const room = () => world()?.dataset.room;
 const targets = () => [...host.querySelectorAll<HTMLButtonElement>("[data-world] [data-targets] button")];
 const hint = () => host.querySelector<HTMLElement>("[data-world] [data-hint]");
@@ -322,7 +325,7 @@ async function walkIn() {
   await expect.poll(room, { timeout: 12000 }).toBe("in");
 }
 
-test("a list station with items has a door in the station bar (named, ≥ 44 px); Home has none yet", async () => {
+test("a list station with items has a door in the station bar (named, ≥ 44 px); Home without photos has none", async () => {
   await atScene("home");
   expect(shown(byId("world-enter"))).toBe(false);
   await choose("Memories");
@@ -351,7 +354,7 @@ test("the door dives in: a history entry, the glow over the cut, the items as 44
   expect(host.querySelector<HTMLElement>("[data-world] [data-glow]")!.style.opacity).toBe("0");
   expect(document.activeElement).toBe(station());
   expect(shown(byId("world-enter"))).toBe(false);
-  expect(shown(byId("world-open"))).toBe(false);
+  expect(shown(byId("world-open"))).toBe(true); // the sheet stays one press away inside (boards)
   expect(byId("world-exit").getAttribute("aria-label")).toBe("Back outside");
   expect(host.querySelector("[data-world] [data-targets]")!.getAttribute("aria-label")).toBe("In this station");
   await expect.poll(() => targets().filter(shown).length).toBe(1);
@@ -639,10 +642,11 @@ test("test 6, E26: ten World ↔ Page switches keep the route, the open sheet an
 test("test 10: in World every section's content reaches the accessibility tree through its sheet; the canvas is hidden from it", async () => {
   await atScene("home");
   expect(host.querySelector("canvas")!.closest("[aria-hidden='true']")).toBeTruthy();
-  for (const [label, heading] of [["Memories", "Memories"], ["Together", "Together"], ["Wishes", "Wishes"], ["Zodiac", "Zodiac"], ["Home", null]] as const) {
+  for (const [label, heading, list] of [["Memories", "Memories", true], ["Together", "Together", false], ["Wishes", "Wishes", true], ["Zodiac", "Zodiac", false], ["Home", null, false]] as const) {
     await choose(label);
-    if (!sheetShown()) await userEvent.click(byId("world-open"));
-    await expect.poll(sheetShown).toBe(true);
+    // A list station opens its own sheet on arrival (design 5 §4.3.1); pressing open there would race that arrival.
+    if (!list) await userEvent.click(byId("world-open"));
+    await expect.poll(sheetShown, { timeout: 15000 }).toBe(true);
     const main = host.querySelector("main")!;
     expect(main.closest("[aria-hidden='true'], [inert]")).toBeNull();
     if (heading) expect(mainHeading()?.textContent).toContain(heading);
@@ -747,8 +751,9 @@ test("a drag survives a re-render mid-stroke: it still turns the room and comes 
 test("the door during a flight: the room is entered on arrival and the list's sheet does not open over it", async () => {
   await atScene("home");
   await choose("Memories");
-  await expect.poll(() => shown(byId("world-enter")) && "flying" in (world()?.dataset ?? {}), { timeout: 9000 }).toBe(true);
-  await userEvent.click(byId("world-enter"));
+  // Pressed in the same task that sees the flight: a slow host may land the flight (and Memories' sheet) before a
+  // Playwright click passes its checks.
+  await expect.poll(() => (shown(byId("world-enter")) && "flying" in (world()?.dataset ?? {}) ? (byId("world-enter").click(), true) : false), { timeout: 9000 }).toBe(true);
   await expect.poll(room, { timeout: 18000 }).toBe("in");
   await new Promise((r) => setTimeout(r, 300));
   expect(sheetShown()).toBe(false);

@@ -3028,44 +3028,185 @@
 .world canvas {
   touch-action: none;
 }
+/* The boards' sky behind each world while the scene is live (T5.3, design 5 §4.3.1): A fades its ground art into
+   --card-bg, B shows its art as it is, C (whose grounds are an indoor table top) a token sky, D a gallery haze. */
+:global(:root[data-scene="live"][data-theme="a_dreamy"]) .world {
+  background: linear-gradient(180deg, transparent 28%, var(--card-bg));
+}
+:global(:root[data-scene="live"][data-theme="c_cozy"]) .world {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--slot-0) 50%, var(--bg)), var(--bg) 48%, var(--slot-2));
+}
+:global(:root[data-scene="live"][data-theme="d_elegant"]) .world {
+  background: radial-gradient(ellipse at 52% 42%, var(--text-muted), var(--text) 68%);
+}
+/* T5.3 step 7: the chrome of the approved boards (`.design/world/world.css`): "· Home" label pills with the current one
+   in accent, the station card with the display-size name and its 44 px buttons (the open button last, in accent), the
+   names pill beside the corner logo and the menu mark on it. */
 .worldLabels button {
   position: absolute;
   top: 0;
   left: 0;
   min-height: 44px;
-  padding: 0 var(--space-3);
+  padding: 0 12px;
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: var(--bg);
   color: var(--text);
   font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
   white-space: nowrap;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--map-shadow) 24%, transparent);
   cursor: pointer;
 }
-.worldLabels button[aria-current] {
-  font-weight: 600;
+/* The labels step aside while the menu is open (boards: `#menu-list:not([hidden]) + #pins`). */
+.shell:has(> :global(#guest-nav)) .worldLabels {
+  visibility: hidden;
+}
+.worldLabels button::before {
+  content: ""; /* the board's "·", drawn: generated text would join the label's accessible name */
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin-inline-end: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: currentColor;
+}
+.worldLabels button[aria-current],
+.stationBar .openSheet {
+  background: var(--menu-item-active-bg);
+  color: var(--menu-item-active-fg);
 }
 .stationBar {
+  box-sizing: border-box;
   position: fixed;
-  inset: auto var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  inset: auto 20px calc(28px + env(safe-area-inset-bottom));
   z-index: 5;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  flex-wrap: wrap; /* a name too wide beside the buttons puts them on a row of their own */
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 18px;
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: linear-gradient(var(--surface), var(--surface)), var(--bg); /* opaque, as on the boards */
 }
 .shell .stationBar h2 {
-  margin: 0;
-  font-size: var(--fs-lg);
-  overflow-wrap: anywhere;
+  margin: 0 auto 0 0; /* the buttons to the end, 8 px apart */
+  padding-inline-end: 4px; /* 12 px from the name */
+  font-size: var(--fs-display);
+  line-height: 0.99;
+  overflow-wrap: break-word; /* a word breaks only when it cannot fit a line of its own (boards: "Memorie / s") */
+}
+.stationActions {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 .stationBar button {
   display: grid;
   place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: var(--radius-pill); /* D's are square */
+  background: var(--bg);
+}
+.stationBar button svg {
+  width: 22px;
+  height: 22px;
+  stroke-linecap: round;
+}
+.worldNames {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 5;
+  top: calc(44px + env(safe-area-inset-top)); /* centred on the 56 px logo 16 px from the top */
+  left: calc(84px + env(safe-area-inset-left));
+  max-width: calc(100% - 100px);
+  margin: 0;
+  padding: 10px 14px;
+  transform: translateY(-50%);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--surface), var(--surface)), var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: clamp(15px, 4vw, 23px);
+  font-style: var(--display-style);
+  font-weight: var(--display-weight);
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.worldNames span {
+  color: var(--accent-text);
+}
+:global([data-theme="d_elegant"]) .worldNames span {
+  color: var(--text);
+}
+.shell[data-corner="right"] .worldNames {
+  left: auto;
+  right: calc(84px + env(safe-area-inset-right));
+}
+/* World's masthead (boards): the logo 16 px from the edges on the phone, 24 px from tablet width, the fan following it;
+   D's ribbon hangs inside it rather than from the screen's top edge. */
+:global(html[data-mode="world"][data-theme="d_elegant"]) .menuButton {
+  top: calc(16px + env(safe-area-inset-top));
+  height: 56px;
+}
+@media (min-width: 768px) {
+  :global(html[data-mode="world"]) .menuButton,
+  :global(html[data-mode="world"][data-theme="d_elegant"]) .menuButton {
+    top: calc(24px + env(safe-area-inset-top));
+    left: calc(24px + env(safe-area-inset-left));
+  }
+  :global(html[data-mode="world"]) .menuButton[data-corner="right"],
+  :global(html[data-mode="world"][data-theme="d_elegant"]) .menuButton[data-corner="right"] {
+    left: auto;
+    right: calc(24px + env(safe-area-inset-right));
+  }
+  :global(html[data-mode="world"]) .fan li {
+    top: calc(24px + env(safe-area-inset-top));
+    left: calc(26px + env(safe-area-inset-left));
+  }
+  :global(html[data-mode="world"]) .shell[data-corner="right"] .fan li {
+    left: auto;
+    right: calc(26px + env(safe-area-inset-right));
+  }
+  .worldNames {
+    top: calc(52px + env(safe-area-inset-top));
+    left: calc(96px + env(safe-area-inset-left));
+  }
+  .shell[data-corner="right"] .worldNames {
+    right: calc(96px + env(safe-area-inset-right));
+  }
+}
+@media (min-width: 1200px) {
+  .worldNames {
+    left: calc(100px + env(safe-area-inset-left));
+  }
+  .shell[data-corner="right"] .worldNames {
+    right: calc(100px + env(safe-area-inset-right));
+  }
+}
+.menuMark {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text);
 }
 .stationBar button[hidden] {
   display: none;
@@ -3074,6 +3215,9 @@
 @media (max-width: 1199px) {
   .shell[data-sheet] .stationBar {
     display: none;
+  }
+  .shell[data-sheet] .worldNames {
+    visibility: hidden;
   }
 }
 :global(html[data-mode="world"]) .page {
@@ -3144,8 +3288,13 @@
   .stationBar {
     left: 50%;
     right: auto;
+    bottom: calc(36px + env(safe-area-inset-bottom));
     width: min(560px, calc(100% - 48px));
+    padding: 18px 24px;
     transform: translateX(-50%);
+  }
+  .worldNames {
+    padding: 11px 20px;
   }
   :global(html[data-mode="world"]) .page {
     inset: auto 0 24px;
@@ -3158,8 +3307,11 @@
 }
 @media (min-width: 1200px) {
   .stationBar {
-    left: var(--space-5);
-    width: 360px;
+    left: calc(36px + env(safe-area-inset-left));
+    bottom: calc(40px + env(safe-area-inset-bottom));
+    width: auto;
+    min-width: 274px;
+    padding: 19px 26px;
     transform: none;
   }
   :global(html[data-mode="world"]) .page {
@@ -3184,7 +3336,8 @@
   pointer-events: none;
   background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--accent) 42%, var(--bg)) 0, var(--bg) 64%);
 }
-.worldTargets button {
+.worldTargets button,
+.worldPicks button {
   position: absolute;
   top: 0;
   left: 0;
@@ -3199,22 +3352,50 @@
   font: inherit;
   overflow-wrap: anywhere;
 }
-.worldTargets button[aria-pressed="true"] {
+.worldTargets button[aria-pressed="true"],
+.worldPicks button[aria-pressed="true"] {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent);
+}
+/* Inside a room the targets are the boards' ghosts: a see-through 44 px circle over the item (the 3D item shows what it
+   is), its label only its accessible name; keyboard focus shows the ring over a faint disc. */
+.worldTargets button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: transparent;
+}
+.worldTargets button[aria-pressed="true"] {
+  box-shadow: none;
+}
+.worldTargets button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--card-bg) 35%, transparent);
 }
 .worldTargets button[data-away]:not(:focus-visible) {
   opacity: 0;
   pointer-events: none;
 }
 :global([data-world]:not([data-room="in"])) .worldTargets,
-:global([data-world][data-room]) .worldLabels {
+:global([data-world][data-room]) .worldLabels,
+:global([data-world][data-room]) .worldPicks,
+:global([data-world][data-flying]) .worldPicks {
   display: none;
+}
+/* Under the sheet the sign targets keep their place (focus returns to the one that opened it) but are not shown. */
+.shell[data-sheet] .worldPicks {
+  visibility: hidden;
 }
 .worldHint {
   position: fixed;
   left: 50%;
-  bottom: 112px;
+  bottom: calc(var(--card-reach, 100px) + 12px); /* the boards' 112 px, above a card that wraps (laptop: beside it) */
   max-width: calc(100% - 32px);
   margin: 0;
   padding: 10px 16px;
@@ -3251,6 +3432,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 14px;
+}
+/* As on the board (D phone offline), the card lies over the ribbon's tip while the menu is closed; the open menu stays on top. */
+.shell:not(:has(> :global(#guest-nav))) .worldStatus {
+  z-index: 31;
 }
 .worldStatus:not(:has(> p:empty)) {
   padding: 12px 14px 12px 18px;
