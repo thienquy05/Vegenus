@@ -125,13 +125,14 @@ describe.each(THEMES)("%s", (theme) => {
     mount(theme);
     await expect.poll(live, { timeout: 15000 }).toBe(true);
     expect(built()?.userData.theme).toBe(theme);
+    expect(built()?.getObjectByName(`courier:${theme}`)?.visible).toBe(false);
     const stations = stationsBuilt();
     expect(stations.map((s) => s.name)).toEqual(ALL.map((id) => `station:${id}`));
     stations.forEach((s, i) => expect(s.position.toArray()).toEqual(WORLDS[theme].stops[i]));
     expect(stations.at(-1)!.getObjectByName("dome")).toBeTruthy();
   });
 
-  test("the Zodiac dome and the key light take the night panel's tokens, not the theme's (as the boards read them)", async () => {
+  test("the Zodiac dial and key light use night tokens, with an open setting for Elegant", async () => {
     mount(theme);
     await expect.poll(live, { timeout: 15000 }).toBe(true);
     const themed = document.body.appendChild(document.createElement("div"));
@@ -142,7 +143,8 @@ describe.each(THEMES)("%s", (theme) => {
     const [bg, text] = [token("--bg"), token("--text")];
     themed.remove();
     const base = stationsBuilt().at(-1)!.getObjectByName("dome")!.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    expect(base.material.color.getHexString()).toBe(bg);
+    if (theme === "d_elegant") expect(base).toBeInstanceOf(THREE.Group);
+    else expect(base.material.color.getHexString()).toBe(bg);
     if (theme !== "b_cosmic") expect(store().scene.getObjectsByProperty("type", "DirectionalLight").map((l) => (l as THREE.DirectionalLight).color.getHexString())).toEqual([text]);
   });
 
@@ -271,11 +273,11 @@ const lit = () => {
 const bond = () => dome()?.getObjectByName("bond")?.visible;
 
 describe.each(THEMES)("%s", (theme) => {
-  test("the wheel lights both published partners' signs and joins them with the constellation line", async () => {
+  test("both signs light up, with a connector only on dial themes", async () => {
     mount(theme, { section: "zodiac", zodiac: { default_system: "western", partners: PAIR } });
     await expect.poll(live, { timeout: 15000 }).toBe(true);
     expect(lit()).toEqual([4, 9]);
-    expect(bond()).toBe(true);
+    expect(bond()).toBe(theme !== "d_elegant");
   });
 });
 

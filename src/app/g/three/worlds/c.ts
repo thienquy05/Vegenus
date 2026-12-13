@@ -1,6 +1,7 @@
+import { scenery } from "./scenery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { box, byId, flat, flock, group, heart, instances, landmarks, mesh, orb, points, ribbon, rounded, seeded, v } from "./kit";
+import { box, byId, flat, flock, group, heart, instances, landmarks, lit, mesh, orb, points, ribbon, rounded, seeded, v } from "./kit";
 import type { Item } from "./kit";
 import type { Framing, Point, WorldDef } from "./types";
 
@@ -27,8 +28,19 @@ export const world: WorldDef = {
   build({ scene, stations, rail, color, brush, preset }) {
     const random = seeded(3023);
     const palette = Array.from({ length: 5 }, (_, i) => color("slot-" + i));
-    const toon = (tint: THREE.ColorRepresentation) => new THREE.MeshToonMaterial({ color: tint });
+    // Matte painted wood catches graded light on the bevels of the miniature town.
+    const painted = (tint: THREE.ColorRepresentation) => lit(tint, { roughness: 0.72 });
     box(scene, flat(color("bg")), 330, 0.68, 340, 0, -0.59, -110);
+    // Low, overlapping hills continue past the last bend in the road.
+    const hills: Item[] = [];
+    const ridge = seeded(379);
+    for (let i = 0; i < 48; i++) {
+      const angle = i * Math.PI / 24;
+      const radius = 84 + ridge() * 16;
+      hills.push([radius * Math.cos(angle), -1, -48 + radius * Math.sin(angle),
+        10 + ridge() * 8, 4 + ridge() * 11, 13, palette[i % 5].clone().lerp(color("bg"), 0.38)]);
+    }
+    instances(scene, new THREE.SphereGeometry(1, 20, 12), painted(new THREE.Color(1, 1, 1)), hills);
     const sun = orb(scene, flat(palette[2], { fog: false }), 4.6, -28, 12, -113);
     brush.glow(scene, palette[2], 0.52, sun.position.x, sun.position.y, sun.position.z, 29, 27, false).material.fog = false;
     const puffs: Item[] = [];
@@ -39,15 +51,15 @@ export const world: WorldDef = {
           color("card-bg")]);
       }
     }
-    instances(scene, new THREE.SphereGeometry(1, 16, 10), toon(color("text-on-accent")), puffs);
+    instances(scene, new THREE.SphereGeometry(1, 16, 10), painted(color("text-on-accent")), puffs);
     const tile = new RoundedBoxGeometry(4.55, 0.39, 3.63, 2, 0.17);
     stations.forEach(({ group: station }, i) => {
-      mesh(station, tile, toon(palette[i]), 0, -0.195, 0).rotation.y = i % 2 ? -0.13 : 0.12;
+      mesh(station, tile, lit(palette[i], { roughness: 0.68 }), 0, -0.195, 0).rotation.y = i % 2 ? -0.13 : 0.12;
     });
-    // Codex review 8: a soft contact shadow under each tile, so the blocks sit on the mat (one instanced draw).
+    // Extend the mask past the rounded tile so its soft edge is visible beyond the footprint.
     instances(scene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), flat(color("map-shadow"), {
-      map: brush.mask, transparent: true, opacity: 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
-    }), stations.map(({ group: station }, i): Item => [station.position.x, -0.243, station.position.z, 5.1, 1, 4.05, undefined, station.rotation.y + (i % 2 ? -0.13 : 0.12)]));
+      map: brush.mask, transparent: true, opacity: 0.46, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
+    }), stations.map(({ group: station }, i): Item => [station.position.x, -0.243, station.position.z, 6.7, 1, 5.4, undefined, station.rotation.y + (i % 2 ? -0.13 : 0.12)]));
     const matTint = color("slot-2").clone().lerp(color("bg"), 0.62);
     for (const { group: station } of stations) {
       brush.shadow(scene, station.position.x, -0.246, station.position.z, 52, 56, 0.38, matTint);
@@ -70,8 +82,8 @@ export const world: WorldDef = {
       crowns.push([x, h + 0.04, z, w * 1.14, 0.51, w * 1.14, palette[(i + 2) % 5], Math.PI / 4]);
       windows.push([x, h * 0.57 - 0.13, z + w * 0.501, 0.24, 0.32, 0.045, color("card-text")]);
     }
-    instances(scene, new RoundedBoxGeometry(1, 1, 1, 2, 0.16), toon(color("surface")), houses);
-    instances(scene, new THREE.ConeGeometry(0.7, 1, 4), toon(color("surface")), crowns);
+    instances(scene, new RoundedBoxGeometry(1, 1, 1, 2, 0.16), painted(color("surface")), houses);
+    instances(scene, new THREE.ConeGeometry(0.7, 1, 4), painted(color("surface")), crowns);
     instances(scene, new THREE.BoxGeometry(1, 1, 1), flat(color("surface")), windows);
     instances(scene, new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), flat(color("surface")), Array.from({ length: 38 }, (_, i): Item =>
       [(i % 2 ? 1 : -1) * (2.55 + random() * 5.8), -0.253, 6 - random() * 37, 0.23 + random() * 0.48, 1, 0.27 + random() * 0.45, palette[i % 5]]));
@@ -93,8 +105,8 @@ export const world: WorldDef = {
           [post.x, 0.21, post.z, 0.08, 0.13, 1.36, color("art-board-edge"), yaw]);
       }
     }
-    instances(scene, new THREE.BoxGeometry(1, 1, 1), toon(color("surface")), [...trunks, ...fences]);
-    instances(scene, new THREE.IcosahedronGeometry(0.64, 1), toon(color("surface")), trees);
+    instances(scene, new THREE.BoxGeometry(1, 1, 1), painted(color("surface")), [...trunks, ...fences]);
+    instances(scene, new THREE.IcosahedronGeometry(0.64, 1), painted(color("surface")), trees);
     const bubbles = group(scene);
     points(bubbles, Array.from({ length: preset.particles.count }, () => v((random() - 0.5) * 19, 1 + random() * 5, -random() * 36)),
       palette[2], 0.21, 0.66, brush.mask);
@@ -104,22 +116,27 @@ export const world: WorldDef = {
     if (homeStation) {
       const home = group(homeStation);
       home.name = "landmark";
-      rounded(home, toon(palette[0]), 1.86, 1.30, 1.52, 0.15, -0.51, 0.64, -0.04).rotation.y = 0.24;
-      rounded(home, toon(palette[2]), 1.42, 1.03, 1.35, 0.15, 0.7, 0.52, 0.23).rotation.y = -0.27;
-      rounded(home, toon(palette[3]), 1.31, 0.98, 1.16, 0.14, -0.4, 1.73, -0.12).rotation.y = -0.38;
-      heart(home, toon(color("accent")), 0.44).position.set(-0.31, 1.7, 0.49);
-      top = heart(home, toon(palette[4]), 0.35);
+      rounded(home, painted(palette[0]), 1.86, 1.30, 1.52, 0.15, -0.51, 0.64, -0.04).rotation.y = 0.24;
+      rounded(home, painted(palette[2]), 1.42, 1.03, 1.35, 0.15, 0.7, 0.52, 0.23).rotation.y = -0.27;
+      const block = rounded(home, painted(palette[3]), 1.31, 0.98, 1.16, 0.14, -0.4, 1.73, -0.12);
+      block.name = "heart-block";
+      block.rotation.y = -0.38;
+      const badge = heart(block, lit(color("accent"), { roughness: 0.38 }), 0.44);
+      badge.name = "heart-badge";
+      // The deepest bevel meets the box face in its local coordinates.
+      badge.position.set(0, -0.04, 0.69);
+      top = heart(home, painted(palette[4]), 0.35);
       top.position.set(-0.3, 2.52, -0.08);
       top.rotation.y = -0.24;
-      box(home, toon(color("card-text")), 0.055, 0.36, 0.055, -0.3, 2.32, -0.1);
+      box(home, painted(color("card-text")), 0.055, 0.36, 0.055, -0.3, 2.32, -0.1);
       brush.shadow(homeStation, 0, 0.015, 0, 3.7, 2.9);
     }
     // Surroundings: cars on the road, windmills, hot-air balloons, lamp posts, flower beds, birds.
     const white = new THREE.Color(1, 1, 1); // instance tints carry the token colours
     const near = (p: THREE.Vector3, gap: number) => stations.some(({ group: { position: s } }) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < gap * gap);
     const cars = Array.from({ length: 8 }, (_, i) => ({ u: i / 8 + random() * 0.05, speed: 0.012 + random() * 0.006, lane: i % 2 ? 0.5 : -0.5, tint: palette[(i + 1) % 5] }));
-    const bodySet = new THREE.InstancedMesh(new RoundedBoxGeometry(0.62, 0.34, 1.05, 2, 0.12), toon(white), cars.length);
-    const cabinSet = new THREE.InstancedMesh(new RoundedBoxGeometry(0.52, 0.28, 0.55, 2, 0.1), toon(white), cars.length);
+    const bodySet = new THREE.InstancedMesh(new RoundedBoxGeometry(0.62, 0.34, 1.05, 2, 0.12), painted(white), cars.length);
+    const cabinSet = new THREE.InstancedMesh(new RoundedBoxGeometry(0.52, 0.28, 0.55, 2, 0.1), painted(white), cars.length);
     cars.forEach((car, i) => { bodySet.setColorAt(i, car.tint); cabinSet.setColorAt(i, color("card-bg")); });
     for (const set of [bodySet, cabinSet]) { set.frustumCulled = false; scene.add(set); }
     const mills = [[1, 9.5], [3, -10.5]].map(([i, offset]) => {
@@ -128,16 +145,16 @@ export const world: WorldDef = {
       const tangent = rail.getTangent(t);
       const spot = p.addScaledVector(v(-tangent.z, 0, tangent.x), offset).add(v(tangent.x * 4, 0, tangent.z * 4));
       const mill = group(scene, spot.x, -0.25, spot.z);
-      mesh(mill, new THREE.CylinderGeometry(0.42, 0.78, 3.4, 10), toon(color("card-bg")), 0, 1.7, 0);
-      mesh(mill, new THREE.ConeGeometry(0.62, 0.7, 10), toon(palette[3]), 0, 3.72, 0);
+      mesh(mill, new THREE.CylinderGeometry(0.42, 0.78, 3.4, 10), painted(color("card-bg")), 0, 1.7, 0);
+      mesh(mill, new THREE.ConeGeometry(0.62, 0.7, 10), painted(palette[3]), 0, 3.72, 0);
       const hub = group(mill, 0, 3.15, 0.62);
       hub.rotation.y = Math.atan2(-tangent.z, tangent.x) * 0;
       for (let k = 0; k < 4; k++) {
-        const sail = box(hub, toon(color("card-bg")), 0.26, 1.7, 0.05, 0, 0.95, 0);
+        const sail = box(hub, painted(color("card-bg")), 0.26, 1.7, 0.05, 0, 0.95, 0);
         sail.position.set(Math.sin(k * Math.PI / 2) * 0.95, Math.cos(k * Math.PI / 2) * 0.95, 0);
         sail.rotation.z = -k * Math.PI / 2;
       }
-      orb(hub, toon(color("art-board-edge")), 0.14, 0, 0, 0.04);
+      orb(hub, painted(color("art-board-edge")), 0.14, 0, 0, 0.04);
       return hub;
     });
     const balloons = Array.from({ length: 5 }, (_, i) => {
@@ -145,8 +162,8 @@ export const world: WorldDef = {
       const tangent = rail.getTangent(0.08 + i * 0.2);
       return { base: p.addScaledVector(v(-tangent.z, 0, tangent.x), (i % 2 ? 1 : -1) * (9 + random() * 7)).add(v(0, 6 + random() * 4, 0)), phase: random() * 6, tint: palette[(i + 3) % 5] };
     });
-    const envelopeSet = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), toon(white), balloons.length);
-    const basketSet = new THREE.InstancedMesh(new RoundedBoxGeometry(0.5, 0.36, 0.5, 2, 0.07), toon(color("art-board-edge")), balloons.length);
+    const envelopeSet = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), painted(white), balloons.length);
+    const basketSet = new THREE.InstancedMesh(new RoundedBoxGeometry(0.5, 0.36, 0.5, 2, 0.07), painted(color("art-board-edge")), balloons.length);
     balloons.forEach((balloon, i) => envelopeSet.setColorAt(i, balloon.tint));
     for (const set of [envelopeSet, basketSet]) { set.frustumCulled = false; scene.add(set); }
     const posts: Item[] = [], lamps: Item[] = [];
@@ -159,7 +176,17 @@ export const world: WorldDef = {
       posts.push([lamp.x, 0.25, lamp.z, 0.09, 1, 0.09, color("art-board-edge")]);
       lamps.push([lamp.x, 0.82, lamp.z, 0.2, 0.2, 0.2, palette[2]]);
     }
-    instances(scene, new THREE.BoxGeometry(1, 1, 1), toon(white), posts);
+    // Low benches on alternate sides keep the roadside open near each landmark.
+    for (const [i, { group: station }] of stations.entries()) {
+      const side = i % 2 ? -1 : 1;
+      const { x, z } = station.position;
+      const benchX = x + side * 4.4;
+      posts.push(
+        [benchX, 0.06, z - 0.55, 1.15, 0.14, 0.48, palette[i], station.rotation.y],
+        [benchX, -0.13, z - 0.55, 0.75, 0.25, 0.34, color("art-board-edge"), station.rotation.y],
+      );
+    }
+    instances(scene, new THREE.BoxGeometry(1, 1, 1), painted(white), posts);
     instances(scene, new THREE.SphereGeometry(1, 10, 8), flat(white), lamps);
     const flowers: Item[] = [];
     for (let bed = 0; bed < 34; bed++) {
@@ -172,11 +199,13 @@ export const world: WorldDef = {
         flowers.push([center.x + (random() - 0.5) * 1.3, -0.12, center.z + (random() - 0.5) * 1.3, 0.1, 0.1, 0.1, palette[(bed + k) % 5]]);
       }
     }
-    instances(scene, new THREE.IcosahedronGeometry(1, 0), toon(white), flowers);
+    instances(scene, new THREE.IcosahedronGeometry(1, 0), painted(white), flowers);
     const birds = flock(scene, { count: 12, center: v(6, 0, -40), radius: 14, height: 8, tint: color("card-text"), seed: 61 });
     const object = new THREE.Object3D();
-    landmarks(byId(stations), color, brush, { edge: "art-board-edge", paper: "card-bg", ink: "card-text", detail: "accent" });
+    landmarks(byId(stations), color, brush, "c_cozy", { edge: "art-board-edge", paper: "card-bg", ink: "card-text", detail: "accent" });
+    const breeze = scenery(scene, stations, framing, "c_cozy", color, brush);
     return (t) => {
+      breeze(t);
       cars.forEach((car, i) => {
         const u = (car.u + t * car.speed) % 1;
         const p = rail.getPointAt(car.lane > 0 ? u : 1 - u);

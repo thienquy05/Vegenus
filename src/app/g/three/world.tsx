@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { damp, deepen, flightAt, fly, glowOf, smooth, spin, swipeOf, type Flight } from "./rail";
 import { boundsOf, brushes, compose, dispose, palette, posesOf, projectBounds, railFor, WORLDS, zodiac, type ColorOf, type SectionId, type Size } from "./worlds";
+import { courier } from "./worlds/courier";
 import { group, type Pins } from "./worlds/kit";
 import { buildRoom, MAX_ITEMS, type RoomSpec } from "./worlds/rooms";
 import { SCENES } from "../motif";
@@ -40,13 +41,13 @@ type Props = {
   sheet: boolean; // the sheet is up: the landmark moves into the free part of the view
   theme: string;
   labels: string; // the in-scene labels' accessible group name
-  signs: { system: string; slots: number[]; labels: string[] }; // the Zodiac wheel's lit signs: the published partners', as Z2 shows them
+  signs: { system: string; slots: number[]; labels: string[]; names?: string[] }; // the Zodiac wheel's lit signs: the published partners', as Z2 shows them
   post: number; // wishes sent in World: each new one drops the envelope into the post box
   places: { id: string; label: string; lang?: string; x: number; y: number }[]; // Together's places with a pin (basis points)
   place: string | null; // the place open in the sheet: its pin stays lifted
   onPlace: (id: string, from: HTMLElement) => void; // a pin tapped: its place opens (after the lift)
   mapTurn: number; // Together's map, turned by the station bar's buttons (radians)
-  photos: string[]; // the Memories frames' thumb URLs, newest first ("": none, the frame keeps the motif)
+  photos: string[]; // the Memories frames' thumb URLs, newest first ("": none, the frame keeps its relief)
   home: { names: string; note: string | null }; // Home's room: the names and the note, as Home shows them
   inside: boolean;
   items?: Thing[]; // the current station's room; none: no room (or not loaded yet)
@@ -108,7 +109,7 @@ function buildWorld(theme: string, ids: SectionId[]) {
     if (last?.id === "zodiac") {
       const dome = group(last.group);
       dome.name = "dome";
-      sky = zodiac(dome, night, brush, { western: WESTERN_ART, vietnamese: VIETNAMESE_ART });
+      sky = zodiac(dome, night, brush, { western: WESTERN_ART, vietnamese: VIETNAMESE_ART }, theme, color);
     }
     // The boards' light: the sky over the ground, and one key light (B's from its star).
     const lights = new THREE.Group();
@@ -152,7 +153,7 @@ function buildWorld(theme: string, ids: SectionId[]) {
     };
     const memories = stations.find((x) => x.id === "memories")?.group.getObjectByName("landmark");
     const photos = memories?.userData.photos as ((images: (HTMLImageElement | null)[]) => void) | undefined;
-    return { def, root, stations, rail, animate, sky, lights, doors, fog, textures, bounds, post, map, photos };
+    return { travel: courier(root, theme, color), def, root, stations, rail, animate, sky, lights, doors, fog, textures, bounds, post, map, photos };
   });
 }
 
@@ -164,12 +165,12 @@ function specOf(at: string, items: Thing[], home: Props["home"], signs: Props["s
     case "memories": return { kind: "memories", items: items.map((x) => ({ title: x.label, date: x.date ?? null })) };
     case "together": return { kind: "together", points: items.map((x) => x.map ?? { x: 5000, y: 5000 }) };
     case "guestbook": return { kind: "guestbook", items: items.map((x) => ({ name: x.label, body: x.body ?? "" })) };
-    case "zodiac": return { kind: "zodiac", slots: signs.slots, art: signs.slots.map((k) => art[k]) };
+    case "zodiac": return { kind: "zodiac", slots: signs.slots, art: signs.slots.map((k) => art[k]), names: signs.names };
     default: return null;
   }
 }
 // The room in the theme's tokens and fonts, far below the rail.
-function roomFor(theme: string, spec: RoomSpec) {
+function roomFor(theme: string, spec: RoomSpec, invalidate: () => void) {
   return withTokens(theme, (color, night, style) => {
     const token = (name: string) => style.getPropertyValue(name).trim();
     const fonts = {
@@ -177,7 +178,7 @@ function roomFor(theme: string, spec: RoomSpec) {
       body: (px: number) => `500 ${px}px ${token("--font-body")}`,
     };
     const textures: THREE.Texture[] = []; // the room's own brush: released with it, not with the world
-    const room = buildRoom(spec, { color, night, brush: brushes(color, textures), fonts });
+    const room = buildRoom(spec, { color, night, brush: brushes(color, textures), fonts, invalidate, theme, cozy: theme === "c_cozy" });
     const release = room.dispose;
     room.dispose = () => {
       release();
@@ -192,6 +193,39 @@ function roomFor(theme: string, spec: RoomSpec) {
 // Photos loaded CORS-clean so WebGL may draw them (T4.5's path); one that fails (storage without CORS, an expired
 // address) keeps the motif. `show` gets them as they decode; a new set (or a rebuilt world or room) loads again, from the
 // browser's cache, and the old set is released.
+// Together's place chooser (WCAG 3.2.2, On Input): in desktop Chrome an arrow key on the closed select changes it at
+// once, so a change caused by a key only moves the choice and Enter opens it. A choice committed in the open list (its
+// keys and clicks never reach the page) opens at once. Leaving the room unmounts it, so no choice outlives the room.
+function PlaceChooser({ things, label, onPick }: { things: Thing[]; label: string; onPick: (i: number, from: HTMLElement) => void }) {
+  const [choice, setChoice] = useState("");
+  const keyed = useRef(false);
+  const open = (id: string, from: HTMLElement) => {
+    setChoice("");
+    const i = things.findIndex((x) => x.id === id);
+    if (i >= 0) onPick(i, from);
+  };
+  return (
+    <select
+      className={s.pinList}
+      data-chrome=""
+      aria-label={label}
+      value={choice}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && choice) {
+          e.preventDefault();
+          return open(choice, e.currentTarget);
+        }
+        keyed.current = true; // until this key's own change has run (the next task)
+        setTimeout(() => void (keyed.current = false));
+      }}
+      onChange={(e) => (keyed.current ? setChoice(e.currentTarget.value) : open(e.currentTarget.value, e.currentTarget))}
+    >
+      <option value="" disabled>{label} · {things.length}</option>
+      {things.map((x, i) => <option key={x.id} value={x.id} lang={x.lang}>{i + 1} · {x.label}</option>)}
+    </select>
+  );
+}
+
 function useImages(urls: string[], show: ((images: (HTMLImageElement | null)[]) => void) | undefined, invalidate: () => void) {
   const key = urls.join("\n");
   useEffect(() => {
@@ -232,6 +266,8 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
   // Built again for a new theme or a new set of stations; the old one is released (design 5 §6.3).
   const built = useMemo(() => buildWorld(theme, ids.split(" ") as SectionId[]), [theme, ids]);
   useEffect(() => () => dispose(built.root, built.textures), [built]);
+  const kind = sizeOf(size.width);
+  const poses = useMemo(() => posesOf(built.def.framing, kind).slice(0, n), [built, kind, n]);
   const slots = signs.slots.join(" ");
   useLayoutEffect(() => {
     built.sky?.system(signs.system, slots ? slots.split(" ").map(Number) : []);
@@ -253,7 +289,7 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
   const index = Math.max(0, stations.findIndex((x) => x.id === at));
   const outdoors = useRef<THREE.Group>(null);
   const indoors = useRef<THREE.Group>(null);
-  const things = (items ?? []).slice(0, MAX_ITEMS);
+  const things = at === "together" ? items ?? [] : (items ?? []).slice(0, MAX_ITEMS);
   const goal = !inside ? 0 : items ? 2 : 1;
   // The room, built when walked into and kept (the way out still shows it) until another room or theme replaces it.
   const want = inside && items ? JSON.stringify(specOf(at, things, home, signs)) : null;
@@ -261,10 +297,13 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
   if (want && want !== kept) setKept(want);
   const room = useMemo(() => {
     const spec = kept ? (JSON.parse(kept) as RoomSpec | null) : null;
-    return spec ? roomFor(theme, spec) : null;
-  }, [theme, kept]);
+    return spec ? roomFor(theme, spec, invalidate) : null;
+  }, [theme, kept, invalidate]);
   useEffect(() => () => room?.dispose(), [room]);
   useImages(things.map((x) => x.photo ?? ""), room?.photos, invalidate);
+  // The Memories frames' thumbs (step 4).
+  // shortcut: a separate request beside G2's <img> for the same thumb (as map.tsx); share one once storage CORS is confirmed.
+  useImages(photos, built.photos, invalidate);
   const motion = useRef({
     // The first flight is done at once: the first frame arrives.
     pos: index, target: index, flight: fly(index, index, 0) as Flight | null, eye: new THREE.Vector3(), look: new THREE.Vector3(), lift: 0, first: true, drawn: false,
@@ -310,7 +349,8 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
   // Together's pins, made again when the places change (map points: basis points of the drawing, origin top left).
   const pinsAt = places.map((x) => `${x.x},${x.y}`).join(" ");
   const pins = useRef<Pins | null>(null);
-  useEffect(() => {
+  // Detach dynamic pins before the world cleanup traverses the rest of the tree.
+  useLayoutEffect(() => {
     const points = pinsAt ? pinsAt.split(" ").map((xy) => xy.split(",").map(Number)).map(([x, y]): [number, number] => [(x / 10000 - 0.5) * 2.44, (0.5 - y / 10000) * 1.5]) : [];
     const made = points.length && built.map ? built.map.pins(points) : null;
     pins.current = made;
@@ -320,9 +360,6 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
       made?.dispose();
     };
   }, [built, pinsAt, invalidate]);
-  // The Memories frames' thumbs (step 4).
-  // shortcut: a separate request beside G2's <img> for the same thumb (as map.tsx); share one once storage CORS is confirmed.
-  useImages(photos, built.photos, invalidate);
   const posts = useRef(post);
   useEffect(() => {
     if (post === posts.current) return;
@@ -417,6 +454,12 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
         if (Math.hypot(dx, dy) > TAP_PX) return onDrag();
         m.v = 0;
         const parts = room?.items ?? [];
+        const markers = parts.length > MAX_ITEMS ? room?.group.getObjectByName("place-markers") : null;
+        if (markers) {
+          const index = ray(e, [markers])?.instanceId;
+          if (index !== undefined) onPick(index);
+          return;
+        }
         let i = -1; // the item whose object holds what the tap met
         for (let o: THREE.Object3D | null = ray(e, parts)?.object ?? null; o && i < 0; o = o.parent) i = parts.indexOf(o);
         if (i >= 0) onPick(i);
@@ -463,9 +506,11 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
     // The dive first (a flight waits until the camera is outside), then the flight.
     m.depth = m.first ? m.depth : deepen(m.depth, m.flight || m.pos !== m.target ? 0 : goal, dt);
     if (el) {
-      if (m.depth === 2) el.dataset.room = "in";
-      else if (m.depth > 0) el.dataset.room = "diving";
-      else delete el.dataset.room;
+      const state = m.depth === 2 ? "in" : m.depth > 0 ? "diving" : undefined;
+      if (state !== el.dataset.room) {
+        if (state) el.dataset.room = state;
+        else delete el.dataset.room;
+      }
     }
     if (m.depth === 2 && !m.arrived) onInside();
     m.arrived = m.depth === 2;
@@ -491,10 +536,9 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
       }
     }
     // The theme's framing of each station (phone, tablet: the phone's with a 20 % wider lens, laptop), eased into.
-    const kind = sizeOf(size.width);
     const [wide, tablet] = [kind === "laptop", kind === "tablet"];
     const target = m.desired;
-    compose(target, built.rail, n > 1 ? m.pos / legs : 0, kind, 0, size.width / size.height, posesOf(built.def.framing, kind).slice(0, n), flight);
+    compose(target, built.rail, n > 1 ? m.pos / legs : 0, kind, 0, size.width / size.height, poses, flight);
     // Arrived at Zodiac or Together the camera moves part way in, so the signs and pins are large enough to tap, and all
     // the way to a chosen sign or pin (the boards' close-up, ease constant 0.2 s; the laptop less at Zodiac, with the dome
     // lifted clear of the station card).
@@ -527,7 +571,7 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
     // time (design 5 §4.4) and rendering stops.
     m.speed = damp(m.speed, awake.current ? 1 : 0, dt);
     m.phase += dt * m.speed;
-    built.animate(m.phase);
+    if (m.depth < 1) built.animate(m.phase);
     built.sky?.(m.phase, cam, dt); // the wheel's turn is a guest's move, not the world's idle motion: it finishes at rest
     // Together: the map turns (ease constant 0.18 s) and the open place's pin lifts (0.1 s).
     m.turn += (mapTurn - m.turn) * (1 - Math.exp(-dt / 0.18));
@@ -548,7 +592,7 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
       } else if (m.v) ({ angle: m.yaw, v: m.v } = spin(m.yaw, m.v, dt));
       else if (room && m.depth === 2 && chosen === null) m.yaw += room.drift * dt * m.speed;
     }
-    if (el && m.depth >= 1) el.dataset.yaw = m.yaw.toFixed(4);
+    if (el && m.depth >= 1 && el.dataset.yaw !== m.yaw.toFixed(4)) el.dataset.yaw = m.yaw.toFixed(4);
     if (outdoors.current) outdoors.current.visible = m.depth < 1;
     if (indoors.current) indoors.current.visible = m.depth >= 1;
     state.scene.fog = m.depth >= 1 && room ? room.fog : built.fog;
@@ -577,6 +621,7 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
     else if (m.lift && m.depth >= 1) cam.projectionMatrix.elements[wide ? 8 : 9] += m.lift * (wide ? 0.38 : -0.42);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld();
+    built.travel(cam, built.doors[m.target], flight?.arc);
     // The labels of the current and the next station, over their landmarks. A label behind the camera, off screen or
     // over the chrome (menu, station bar, sheet: `[data-chrome]`) finds no free spot and is not shown (§4.3.1).
     // Every read comes first (one layout), then the writes: boxes are computed from the projected point and the size.
@@ -587,13 +632,13 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
       return r && r.height && r.width ? [r] : []; // an empty status line covers nothing
     });
     const labels = [...(el?.querySelectorAll<HTMLButtonElement>("[data-labels] button") ?? [])];
-    const targets = m.depth >= 1 ? [...(el?.querySelectorAll<HTMLButtonElement>("[data-targets] button") ?? [])] : [];
-    const picks = sheet ? [] : [...(el?.querySelectorAll<HTMLButtonElement>("[data-picks] button") ?? [])]; // under the sheet: kept as they were
+    const targets = m.depth >= 1 && !sheet ? [...(el?.querySelectorAll<HTMLButtonElement>("[data-targets] button") ?? [])] : [];
+    const picks = sheet || m.depth > 0 || m.flight ? [] : [...(el?.querySelectorAll<HTMLButtonElement>("[data-picks] button") ?? [])]; // under the sheet: kept as they were
     const sizes = new Map([...labels, ...targets, ...picks].map((b) => [b, [b.offsetWidth, b.offsetHeight]]));
     const over = (box: Box) => chrome.some((c) => box.left < c.right && c.left < box.right && box.top < c.bottom && c.top < box.bottom);
     // The boards' placement: beside the station's projected landmark (below, above, left, right), kept 10 px inside the
     // view and 6 px clear of the chrome, of every landmark in front and of the other label.
-    const boxes = built.bounds.map((b) => projectBounds(b, cam, size.width, size.height));
+    const boxes = m.depth > 0 || m.flight ? [] : built.bounds.map((b) => projectBounds(b, cam, size.width, size.height));
     const blocked: Box[] = [...chrome];
     const fits = (r: Box) =>
       r.left >= 10 && r.right <= size.width - 10 && r.top >= 10 && r.bottom <= size.height - 10 &&
@@ -605,9 +650,24 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
       const p = lit[k]?.clone().project(cam);
       const [w, h] = sizes.get(b)!;
       const [x, y] = p ? [((p.x + 1) / 2) * size.width, ((1 - p.y) / 2) * size.height] : [0, 0];
-      const spot = !p || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1
-        ? undefined
-        : [[x, y - h / 2 - 14], [x, y + h / 2 + 14], [x + w / 2 + 14, y], [x - w / 2 - 14, y]].find(([cx, cy]) => fits({ left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 }));
+      const clampedX = Math.max(w / 2 + 12, Math.min(x, size.width - w / 2 - 12));
+      const candidates = [[x, y - h / 2 - 14], [x, y + h / 2 + 14], [x + w / 2 + 14, y], [x - w / 2 - 14, y]];
+      if (zodiacHere) {
+        // Keep the face clear. Measure the dial in screen pixels even as the camera closes in.
+        const center = zodiacHere.focus();
+        const radius = (theme === "b_cosmic" ? 0.78 : 1) * 1.64 * size.height /
+          (2 * center.distanceTo(cam.position) * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
+        const cy = (1 - center.project(cam).y) * size.height / 2;
+        const offset = radius + h / 2 + 6;
+        const side = y > cy ? 1 : -1;
+        const lane = Math.min(w / 2 + 6, size.width / 2 - w / 2 - 12);
+        const pairedX = size.width / 2 + (k ? lane : -lane);
+        candidates.unshift([clampedX, cy + side * offset], [pairedX, cy + side * offset],
+          [size.width - pairedX, cy + side * offset]);
+        candidates.push([clampedX, cy - side * offset]);
+      }
+      const spot = !p || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1 ? undefined :
+        candidates.find(([cx, cy]) => fits({ left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 }));
       b.style.visibility = spot ? "" : "hidden";
       if (!spot) return;
       b.style.transform = `translate(${spot[0]}px, ${spot[1]}px) translate(-50%, -50%)`;
@@ -706,7 +766,7 @@ export default function World(props: Props) {
   const [hinting, setHinting] = useState(false);
   // The room's picked item: at Zodiac the chosen sign, at Together the lifted pin or open place (as outside), else the
   // item brought forward.
-  const things = items?.slice(0, MAX_ITEMS) ?? [];
+  const things = at === "together" ? items ?? [] : items?.slice(0, MAX_ITEMS) ?? [];
   const indexOf = (id: string | null) => (id === null ? -1 : things.findIndex((x) => x.id === id));
   const chosen = at === "zodiac" ? sign : [indexOf(at === "together" ? (place ?? pin) : picked)].map((k) => (k >= 0 ? k : null))[0];
   // A tap on an item, or its target: Zodiac's sign and Together's pin open their sheet (focus comes back to the target),
@@ -753,12 +813,15 @@ export default function World(props: Props) {
       {(!drawn || (inside && !items)) && <WorldLoading text={loading} />}
       {drawn && inside && items && (
         <nav aria-label={itemsLabel} className={s.worldTargets} data-targets="">
-          {things.map((x, i) => (
+          {things.slice(0, MAX_ITEMS).map((x, i) => (
             <button key={x.id} type="button" data-i={i} lang={x.lang} aria-pressed={chosen === i} onClick={(e) => pick(i, e.currentTarget)}>
               {x.label}
             </button>
           ))}
         </nav>
+      )}
+      {drawn && inside && at === "together" && things.length > 1 && (
+        <PlaceChooser things={things} label={itemsLabel} onPick={(i, from) => pick(i, from)} />
       )}
       {hinting && inside && (
         <p className={s.worldHint} data-hint="" onAnimationEnd={() => setHinting(false)}>

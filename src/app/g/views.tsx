@@ -408,7 +408,7 @@ type Entry = { id: string; display_name: string; body: string; lang: Lang; creat
 type Row = Item | Entry;
 const PAGE = 50; // the database's page size (list_items, list_entries)
 
-// T5.2: a World room's items, the first page of the station's list (title or wish name; null when untitled). The five
+// T5.2: a World room's items, all places or the first page of the station's list (title or wish name; null when untitled). The five
 // rooms of the round-4 boards on real data are T5.3.
 // map: a place's pin; photo: the media id of a memory's first photo (T5.3)
 // A room's item (T5.2, T5.3 step 5): what its card in the room shows, as in Page mode (a memory's title and date, a
@@ -417,8 +417,11 @@ export type RoomItem = { id: string; label: string | null; lang?: Lang; map?: { 
 export const roomItems = (section: "memories" | "together" | "guestbook", lang: Lang, cred?: Cred): Promise<RoomItem[]> =>
   section === "guestbook"
     ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", {}, cred).then((r) => r.entries.map((e) => ({ id: e.id, label: e.display_name, lang: e.lang, body: e.body })))
-    : guestPost<{ items: Item[] }>("/api/guest/list", { section }, cred).then((r) =>
-        r.items.map((i) => {
+    : (section === "together"
+        ? refreshPlaces([], null, false, cred, true).then((r) => r.rows)
+        : guestPost<{ items: Item[] }>("/api/guest/list", { section }, cred).then((r) => r.items)
+      ).then((rows) =>
+        rows.map((i) => {
           const title = pickLang(lang, [[i.lang, i.title], [i.lang_alt, i.title_alt]]);
           const date = i.event_date && i.date_precision ? guestDate(i.event_date, i.date_precision, lang) : null;
           return { id: i.id, label: title?.text ?? null, lang: title?.lang, map: i.map, photo: i.media?.find((m) => m.kind === "photo")?.id, date };
@@ -434,12 +437,18 @@ type Refreshed = { rows: Item[]; end: Key | null; more: boolean; gone: Set<strin
 // Reads the places again from the start until the window covers the loaded one (up to end), then, with next, the page
 // after it. A loaded place missing from the window is looked up on its own: still published, it stays in cursor order;
 // not_found withdraws it; a failed lookup keeps the old row (a partial read proves nothing). Gone throws (access lost).
-async function refreshPlaces(loaded: Item[], end: Key | null, next: boolean, cred?: Cred): Promise<Refreshed> {
+async function refreshPlaces(loaded: Item[], end: Key | null, next: boolean, cred?: Cred, all = false): Promise<Refreshed> {
   const list = (after?: Key) => guestPost<{ items: Item[] }>("/api/guest/list", after ? { section: "together", after } : { section: "together" }, cred).then((r) => r.items);
   let page = await list();
   const window = [...page];
   const last = () => keyOf(window.at(-1)!);
-  while (end && page.length === PAGE && cmp(last(), end) < 0) window.push(...(page = await list(last())));
+  // World needs every coordinate and the full order for Previous and Next across page boundaries.
+  while (page.length === PAGE && (all || (end && cmp(last(), end) < 0))) {
+    const after = last();
+    page = await list(after);
+    if (page.length && cmp(keyOf(page[0]), after) <= 0) throw new Error("Invalid place cursor");
+    window.push(...page);
+  }
   if (next && page.length === PAGE) window.push(...(page = await list(last())));
   const seen = new Set(window.map((r) => r.id));
   const gone = new Set<string>();
@@ -570,14 +579,19 @@ export function ListView(
     root.current?.querySelector("h1")?.focus();
   }, [open]);
 
+  // World keeps this list mounted behind the room. A pin can arrive after the initial read.
+  const missingPin = together && props.place && !rows.some((row) => row.id === props.place) ? props.place : null;
+  // World steps through every place: a list first read in Page mode (World turns on after its probe) reads the rest.
+  const wantAll = together && !!props.onPlace && more;
   useEffect(() => {
     let live = true;
+    if (!missingPin && !asking && !wantAll && rows.length) return;
     const last = rows.at(-1);
     const after = !last || attempt === 0 ? undefined : wishes ? { created_at: (last as Entry).created_at, id: last.id } : { sort: (last as Item).sort_order, id: last.id };
     reads.current++;
     // Together re-reads the loaded range on every Load more and Try again (MAP.md); the others append the next page.
     const read: Promise<{ rows: Row[]; more: boolean; added: number; refreshed?: Refreshed }> = together
-      ? refreshPlaces(rows as Item[], end.current, rows.length > 0, cred).then((r) => ({ rows: r.rows, more: r.more, added: 0, refreshed: r }))
+      ? refreshPlaces(rows as Item[], end.current, rows.length > 0 && !missingPin, cred, !!props.onPlace).then((r) => ({ rows: r.rows, more: r.more, added: 0, refreshed: r }))
       : (wishes
           ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", after ? { after } : {}, cred).then((r) => r.entries)
           : guestPost<{ items: Item[] }>("/api/guest/list", after ? { section, after } : { section }, cred).then((r) => r.items)
@@ -615,9 +629,9 @@ export function ListView(
     return () => {
       live = false;
     };
-    // attempt drives every read: the first one, Load more and Try again.
+    // Read on mount, Load more, Try again or an external pin outside the loaded window.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+  }, [attempt, missingPin, wantAll]);
 
   // G4 (T4.5): reconnecting and coming back to the tab re-read the loaded range, also with a sheet open. Not while a
   // Load more or Try again reads (it re-reads anyway); a failure keeps what is loaded, and only Gone ends the visit.
@@ -626,7 +640,7 @@ export function ListView(
   const recheck = useEffectEvent(() => {
     if (state === "loading") return;
     const mine = ++reads.current;
-    refreshPlaces(rows as Item[], end.current, false, cred).then(
+    refreshPlaces(rows as Item[], end.current, false, cred, !!props.onPlace).then(
       (r) => {
         if (mine !== reads.current) return;
         // The footer button may go: if it has focus, focus moves on as after a click (the effect below).
@@ -689,7 +703,8 @@ export function ListView(
     setAttempt((n) => n + 1); // with rows loaded this reads the page after the last one, else the first page again
   };
   const q = fold(query.trim());
-  const shown = together && q ? (rows as Item[]).filter((r) => [r.title, r.title_alt].some((x) => x && fold(x).includes(q))) : rows;
+  const filtered = together && q ? (rows as Item[]).filter((r) => [r.title, r.title_alt].some((x) => x && fold(x).includes(q))) : rows;
+  const shown = props.place && !filtered.some((r) => r.id === props.place) ? rows : filtered;
   const at = together && open ? (shown as Item[]).findIndex((r) => r.id === open) : -1;
   // The sheet closes on its place's card, so focus goes back where the guest was (guest UI §5 test 3).
   const closeSheet = () => {
@@ -848,6 +863,7 @@ export function ListView(
       </p>
       {at >= 0 && (
         <PlaceSheet
+          world={!!props.onPlace}
           item={(shown as Item[])[at]}
           lang={lang}
           cred={cred}
@@ -1333,11 +1349,13 @@ function PlaceCard({ item, url, onExpired, lang, onOpen }: { item: Item; url: Re
 
 // G4 place sheet (Phase 3, Q150): a native modal; focus on its heading; previous and next wrap; Escape and Close return
 // focus to the place's card. The page's menu button hides under it (Q68, guest.module.css).
-function PlaceSheet(props: { item: Item; count: number; lang: Lang; cred?: Cred; t: T; onGone: () => void; onStep: (by: number) => void; onClose: () => void }) {
-  const { item, count, lang, cred, t, onGone, onStep, onClose } = props;
+export function PlaceSheet(props: { world?: boolean; item: Item; count: number; lang: Lang; cred?: Cred; t: T; onGone: () => void; onStep: (by: number) => void; onClose: () => void }) {
+  const { world, item, count, lang, cred, t, onGone, onStep, onClose } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const photo = item.media?.find((m) => m.kind === "photo");
   const { urls, refresh } = useMedia(photo ? [photo.id] : [], "display", cred, onGone);
+  const [failed, setFailed] = useState<string>();
+  const src = photo && urls[photo.id];
   const title = pickLang(lang, [[item.lang, item.title], [item.lang_alt, item.title_alt]]);
   const note = pickLang(lang, [[item.lang, item.body], [item.lang_alt, item.body_alt]]);
   const alt = photo && pickLang(lang, [[item.lang, photo.alt], [item.lang_alt, photo.alt_alt]]);
@@ -1349,33 +1367,39 @@ function PlaceSheet(props: { item: Item; count: number; lang: Lang; cred?: Cred;
   return (
     <dialog
       ref={dialog}
-      className={s.sheet}
+      className={world ? `${s.sheet} ${s.worldPlace}` : s.sheet}
       aria-labelledby="place-title"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
     >
+      {world && <p className={s.kicker} aria-hidden="true">{t("brand")}</p>}
       <div className={s.sheetHead}>
         <h2 id="place-title" tabIndex={-1} lang={title?.lang}>
-          {title?.text}
+          {title?.text ?? t("nav.together")}
         </h2>
-        <button type="button" className={s.secondary} onClick={onClose}>
-          {t("settings.close")}
+        <button type="button" className={world ? `${s.secondary} ${s.closeGlyph}` : s.secondary} aria-label={t("settings.close")} onClick={onClose}>
+          {!world && t("settings.close")}
         </button>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL; the image optimizer would cache it */}
-      {photo && urls[photo.id] && <img className={s.sheetPhoto} src={urls[photo.id]} alt={alt?.text ?? ""} lang={alt?.lang} width={photo.width ?? undefined} height={photo.height ?? undefined} onError={refresh} />}
+      {world && (!src || failed === src) ? (
+        <div className={s.placePlaceholder} aria-hidden="true"><PictureIcon /></div>
+      ) : photo && src && (
+        // eslint-disable-next-line @next/next/no-img-element -- signed URL, never pass through the optimizer
+        <img className={s.sheetPhoto} src={src} alt={alt?.text ?? ""} lang={alt?.lang} width={photo.width ?? undefined} height={photo.height ?? undefined}
+          onError={() => { if (world) setFailed(src); refresh(); }} />
+      )}
       {item.event_date && item.date_precision && <p className={s.small}>{guestDate(item.event_date, item.date_precision, lang)}</p>}
       {[title, note].some((x) => x && x.lang !== lang) && <p className={s.small}>{t("detail.original")}</p>}
       {note && <p lang={note.lang}>{note.text}</p>}
       {count > 1 && (
         <div className={s.actions}>
           <button type="button" className={s.secondary} aria-label={t("together.prev")} onClick={() => onStep(-1)}>
-            ‹
+            {world ? t("together.prev") : "‹"}
           </button>
           <button type="button" className={s.secondary} aria-label={t("together.next")} onClick={() => onStep(1)}>
-            ›
+            {world ? t("together.next") : "›"}
           </button>
         </div>
       )}

@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { brushes } from ".";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { brushes, zodiac as dialOf } from ".";
 import { buildRoom, MAX_ITEMS, type RoomSpec } from "./rooms";
 
 // T5.3 step 5 (Q185, design 5 §4.3.1): the walk-in rooms of the approved round-4 boards (`.design/world/interior.js`) on
@@ -28,7 +28,7 @@ const memories = (n: number): RoomSpec => ({ kind: "memories", items: Array.from
 const wishes = (n: number): RoomSpec => ({ kind: "guestbook", items: Array.from({ length: n }, (_, k) => ({ name: `[GUEST_${k + 1}]`, body: `[WISH_${k + 1}] `.repeat(40) })) });
 const home = (n: number): RoomSpec => ({ kind: "home", names: "[PARTNER_A] & [PARTNER_B]", note: "[NOTE]", count: n });
 const together = (points: { x: number; y: number }[]): RoomSpec => ({ kind: "together", points });
-const zodiac = (slots: number[]): RoomSpec => ({ kind: "zodiac", slots, art: slots.map(() => undefined) });
+const zodiac = (slots: number[], names?: string[]): RoomSpec => ({ kind: "zodiac", slots, art: slots.map(() => undefined), names });
 
 // One frame of the room as the engine draws it: the room's lens for the size, arrived (intro 1), settled at once.
 function frame(room: ReturnType<typeof make>["room"], size: keyof typeof SIZES, yaw: number, picked: number | null) {
@@ -48,12 +48,12 @@ function frame(room: ReturnType<typeof make>["room"], size: keyof typeof SIZES, 
   return { moving, screen };
 }
 
-test("each room holds one item per entry, at most 12; Home's photos, Together's pins and Zodiac's signs likewise", () => {
+test("Together keeps every pin while photo galleries stop at 12", () => {
   for (const n of [0, 1, 5, 12, 20]) {
     expect(make(memories(n)).room.items, `memories ${n}`).toHaveLength(Math.min(n, MAX_ITEMS));
     expect(make(wishes(n)).room.items, `wishes ${n}`).toHaveLength(Math.min(n, MAX_ITEMS));
     expect(make(home(n)).room.items, `home ${n}`).toHaveLength(Math.min(n, MAX_ITEMS));
-    expect(make(together(Array.from({ length: n }, (_, k) => ({ x: 500 + k * 400, y: 5000 })))).room.items, `together ${n}`).toHaveLength(Math.min(n, MAX_ITEMS));
+    expect(make(together(Array.from({ length: n }, (_, k) => ({ x: 500 + k * 400, y: 5000 })))).room.items, `together ${n}`).toHaveLength(n);
   }
   expect(make(zodiac([4, 9])).room.items).toHaveLength(2);
   expect(make(zodiac([4])).room.items).toHaveLength(1);
@@ -77,6 +77,25 @@ describe.each(Object.keys(SIZES) as (keyof typeof SIZES)[])("%s", (size) => {
       if (front === "near") expect(Math.min(...screen.map((s) => s.distance)), `item ${k} the nearest`).toBeCloseTo(me.distance, 5);
       else expect(Math.min(...screen.filter(inView).map((s) => Math.hypot(s.x, s.y))), `item ${k} nearest the middle`).toBeCloseTo(Math.hypot(me.x, me.y), 5);
     });
+  });
+
+  // The orrery round, part 2: with the dial gone the pair is the whole picture, so each sign's art and name sit wholly in
+  // the frame (on the phone they were cut at the sides).
+  test("the two zodiac signs and their names are wholly in the frame", () => {
+    const { room } = make(zodiac([4, 9], ["Leo", "Capricorn"]));
+    frame(room, size, room.rest, null);
+    for (const item of room.items) {
+      for (const part of item.children as THREE.Mesh[]) {
+        const box = new THREE.Box3();
+        const scale = part.getWorldScale(new THREE.Vector3()).x;
+        const half = scale * (part instanceof THREE.Sprite ? 0.5 : (part.geometry.boundingBox ?? part.geometry.computeBoundingBox(), part.geometry.boundingBox!.max.x));
+        const centre = part.getWorldPosition(new THREE.Vector3());
+        const right = new THREE.Vector3().setFromMatrixColumn(room.camera.matrixWorld, 0);
+        for (const side of [-1, 1]) box.expandByPoint(centre.clone().addScaledVector(right, side * half).project(room.camera));
+        expect(box.min.x, `${part.name || "art"} left edge`).toBeGreaterThanOrEqual(-1);
+        expect(box.max.x, `${part.name || "art"} right edge`).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   test("a picked wish comes to the reading spot: the nearest, in the middle; again puts it back", () => {
@@ -177,5 +196,214 @@ test("wherever the room stands, every envelope and pin head faces the camera", (
       const toEye = eye.clone().sub(item.getWorldPosition(new THREE.Vector3())).normalize();
       expect(normal.dot(toEye), `${spec.kind} item ${k} faces the camera`).toBeGreaterThan(0.8);
     });
+  }
+});
+
+test("phone framing keeps edge pins and both same-sign portraits accessible", () => {
+  const map = make(together([{ x: 0, y: 0 }, { x: 10000, y: 10000 }])).room;
+  const pair = make(zodiac([5, 5])).room;
+  const portraits = frame(pair, "phone", pair.rest, null).screen;
+  expect(Math.hypot(portraits[0].x - portraits[1].x, portraits[0].y - portraits[1].y)).toBeGreaterThan(0.45);
+  for (const { x } of frame(map, "phone", map.rest, null).screen) expect(Math.abs(x)).toBeLessThan(0.9);
+});
+
+test("the room backdrop moves with scene time and leaves the item targets in place", () => {
+  const { room } = make(together([{ x: 3000, y: 5000 }]));
+  const pose = (t: number) => {
+    room.update(Infinity, t, 1, 390 / 844, room.rest, null, 60);
+    return room.group.getObjectByName("drift")?.position.toArray();
+  };
+  const start = pose(0);
+  expect(pose(1)).not.toEqual(start);
+  expect(pose(0)).toEqual(start);
+  expect(room.items[0].parent?.parent?.name).toBe("map");
+});
+
+// Owner, 2026-12-12 (the orrery round): the warm aura around the rooms and the Zodiac dial made them worse, so no glow
+// (a sprite of the brush's soft mask) takes the theme's accent or accent-text; each zodiac sign has its name engraved
+// below it as on the approved atlas, and Together's route draws in with the arrival. Every token gets its own colour here.
+const THEMES = ["a_dreamy", "b_cosmic", "c_cozy", "d_elegant"] as const;
+const tinted = (name: string) => new THREE.Color().setHSL(([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) % 360) / 360, 0.7, 0.5);
+const warm = [tinted("accent"), tinted("accent-text")];
+const built = (spec: RoomSpec, theme: (typeof THEMES)[number]) => {
+  const brush = brushes(tinted, []);
+  const room = buildRoom(spec, { color: tinted, night: tinted, brush, theme, cozy: theme === "c_cozy", fonts: { display: (px) => `${px}px serif`, body: (px) => `${px}px sans-serif` } });
+  return { room, brush };
+};
+const auras = (root: THREE.Object3D, mask: THREE.Texture) => {
+  const found: string[] = [];
+  root.traverse((o) => {
+    const m = (o as THREE.Sprite).material as THREE.SpriteMaterial | undefined;
+    if (o instanceof THREE.Sprite && m && m.map === mask && warm.some((c) => c.equals(m.color))) found.push(o.parent?.name || o.name || "sprite");
+  });
+  return found;
+};
+
+describe("the orrery round", () => {
+  test.each(THEMES)("%s: no room and no Zodiac dial has a warm aura", (theme) => {
+    const specs: RoomSpec[] = [home(3), memories(5), together([{ x: 2000, y: 3000 }, { x: 7000, y: 6000 }]), wishes(3), zodiac([4, 9], ["Leo", "Capricorn"])];
+    for (const spec of specs) {
+      const { room, brush } = built(spec, theme);
+      room.update(Infinity, 0, 1, 390 / 844, room.rest, 0, 60); // a picked item shows its own glow, if it had one
+      expect(auras(room.group, brush.mask), `${theme} ${spec.kind}`).toEqual([]);
+    }
+    const brush = brushes(tinted, []);
+    const root = new THREE.Group();
+    const dial = dialOf(root, tinted, brush, null, theme, tinted);
+    dial.system("western", [4, 9]);
+    dial.select(0);
+    expect(auras(root, brush.mask), `${theme} dial`).toEqual([]);
+  });
+
+  // Part 2 (owner, 2026-12-12: "I still don't like it, make it just focus the Zodiac design"): the galaxy, the two signs
+  // and their words; no wheel, instrument or line between them.
+  test.each(THEMES)("%s: the Zodiac room is the galaxy, the two signs and their words, nothing else", (theme) => {
+    const { room } = built(zodiac([4, 9], ["Leo", "Capricorn"]), theme);
+    for (const gone of ["zodiac-wheel", `celestial:${theme}`, "bond", "dial"]) expect(room.group.getObjectByName(gone), gone).toBeUndefined();
+    expect(room.group.getObjectByName("galaxy")).toBeDefined();
+    expect(room.group.getObjectsByProperty("name", "caption")).toHaveLength(2);
+  });
+
+  test("Together's route draws in with the arrival", () => {
+    const drawn = (room: ReturnType<typeof make>["room"], name: string, intro: number) => {
+      room.update(Infinity, 0, intro, 390 / 844, room.rest, null, 60);
+      const geometry = (room.group.getObjectByName(name) as THREE.Mesh).geometry;
+      const all = geometry.index ? geometry.index.count : geometry.attributes.position.count;
+      return Math.min(geometry.drawRange.count, all) / all;
+    };
+    const map = make(together([{ x: 2000, y: 3000 }, { x: 5000, y: 7000 }, { x: 8000, y: 2500 }])).room;
+    for (const [room, name] of [[map, "route"]] as const) {
+      expect(drawn(room, name, 0), `${name} before`).toBe(0);
+      expect(drawn(room, name, 0.5), `${name} halfway`).toBeGreaterThan(0.2);
+      expect(drawn(room, name, 0.5), `${name} halfway`).toBeLessThan(0.8);
+      expect(drawn(room, name, 1), `${name} arrived`).toBe(1);
+    }
+  });
+});
+
+test("Elegant interiors leave the gallery open without circular bezels, arches or constellation lines", () => {
+  for (const spec of [zodiac([4, 9]), together([]), memories(3), home(2)]) {
+    const { room } = built(spec, "d_elegant");
+    expect(room.group.getObjectByName("dial")).toBeUndefined();
+    if (spec.kind === "zodiac") expect(room.group.getObjectsByProperty("type", "LineSegments")).toHaveLength(0);
+    expect(room.group.getObjectsByProperty("type", "Mesh").some(part =>
+      part instanceof THREE.InstancedMesh && part.geometry.type === "TorusGeometry")).toBe(false);
+  }
+});
+
+test("the four Zodiac skies use distinct star distributions behind the same pair", () => {
+  const layouts = THEMES.map(theme => {
+    const galaxy = built(zodiac([4, 9]), theme).room.group.getObjectByName("galaxy")!;
+    const stars = galaxy.children.find(child => child instanceof THREE.Points) as THREE.Points;
+    return stars.geometry.attributes.position.array.slice(0, 12).join(",");
+  });
+  expect(new Set(layouts).size).toBe(4);
+});
+
+test.each(THEMES)("%s Zodiac has only sky, galaxy, portraits and captions", (theme) => {
+  const { room } = built(zodiac([4, 9], ["Leo", "Capricorn"]), theme);
+  const extras: string[] = [];
+  room.group.traverse((part) => {
+    if (part instanceof THREE.Line || part instanceof THREE.InstancedMesh) extras.push(part.type);
+    if (part instanceof THREE.Sprite && !["galaxy", "sign:4", "sign:9"].includes(part.parent!.name)) extras.push("extra sprite");
+    if (part instanceof THREE.Mesh && part.name !== "caption" && !(part.geometry instanceof THREE.SphereGeometry && part.geometry.parameters.radius === 80)) extras.push(part.geometry.type);
+  });
+  expect(extras).toEqual([]);
+});
+
+test.each([memories(1), wishes(1)])("Cozy leaves $kind free of the raised shelf", spec => {
+  expect(built(spec, "c_cozy").room.group.getObjectByName("cozy-furnishings")).toBeUndefined();
+});
+
+test.each([home(1), memories(1), wishes(1), together([])])("Galaxy keeps the ringed planet outside $kind", spec => {
+  const { room } = built(spec, "b_cosmic");
+  const planets: string[] = [];
+  room.group.traverse(part => {
+    if (part instanceof THREE.Mesh && part.material instanceof THREE.ShaderMaterial && part.material.uniforms.spin) planets.push(part.type);
+  });
+  expect(planets).toEqual([]);
+});
+
+test("a later thumbnail keeps decoded textures and frees them when cleared", () => {
+  const { room } = make(memories(2));
+  const image = { naturalWidth: 320, naturalHeight: 240 } as HTMLImageElement;
+  room.photos([image, null]);
+  const photo = room.group.getObjectByName("photo") as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  const original = photo.material.map!;
+  let releases = 0;
+  original.addEventListener("dispose", () => releases++);
+  room.photos([image, image]);
+  expect(photo.material.map).toBe(original);
+  expect(releases).toBe(0);
+  room.photos([]);
+  expect(releases).toBe(1);
+  room.dispose();
+  expect(releases).toBe(1);
+});
+
+test("a room releases shared frame material once and keeps its brush", () => {
+  const { room } = make(memories(3));
+  const material = (room.items[0].getObjectByName("photo")!.parent!.children[0] as THREE.Mesh).material as THREE.Material;
+  let releases = 0;
+  material.addEventListener("dispose", () => releases++);
+  room.dispose();
+  expect(releases).toBe(1);
+});
+
+test("a late Zodiac image wakes the idle renderer", () => {
+  let ready = () => {};
+  const invalidate = vi.fn();
+  const loader = vi.spyOn(THREE.TextureLoader.prototype, "load").mockImplementation((_url, loaded) => {
+    const texture = new THREE.Texture<HTMLImageElement>();
+    ready = () => loaded?.(texture);
+    return texture;
+  });
+  try {
+    const room = buildRoom({ kind: "zodiac", slots: [0], art: ["placeholder.webp"] }, {
+      color: grey, night: grey, brush: brushes(grey, []), invalidate,
+      fonts: { display: px => `${px}px serif`, body: px => `${px}px sans-serif` },
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    ready();
+    expect(invalidate).toHaveBeenCalledOnce();
+    room.dispose();
+    ready();
+    expect(invalidate).toHaveBeenCalledOnce();
+  } finally {
+    loader.mockRestore();
+  }
+});
+
+test("dense place markers stay in bounds during arrival and do not upload at rest", () => {
+  const { room } = make(together(Array.from({ length: 51 }, () => ({ x: 5000, y: 5000 }))));
+  const markers = room.group.getObjectByName("map")!.children.find(part =>
+    part instanceof THREE.InstancedMesh && part.count === 51 && part.geometry.type === "SphereGeometry") as THREE.InstancedMesh;
+  room.update(Infinity, 0, 0, 1, room.rest, null);
+  expect(room.group.getObjectByName("place-markers")).toBe(markers);
+  markers.computeBoundingSphere();
+  room.update(Infinity, 1, 1, 1, room.rest, null);
+  expect(markers.boundingSphere!.containsPoint(room.items[0].position)).toBe(true);
+  const version = markers.instanceMatrix.version;
+  room.update(Infinity, 2, 1, 1, room.rest, null);
+  expect(markers.instanceMatrix.version).toBe(version);
+});
+
+test.each(THEMES)("%s shared, neighbouring and opposite signs fit in both axes on arrival", theme => {
+  for (const pair of [[0, 0], [11, 0], [4, 9], [0, 6]]) {
+    const { room } = built(zodiac(pair, ["[SIGN_1]", "[SIGN_2]"]), theme);
+    for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) {
+      frame(room, size, room.rest, null);
+      for (const item of room.items) for (const part of item.children) {
+        const centre = part.getWorldPosition(new THREE.Vector3());
+        const scale = part.getWorldScale(new THREE.Vector3()).x;
+        const [width, height] = part instanceof THREE.Sprite ? [1, 1] : [2.4, 0.3];
+        for (const x of [-1, 1]) for (const y of [-1, 1]) {
+          const corner = new THREE.Vector3(x * width, y * height, 0).multiplyScalar(scale / 2);
+          if (part instanceof THREE.Sprite) corner.applyQuaternion(room.camera.quaternion);
+          const p = corner.add(centre).project(room.camera);
+          expect(Math.max(Math.abs(p.x), Math.abs(p.y)), `${pair} ${size} ${part.name || "portrait"}`).toBeLessThanOrEqual(1);
+        }
+      }
+    }
   }
 });

@@ -1448,7 +1448,7 @@ test("G3: the photo viewer opens on a photo, wraps, and Escape returns focus to 
   expect(viewer()?.textContent).toContain("Photo 1 of 6");
   await userEvent.keyboard("{Escape}");
   expect(viewer()).toBeNull();
-  expect(document.activeElement).toBe(photo);
+  await expect.poll(() => document.activeElement).toBe(photo); // focus returns on the next frame (a busy host delays it)
   await userEvent.click(button2("Next page"));
   await userEvent.click(button2("Next page"));
   expect(host.querySelector("main video")).toBeNull();

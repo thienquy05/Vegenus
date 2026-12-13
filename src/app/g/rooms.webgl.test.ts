@@ -28,8 +28,8 @@ const memory = (n: number, photo: boolean) => ({
 const wish = (n: number) => ({ id: `00000000-0000-0000-0000-00000000b0${String(n).padStart(2, "0")}`, display_name: `[GUEST_${n}]`, body: `[WISH_${n}]`, lang: "en", created_at: "2024-01-01T00:00:00Z" });
 // Together's places: the first two have a pin on the map (basis points of the drawing), the third is list-only.
 const place = (n: number, map: { x: number; y: number } | null) => ({
-  id: `00000000-0000-0000-0000-00000000c0${String(n).padStart(2, "0")}`, kind: "place", lang: "en", title: `[PLACE_${n}]`, body: null, lang_alt: null, title_alt: null, body_alt: null,
-  event_date: null, date_precision: null, sort_order: n, media: n === 1 ? [photoRef("p1")] : [], map,
+  id: `00000000-0000-0000-0000-00000000c0${String(n).padStart(2, "0")}`, kind: "place", lang: "en", title: `[PLACE_${n}]`, body: "[NOTE]", lang_alt: null, title_alt: null, body_alt: null,
+  event_date: memory(1, false).event_date, date_precision: "year", sort_order: n, media: n === 1 ? [photoRef("p1")] : [], map,
 });
 const partner = (slot: number, western_sign: number, vn_year: number | null) => ({ slot, label: `[PARTNER_${slot}]`, calc_version: 1, western_sign, vn_year, details: null });
 const HOME = { lang: "en" as const, body: "[NOTE]", lang_alt: null, body_alt: null, start_date: null, picks: [photoRef("h1"), photoRef("h2")] };
@@ -50,9 +50,10 @@ function mount(theme: Theme, section: string, { home = null, zodiac, at = "#insi
     const list = url === "/api/guest/list" ? JSON.parse(String(init?.body ?? "{}")).section : null;
     const media = url === "/api/guest/media" ? (JSON.parse(String(init?.body)) as { ids: string[]; variant: string }) : null;
     if (media?.variant === "thumb") signed.push(media.ids);
-    const answer = list ? { items: list === "memories" ? memories : list === "together" ? places : [] }
+    const offset = list === "together" ? JSON.parse(String(init?.body)).after?.sort ?? 0 : 0;
+    const answer = list ? { items: list === "memories" ? memories : list === "together" ? places.slice(offset, offset + 50) : [] }
       : url === "/api/guest/wishes" ? { entries: wishes }
-      : media ? { urls: Object.fromEntries(media.ids.flatMap((id) => (thumbs[id] && media.variant === "thumb" ? [[id, thumbs[id]]] : []))) }
+      : media ? { urls: Object.fromEntries(media.ids.flatMap((id) => (thumbs[id] && (media.variant === "thumb" || media.variant === "display") ? [[id, thumbs[id]]] : []))) }
       : {};
     return new Response(JSON.stringify(answer), { status: 200 });
   }));
@@ -89,7 +90,7 @@ const world = () => host.querySelector<HTMLElement>("[data-world]");
 const inside = () => world()?.dataset.room === "in";
 const roomOf = (kind: string) => store().scene.getObjectByName(`room:${kind}`);
 const targets = () => [...host.querySelectorAll<HTMLButtonElement>("[data-world] [data-targets] button")];
-const photos = (kind: string) => (roomOf(kind)?.getObjectsByProperty("name", "photo") ?? []) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[];
+const photos = (kind: string) => (roomOf(kind)?.getObjectsByProperty("name", "photo") ?? []) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
 const shows = (kind: string) => photos(kind).map((m) => (m.material.map?.image instanceof HTMLImageElement ? m.material.map.image.src : "motif"));
 const png = (width: number, height: number) => Object.assign(document.createElement("canvas"), { width, height }).toDataURL("image/png");
 async function walkedIn(theme: Theme, section: string, more: Parameters<typeof mount>[2] = {}) {
@@ -246,6 +247,21 @@ test("Together: one pin per place with a map point, its photo on the head; a pin
   await expect.poll(() => host.querySelector("dialog[open] #place-title")?.textContent, { timeout: 5000 }).toBe("[PLACE_2]");
   expect(inside()).toBe(true); // the place opens over the room
   await expect.poll(pin, { timeout: 5000 }).toBeLessThan(before - 1);
+  const card = host.querySelector<HTMLDialogElement>("dialog[open]")!;
+  expect(document.activeElement).toBe(card.querySelector("#place-title"));
+  expect(getComputedStyle(host.querySelector("main")!).visibility).toBe("hidden");
+  expect(getComputedStyle(card).visibility).toBe("visible");
+  expect(card.querySelector("svg")).toBeTruthy();
+  expect(card.innerText).toContain("[NOTE]");
+  expect(card.innerText).toContain(places[1].event_date!.slice(0, 4));
+  const buttons = [...card.querySelectorAll("button")];
+  expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["Close", "Previous place", "Next place"]);
+  expect(buttons.slice(1).map(b => b.textContent)).toEqual(["Previous place", "Next place"]);
+  for (const button of buttons) expect(Math.min(button.offsetWidth, button.offsetHeight)).toBeGreaterThanOrEqual(44);
+  buttons[1].click();
+  await expect.poll(() => card.querySelector("img")?.src).toBe(thumbs.p1);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => document.activeElement).toBe(targets()[1]);
 });
 
 // Whole-unit review: a pin without a photo keeps the motif it opened with when another pin's photo loads (the frames'
@@ -279,13 +295,14 @@ test("Home with no photos: no door, and its room's address leaves #inside", asyn
   expect(host.querySelector<HTMLButtonElement>("#world-enter")!.checkVisibility()).toBe(false);
 });
 
-// Zodiac (Q179, Q185): inside the dome, the published partners' signs on the ring of twelve and the line between them;
-// a sign's target opens the Zodiac sheet, and closing it returns focus to that target. None published: no room.
-test("Zodiac: both published signs on the ring with the line; a sign's target opens the Zodiac sheet and focus comes back", async () => {
+// Zodiac (Q179, Q185): inside the dome, the published partners' signs over the galaxy (the orrery round, 2026-12-12: only
+// the galaxy, the two signs and their words); a sign's target opens the Zodiac sheet, and closing it returns focus to that
+// target. None published: no room.
+test("Zodiac: both published signs over the galaxy; a sign's target opens the Zodiac sheet and focus comes back", async () => {
   await walkedIn("b_cosmic", "zodiac", { zodiac: { default_system: "western", partners: [partner(1, 4, 38), partner(2, 9, 43)] } });
   const dome = roomOf("zodiac")!;
   expect([dome.getObjectByName("sign:4"), dome.getObjectByName("sign:9")].every(Boolean)).toBe(true);
-  expect(dome.getObjectByName("bond")?.visible).toBe(true);
+  expect(dome.getObjectByName("galaxy")).toBeDefined();
   expect(targets().map((b) => b.textContent)).toEqual(["[PARTNER_1] · Leo", "[PARTNER_2] · Capricorn"]);
   const [first] = targets();
   await userEvent.click(first);
@@ -299,4 +316,45 @@ test("Zodiac with none published: no room to walk into", async () => {
   mount("b_cosmic", "zodiac", { zodiac: { default_system: "western", partners: [] } });
   await expect.poll(() => location.hash, { timeout: 20000 }).toBe("");
   expect(host.querySelector<HTMLButtonElement>("#world-enter")!.checkVisibility()).toBe(false);
+});
+
+test("Together opens coincident pins beyond the first server page", async () => {
+  places = Array.from({ length: 51 }, (_, i) => place(i + 1, { x: 5000, y: 5000 }));
+  await walkedIn("b_cosmic", "together");
+  await expect.poll(() => host.querySelectorAll("[data-world] select option").length).toBe(52);
+  expect(targets().length).toBe(12);
+  const list = host.querySelector<HTMLSelectElement>("[data-world] select")!;
+  list.value = list.options[50].value; // place 50 (the first option is the prompt)
+  list.dispatchEvent(new Event("change", { bubbles: true }));
+  await expect.poll(() => host.querySelector("dialog[open] #place-title")?.textContent, { timeout: 8000 }).toBe("[PLACE_50]");
+  host.querySelector<HTMLButtonElement>('dialog[open] [aria-label="Next place"]')!.click();
+  await expect.poll(() => host.querySelector("dialog[open] #place-title")?.textContent).toBe("[PLACE_51]");
+});
+
+// Review (WCAG 3.2.2 On Input): in desktop Chrome an arrow key on a closed select changes it at once; browsing the
+// place chooser by keyboard must not open a place, Enter opens the one chosen.
+test("Together's place chooser: arrow keys browse without opening a place, Enter opens it", async () => {
+  places = [place(1, { x: 2000, y: 3000 }), place(2, { x: 7000, y: 6000 }), place(3, { x: 5000, y: 2000 })];
+  await walkedIn("b_cosmic", "together");
+  const list = await expect.poll(() => host.querySelector<HTMLSelectElement>("[data-world] select")).toBeTruthy().then(() => host.querySelector<HTMLSelectElement>("[data-world] select")!);
+  list.focus();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  await new Promise((r) => setTimeout(r, 600));
+  expect(host.querySelector("dialog[open]")).toBeNull();
+  expect(document.activeElement).toBe(list);
+  expect(list.value).not.toBe(""); // the arrows moved the choice
+  const label = () => list.selectedOptions[0].textContent!.split(" · ")[1];
+  const chosen = label();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => host.querySelector("dialog[open] #place-title")?.textContent, { timeout: 8000 }).toBe(chosen);
+  // A choice committed in the open list (its keys and clicks never reach the page): a change with no key before it in
+  // the same task opens the place, also after the arrows were used.
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => host.querySelector("dialog[open]")).toBeNull();
+  list.focus();
+  await userEvent.keyboard("{ArrowDown}");
+  await new Promise((r) => setTimeout(r, 300));
+  list.value = list.options[1].value;
+  list.dispatchEvent(new Event("change", { bubbles: true }));
+  await expect.poll(() => host.querySelector("dialog[open] #place-title")?.textContent, { timeout: 8000 }).toBe("[PLACE_1]");
 });

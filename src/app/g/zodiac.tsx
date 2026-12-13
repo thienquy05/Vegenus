@@ -24,7 +24,8 @@ const LiveSky = dynamic(() => import("./three/sky"), { ssr: false });
 export function signsOf(partners: ZodiacShown[], chosen: System, lang: Lang) {
   const system: System = partners.some((p) => p.vn_year === null) ? "western" : chosen;
   const slots = partners.map((p) => (system === "western" ? p.western_sign : p.vn_year! % 12));
-  return { system, slots, labels: partners.map((p, i) => `${p.label} · ${(system === "western" ? SIGNS : ANIMALS)[slots[i]][lang]}`) };
+  const names = slots.map((k) => (system === "western" ? SIGNS : ANIMALS)[k][lang]);
+  return { system, slots, names, labels: partners.map((p, i) => `${p.label} · ${names[i]}`) };
 }
 
 // The system is the guest app's, so World's wheel follows the choice made here.
@@ -100,8 +101,10 @@ export function ZodiacView({ zodiac, chosen, onChoose, lang, t, intro, onIntro }
                   : [["z2.month", d.vn_month], ["z2.day", d.vn_day], ["z2.hour", d.vn_hour]].flatMap(([k, v]) => (v === null ? [] : [[k as CopyKey, canChi(v as number)]]));
               return (
                 <li key={p.slot} className={s.zodiacPartner}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- an approved, already sized static file (Q91); no optimizer pass */}
-                  <img src={western ? WESTERN_ART[p.western_sign] : VIETNAMESE_ART[p.vn_year! % 12]} alt="" width={160} height={160} />
+                  <div className={s.dial} aria-hidden="true">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- an approved, already sized static file (Q91); no optimizer pass */}
+                    <img src={western ? WESTERN_ART[p.western_sign] : VIETNAMESE_ART[p.vn_year! % 12]} alt="" width={240} height={240} />
+                  </div>
                   <h2>{p.label}</h2>
                   <p>{western ? `${sign[lang]} · ${ELEMENT[sign.element][lang]}` : `${animal![lang]} · ${MENH[menh(p.vn_year!)][lang]}`}</p>
                   {rows.length > 0 && (
@@ -131,7 +134,9 @@ export function ZodiacView({ zodiac, chosen, onChoose, lang, t, intro, onIntro }
                     setOpen(i);
                   }}
                 >
-                  {x.title}
+                  <span aria-hidden="true" className={s.ordinal}>{String(i + 1).padStart(2, "0")}</span>
+                  <strong>{x.title}</strong>
+                  <span className={s.excerpt} aria-hidden="true">{x.body}</span>
                 </button>
               </li>
             ))}
@@ -155,7 +160,13 @@ export function ZodiacView({ zodiac, chosen, onChoose, lang, t, intro, onIntro }
                     {t("settings.close")}
                   </button>
                 </div>
-                <p>{tile.body}</p>
+                <div className={s.phaseTrack} aria-hidden="true">
+                  {tiles.map((_, i) => <i key={i} data-current={i === open || undefined} />)}
+                </div>
+                <p className={s.readingBody}>{tile.body}</p>
+                <p className={s.reflection}>
+                  {t(tile.kind === "animal" || tile.kind === "sign" ? "z2.recall" : tile.kind === "element" || tile.kind === "menh" ? "z2.element" : "z2.pair")}
+                </p>
                 <p className={s.small}>{t("z2.fun")}</p>
                 {tiles.length > 1 && (
                   <div className={s.actions}>

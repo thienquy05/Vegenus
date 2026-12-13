@@ -170,10 +170,10 @@ test("a tap on a sign turns it to the front and its render forms in the dome, th
 // Step 3b (design 5 §4.3.1, guest motion §8.1): a wish sent in World closes the form and the sheet, the envelope drops
 // into the post box (1.6 s), and 0.9 s after the send the status note says it was sent and waits for approval (3.6 s).
 // Page mode keeps G7 (its own tests).
-test("a wish sent in World: the form and the sheet close, the envelope drops in, then the note says it waits for approval", { timeout: 60_000 }, async () => {
-  mount("a_dreamy", { section: "guestbook" });
+test.each(["a_dreamy", "d_elegant"] as const)("%s a wish sent in World: the form and the sheet close, the envelope drops in, then the note says it waits for approval", { timeout: 60_000 }, async (theme) => {
+  mount(theme, { section: "guestbook" });
   await expect.poll(live, { timeout: 15000 }).toBe(true);
-  await expect.poll(sheetShown, { timeout: 15000 }).toBe(true);
+  await expect.poll(sheetShown, { timeout: 15000 }).toBe(true); // Wishes opens its sheet on arrival
   await userEvent.click([...host.querySelectorAll<HTMLButtonElement>("main button")].find((b) => b.textContent === "Leave a wish")!);
   await expect.poll(() => host.querySelector("dialog[open] #wish-name")).toBeTruthy();
   await userEvent.fill(host.querySelector<HTMLInputElement>("#wish-name")!, "[GUEST]");

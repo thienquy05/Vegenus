@@ -29,7 +29,7 @@ const memory = (n: number) => ({
 
 let root: Root | null = null;
 let host: HTMLElement;
-function mount(theme: Theme, section: string, { corner, at = "" }: { corner?: "left" | "right"; at?: string } = {}) {
+function mount(theme: Theme, section: string, { corner, at = "", lang }: { corner?: "left" | "right"; at?: string; lang?: "vi" } = {}) {
   const real = HTMLCanvasElement.prototype.getContext;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: object) {
     return real.call(this, kind as "webgl2", kind === "webgl2" ? { ...options, failIfMajorPerformanceCaveat: false } : options);
@@ -42,7 +42,7 @@ function mount(theme: Theme, section: string, { corner, at = "" }: { corner?: "l
     theme, default_lang: "en", sections: ["home", "memories", "together", "guestbook", "zodiac"], names: ["[PARTNER_A]", "[PARTNER_B]"],
     timezone: "UTC", languages_ready: ["en", "vi"], copy: {}, home: null,
   };
-  localStorage.setItem("vegenus_prefs", JSON.stringify({ theme, motion: "full", mode: "world", corner }));
+  localStorage.setItem("vegenus_prefs", JSON.stringify({ theme, motion: "full", mode: "world", corner, lang }));
   history.replaceState(null, "", `/g/${section}${at}`);
   host = document.createElement("div");
   document.body.append(host);
@@ -101,7 +101,11 @@ describe.each(THEMES)("%s", (theme) => {
     const accent = token("background-color", "--menu-item-active-bg");
     expect(getComputedStyle(byId("world-open")).backgroundColor).toBe(accent);
     for (const b of buttons.slice(0, -1)) expect(getComputedStyle(b).backgroundColor).not.toBe(accent);
-    for (const b of buttons) expect([box(b).width, box(b).height]).toEqual([44, 44]);
+    expect(byId("world-open").textContent?.trim()).toBe("Open");
+    for (const b of buttons) {
+      expect(box(b).width).toBeGreaterThanOrEqual(44);
+      expect(box(b).height).toBeGreaterThanOrEqual(44);
+    }
     for (const b of buttons) expect(getComputedStyle(b).borderTopLeftRadius).toBe(token("border-top-left-radius", "--radius-pill")); // D's are square
     // the menu mark: A-C put it on the logo's bottom right, D's ribbon has none
     const mark = $("#guest-menu [data-menu-mark]");
@@ -204,7 +208,30 @@ test("inside a room the card keeps Back outside and the accent open button, last
   await expect.poll(() => $("[data-world]")?.dataset.room, { timeout: 20000 }).toBe("in");
   const buttons = [...byId("world-station").parentElement!.querySelectorAll("button")].filter(shown);
   expect(buttons).toEqual([byId("world-exit"), byId("world-open")]);
+  expect(buttons.map((button) => button.textContent?.trim())).toEqual(["Back outside", "Open"]);
   expect(box(buttons[0]).top).toBe(box(buttons[1]).top);
+});
+
+test("Vietnamese room actions fit a narrow phone at increased text size", async () => {
+  await page.viewport(320, 760);
+  await atScene("c_cozy", "memories", { at: "#inside", lang: "vi" });
+  await expect.poll(() => $("[data-world]")?.dataset.room, { timeout: 20000 }).toBe("in");
+  const html = document.documentElement;
+  const size = html.style.fontSize;
+  html.style.fontSize = "200%";
+  try {
+    const card = box(byId("world-station").parentElement);
+    for (const [id, label] of [["world-exit", "Ra ngoài"], ["world-open", "Mở"]]) {
+      const button = byId(id);
+      expect(button.textContent?.trim()).toBe(label);
+      const bounds = box(button);
+      expect(bounds.left).toBeGreaterThanOrEqual(card.left);
+      expect(bounds.right).toBeLessThanOrEqual(card.right);
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+    }
+  } finally {
+    html.style.fontSize = size;
+  }
 });
 
 // Boards: the station labels step aside while the menu is open (`#menu-list:not([hidden]) + #pins`), so the fan reads
@@ -218,6 +245,28 @@ test("the station labels hide while the menu is open and come back when it close
   await expect.poll(() => labels().some(shown)).toBe(false);
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => labels().every(shown)).toBe(true);
+});
+
+// The orrery round (owner, 2026-12-12: the pop-up menu "looks not too good"): the fan sat over the names pill and the
+// station card stayed focusable under it. While the menu is open both step aside, the scene dims under a scrim, and
+// keyboard focus rings the round bubble rather than a square around the item.
+test("while the menu is open the names pill and the station card step aside over a scrim, and focus rings the bubble", async () => {
+  await page.viewport(390, 844);
+  await atScene("a_dreamy", "home");
+  await expect.poll(() => shown(byId("world-open")), { timeout: 15000 }).toBe(true);
+  const card = () => byId("world-open").closest("footer")!;
+  expect([shown(names()), getComputedStyle(card()).visibility]).toEqual([true, "visible"]);
+  byId("guest-menu").focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => [getComputedStyle(names()!).visibility, getComputedStyle(card()).visibility]).toEqual(["hidden", "hidden"]);
+  const scrim = [...host.querySelectorAll<HTMLElement>("div[aria-hidden='true']")].find((x) => getComputedStyle(x).position === "fixed" && getComputedStyle(x).zIndex === "20");
+  expect(getComputedStyle(scrim!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  await userEvent.keyboard("{Tab}");
+  const item = document.activeElement!.closest("li a, li button") as HTMLElement;
+  expect(getComputedStyle(item).outlineStyle).toBe("none");
+  expect(getComputedStyle(item.querySelector("span")!).outlineStyle).toBe("solid");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => [getComputedStyle(names()!).visibility, getComputedStyle(card()).visibility]).toEqual(["visible", "visible"]);
 });
 
 test("no names, no pill (an empty bordered box would still count as chrome)", async () => {

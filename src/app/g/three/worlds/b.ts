@@ -1,3 +1,5 @@
+import { noise, planetSurface } from "./planet";
+import { scenery } from "./scenery";
 import * as THREE from "three";
 import { byId, flat, group, instances, landmarks, lit, mesh, orb, points, ribbon, ring, seeded, v } from "./kit";
 import type { Item } from "./kit";
@@ -11,7 +13,7 @@ const center = v(-22, 0, -55);
 const onOrbit = (angle: number) => v(center.x + minor * Math.cos(angle), 0, center.z - major * Math.sin(angle));
 const altitude = (t: number) => 7 * Math.sin(Math.PI * t * 2) ** 2 + 2 * t;
 const stops: Point[] = Array.from({ length: 5 }, (_, i) => onOrbit(orbitAngle(i / 4)).setY(altitude(i / 4)).toArray());
-const star = center.clone().add(v(0, 43, -Math.sqrt(major ** 2 - minor ** 2)));
+const star = center.clone().add(v(-42, 54, 65));
 const framing: Framing = {
   phone: [
     [0.322, 8.355, -0.301, 0.417, 0.237, 0.436],
@@ -25,7 +27,7 @@ const framing: Framing = {
     [0.953, 7.509, -0.729, 0.344, 1.092, 0.968],
     [0.666, 6.68, -0.854, 0.284, 0.996, 1.059],
     [0.688, 7.4, -0.772, 0.314, 1.134, 0.962],
-    [1.004, 6.685, -0.315, 0.338, 1.126, 1.155],
+    [1.004, 6.685, -0.315, 0.338, 1.126, 1.114],
   ],
 };
 
@@ -57,7 +59,7 @@ export const world: WorldDef = {
     const blue = color("line"), gold = color("accent"), stars = color("text"), navy = color("bg");
     const orbit = group(scene, center.x, -0.56, center.z);
     ring(orbit, 1, blue, 0.23).scale.set(minor, 1, major);
-    ribbon(scene, rail, flat(blue, { side: THREE.DoubleSide }), 0.105, (p) => p.y - 0.56);
+    ribbon(scene, rail, flat(blue, { side: THREE.DoubleSide }), 0.032, (p) => p.y - 0.56);
     orb(scene, flat(gold, { fog: false }), 2.8, star.x, star.y, star.z);
     const glow = brush.glow(scene, gold, 0.94, star.x, star.y, star.z + 0.05, 30);
     glow.material.fog = false;
@@ -74,72 +76,7 @@ export const world: WorldDef = {
     // Planets (round 3): a procedural surface per station (banded gas, marbled cloud or ice with caps),
     // a soft terminator towards the star, an atmosphere that glows on the sunlit limb, banded rings
     // that take the planet's shadow. All colours come from the theme tokens.
-    const noise = `
-      float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float noise(vec3 x) {
-        vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
-        return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-                   mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-      }
-      float fbm(vec3 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= .5; } return s; }`;
-    const surface = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-        c0: { value: new THREE.Color() }, c1: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, atmo: { value: new THREE.Color() },
-        light: { value: v(0, 1, 0) }, kind: { value: 0 }, seed: { value: 0 }, spin: { value: 0 },
-      }]),
-      fog: true,
-      vertexShader: `
-        #include <fog_pars_vertex>
-        varying vec3 normalV, localV, viewV;
-        void main() {
-          localV = normalize(position);
-          normalV = normalMatrix * normal;
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
-          viewV = -mvPosition.xyz;
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: `
-        #include <fog_pars_fragment>
-        uniform vec3 c0, c1, c2, atmo, light;
-        uniform float kind, seed, spin;
-        varying vec3 normalV, localV, viewV;
-        ${noise}
-        void main() {
-          vec3 p = localV;
-          float cs = cos(spin), sn = sin(spin);
-          p.xz = mat2(cs, -sn, sn, cs) * p.xz;
-          vec3 s = p + seed;
-          float warp = fbm(s * 2.2);
-          vec3 col;
-          if (kind < .5) {
-            float lat = p.y + (warp - .5) * .2;
-            float band = .5 + .5 * sin(lat * 17. + fbm(vec3(lat * 5., s.xz)) * 4.5);
-            float fine = fbm(vec3(lat * 34., s.x * 2., s.z * 2.));
-            col = mix(c2, c1, smoothstep(.12, .88, band));
-            col = mix(col, c0, smoothstep(.5, .85, fine) * .75);
-            float storm = length((p - normalize(vec3(.62, -.3, .72))) * vec3(1., 2.3, 1.));
-            col = mix(col, mix(c0, c1, .35), smoothstep(.2, .07, storm));
-          } else if (kind < 1.5) {
-            float m = fbm(s * 2.8 + warp * 2.6);
-            col = mix(c2, c1, smoothstep(.28, .64, m));
-            col = mix(col, c0, smoothstep(.6, .78, m));
-          } else {
-            float m = fbm(s * 3.6);
-            col = mix(c1, c2, smoothstep(.32, .74, m) * .7);
-            col = mix(col, c0, smoothstep(.68, .84, abs(p.y) + (m - .5) * .3));
-          }
-          vec3 n = normalize(normalV), l = normalize((viewMatrix * vec4(light, 0.)).xyz), e = normalize(viewV);
-          float ndl = dot(n, l);
-          float day = smoothstep(-.14, .42, ndl);
-          float fresnel = pow(1. - max(dot(n, e), 0.), 2.4);
-          vec3 shade = col * (.075 + 1.12 * day * (.32 + .68 * max(ndl, 0.)));
-          shade += atmo * fresnel * (.06 + .75 * smoothstep(-.3, .45, ndl));
-          gl_FragColor = vec4(shade, 1.);
-          #include <colorspace_fragment>
-          #include <fog_fragment>
-        }`,
-    });
+    const surface = planetSurface();
     const limb = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { tint: { value: new THREE.Color() }, light: { value: v(0, 1, 0) } },
@@ -185,8 +122,8 @@ export const world: WorldDef = {
         void main() {
           float t = (r - inner) / (outer - inner);
           float bands = .45 + .55 * noise(vec3(t * 38. + seed, seed, 0.));
-          float gap = 1. - .85 * smoothstep(.035, 0., abs(t - .63));
-          float edge = smoothstep(0., .06, t) * smoothstep(1., .9, t);
+          float gap = 1. - .85 * (1. - smoothstep(0., .035, abs(t - .63)));
+          float edge = smoothstep(0., .06, t) * (1. - smoothstep(.9, 1., t));
           vec3 l = normalize(light);
           vec3 oc = worldV - centre;
           float b = dot(oc, l), h = b * b - dot(oc, oc) + radius * radius;
@@ -203,7 +140,7 @@ export const world: WorldDef = {
       const body = mesh(parent, new THREE.SphereGeometry(radius, 64, 40), surface.clone(), x, y, z);
       const u = body.material.uniforms;
       u.c0.value = c0; u.c1.value = c1; u.c2.value = c2; u.atmo.value = atmo; u.kind.value = kind; u.seed.value = seed;
-      const glow = mesh(parent, new THREE.SphereGeometry(radius * 1.05, 48, 32), limb.clone(), x, y, z);
+      const glow = mesh(parent, new THREE.SphereGeometry(radius * 1.018, 64, 40), limb.clone(), x, y, z);
       glow.material.uniforms.tint.value = atmo;
       const lights: THREE.Vector3[] = [u.light.value, glow.material.uniforms.light.value];
       let rings: THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial> | undefined;
@@ -241,13 +178,13 @@ export const world: WorldDef = {
     stations.forEach(({ id, group: station }, i) => {
       const r = i === 3 ? 1.5 : 1.68; // round planets (no longer squashed) stay inside the framing's one-third rule
       const look = looks[i];
-      if (id === "together") look[5] = 0.17;
+      if (id === "together") look[5] = 0.24;
       planet(group(station, 0, 0.03, 0), look, r, 0, 0.2 - r, 0, 3.1 + i * 7.3, 0.035 + i * 0.008);
       if (id !== "zodiac" && !look[5]) { // thin orbit lines where a planet has no ring (the dome sits on Zodiac's)
         const bands = group(station, 0, -1.35, 0);
         bands.rotation.set(0.26, 0, -0.29 + i * 0.07);
-        ring(bands, 2.0, look[3], 0.7);
-        ring(bands, i === 3 ? 2.34 : 2.22, look[3], 0.42, 0.21);
+        ring(bands, 2.0, look[3], 0.26);
+        ring(bands, i === 3 ? 2.34 : 2.22, look[3], 0.16, 0.21);
       }
     });
     // Home's motif: two small planets circling each other over the Home station (absent without Home).
@@ -259,7 +196,7 @@ export const world: WorldDef = {
       pair.rotation.z = -0.23;
       const track = group(pair);
       track.rotation.x = 0.60;
-      ring(track, 1.71, stars, 0.55, 0.17); // Codex review 8: the orbit is a guide behind the planets
+      ring(track, 1.71, stars, 0.24, 0.17); // Codex review 8: the orbit is a guide behind the planets
       twins = group(track);
       planet(twins, [stars.clone().lerp(blue, 0.3), deep.clone().lerp(blue, 0.4), navy.clone().lerp(deep, 0.5), blue, 1, 0], 0.67, -0.87, 0.12, 0.57, 41, 0.12);
       planet(twins, [gold, ink, violet.clone().lerp(navy, 0.4), gold, 0, 0.55], 0.42, 0.97, -0.03, -0.65, 57, 0.16);
@@ -294,8 +231,10 @@ export const world: WorldDef = {
       return { tail, head, from: v(-120 + i * 70, 48 - i * 9, -150 - i * 25), dir: v(1, -0.32, 0.18 + i * 0.1).normalize(), period: 17 + i * 6, offset: i * 7 };
     });
     const object = new THREE.Object3D();
-    landmarks(byId(stations), color, brush, { edge: "line", paper: "text", ink: "bg", detail: "accent" });
+    landmarks(byId(stations), color, brush, "b_cosmic", { edge: "line", paper: "text", ink: "bg", detail: "accent" });
+    const breeze = scenery(scene, stations, framing, "b_cosmic", color, brush);
     return (t) => {
+      breeze(t);
       if (twins) twins.rotation.y = -0.22 + t * preset.idle.speed * 0.18;
       for (const [spin, speed] of spinning) spin.value = t * speed;
       belt.rotation.y = t * 0.006;

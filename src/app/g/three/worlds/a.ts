@@ -1,3 +1,4 @@
+import { scenery } from "./scenery";
 import * as THREE from "three";
 import { byId, drift, flat, flock, group, heart, instances, landmarks, lit, mesh, points, ring, seeded, v } from "./kit";
 import type { Item } from "./kit";
@@ -57,7 +58,8 @@ export const world: WorldDef = {
         return rail.getPoint(t).add(v(0, -0.04 + 0.82 * Math.sin(Math.PI * t * (stations.length - 1)) ** 2, 0));
       });
       const bridge = new THREE.CatmullRomCurve3(path);
-      mesh(scene, new THREE.TubeGeometry(bridge, 160, 0.088, 5), flat(pearl));
+      // Keep the bridge legible in the bright cloud bank without outshining the glass heart.
+      mesh(scene, new THREE.TubeGeometry(bridge, 160, 0.065, 5), flat(pearl.clone().lerp(rose, 0.38)));
       mesh(scene, new THREE.TubeGeometry(bridge, 160, 0.17, 5), // Codex review 8: a narrower, fainter glow
         flat(rose, { transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }));
       instances(scene, new THREE.IcosahedronGeometry(1, 0), lit(pearl), path.filter((_, i) => i % 4 === 2).map((p): Item =>
@@ -133,11 +135,14 @@ export const world: WorldDef = {
         vec3 n = normalize(normalV);
         float rim = pow(1. - max(dot(n, normalize(viewV)), 0.), 1.8);
         float key = pow(max(dot(n, normalize(vec3(-.45,.75,.8))), 0.), 12.);
-        gl_FragColor = vec4(mix(mix(core,tint,.59), highlight, clamp(rim + key * .74, 0., 1.)), .40 + rim * .52); // a clear centre, a defined rim
+        gl_FragColor = vec4(mix(mix(core,tint,.59), highlight, clamp(rim + key * .74, 0., 1.)), .62 + rim * .36); // a clear centre, a defined rim
         #include <colorspace_fragment>
       }`,
       });
       heart(home, glass, 1.16);
+      const charm = heart(home, lit(pearl, { metalness: 0.34, roughness: 0.16 }), 0.39);
+      charm.position.set(0, 0.06, 0.28);
+      brush.glow(home, pearl, 0.46, 0, 0, 0.32, 1.7);
       const halo = brush.glow(homeStation, rose, 0.46, 0, 1.68, -0.55, 4.2, 3.5);
       halo.renderOrder = -1;
       brush.shadow(homeStation, 0, 0.024, 0, 3.6, 2.5);
@@ -174,8 +179,10 @@ export const world: WorldDef = {
       (p, i, t, out) => { out.set(-35 + ((p.x + 35 + t * (0.55 + (i % 4) * 0.12)) % 70), p.y + Math.sin(t * 0.9 + i) * 0.5 - ((t * 0.05 * (1 + i % 3)) % 3), p.z + Math.cos(t * 0.7 + i) * 0.4); });
     const birdsNear = flock(scene, { count: 11, center: v(8, 1, -30), radius: 11, height: 6.5, tint: plum, seed: 41 });
     const birdsFar = flock(scene, { count: 9, center: v(-6, 3, -82), radius: 14, height: 8, tint: plum, seed: 43, speed: 0.12 });
-    landmarks(byId(stations), color, brush, { edge: "accent", paper: "card-bg", ink: "card-text", detail: "accent" });
+    landmarks(byId(stations), color, brush, "a_dreamy", { edge: "accent", paper: "card-bg", ink: "card-text", detail: "accent" });
+    const breeze = scenery(scene, stations, framing, "a_dreamy", color, brush);
     return (t) => {
+      breeze(t);
       riseLanterns(t);
       petals(t);
       birdsNear(t);

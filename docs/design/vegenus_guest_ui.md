@@ -321,3 +321,30 @@ written specifications where they differ; the full record (every decision, test 
 Left out on purpose: the boards' sample counts and Sort on Wishes, the place and video length on Memory detail (no such data).
 Open for the owner: Home's previous/next photo buttons, a visible section handoff on the painted ground in Page mode, and the
 tablet/laptop two-page spread of Memory detail (Codex would keep or build all three).
+
+### World appearance revision for review
+
+The menu and station heading share a theme-specific icon for each destination. Elegant opens on interlocked bands in a light arcade. Galaxy uses directional light on cloud bands, ice and orbital rings. Zodiac pairs framed portraits with a graduated dial, short previews and bilingual prompts. The published sign data and birth sky still control what appears.
+
+Together reads through the place cursor. The room shows photo pins for up to twelve places and switches to instanced markers above that count. The place picker reaches overlapping pins. Dreamy has cloud forms, Galaxy has a dark orbital chart, Cozy has a miniature forest and Elegant has a geometric garden.
+
+The revised Zodiac platform carries an upright dial. Dreamy frames a crescent and crystal, Galaxy an eclipse with moons, Cozy a pendulum clock and Elegant a faceted compass. Selecting a sign makes room for its artwork. Foreground clouds, asteroid fields, pine clusters and candlelit arches give each route depth between stops. Galaxy shares its planet shading between the route and the room.
+
+### World station artwork · themed landmarks
+
+| Theme | Zodiac | Memories | Together | Wishes |
+| --- | --- | --- | --- | --- |
+| Dreamy | Crescent and hanging star, rolling stardust inside | Fan of star prints | Cloud route | Winged postbox |
+| Cosmic | Orbiting moons, spiral galaxy inside | Film frames | Planet chart | Satellite |
+| Cozy | Pendulum clock, fireflies under lights inside | Botanical albums | Rolled woodland map | Flagged mailbox |
+| Elegant | A winged garnet heart beneath twin stars, open star field inside | Gilded keepsake albums | Two heart destinations and a city model | Ribbon-bound love letters with a wax seal |
+
+Elegant omits the circular dial, linked lines and gallery arches. Published sign art and names remain the focus inside. Decorative terrain stays separate from place coordinates. Existing guest controls, labels, content states and Page mode are unchanged.
+
+### World review decisions (owner, 2026-12-12)
+
+- **Sheets on arrival stay.** Memories and Wishes open their sheet on arrival, as design 5 §4.3.1 says. Home, Together and Zodiac keep the scene.
+- **Photos on the Memories landmark.** The three album covers show the first three memories that have a photo, the newest on the large middle cover. A cover without a photo shows its relief. While a photo shows, the cover's relief and ornaments are hidden, so nothing sits on the photo.
+- **Place card inside Together.** A pin opens a card with the place's photo, date, note and Previous/Next, which step through every place.
+- **Place chooser keys.** Arrow keys only move the choice. Enter, a pointer, or a choice made in the open list opens the place (WCAG 3.2.2).
+- **The frosted chrome over the scene stays.** Measured: the blur made no difference to the slowest World test (43.0 s with it, 42.5 s without at 1440 px).

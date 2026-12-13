@@ -146,6 +146,7 @@ test("a menu choice flies to the station within 1.2 s, the address follows at on
   expect(location.pathname).toBe("/g/memories");
   expect(station()?.textContent).toBe("Memories");
   expect(world()?.dataset.flying).toBeDefined();
+  expect(getComputedStyle(world()!.querySelector("[data-labels]")!).visibility).toBe("hidden");
   expect(sheetShown()).toBe(false); // the sheet opens on arrival, not before
   await expect.poll(() => settled("memories"), { timeout: 6000, interval: 50 }).toBe(true);
   await expect.poll(sheetShown).toBe(true);
@@ -752,8 +753,9 @@ test("the door during a flight: the room is entered on arrival and the list's sh
   await atScene("home");
   await choose("Memories");
   // Pressed in the same task that sees the flight: a slow host may land the flight (and Memories' sheet) before a
-  // Playwright click passes its checks.
-  await expect.poll(() => (shown(byId("world-enter")) && "flying" in (world()?.dataset ?? {}) ? (byId("world-enter").click(), true) : false), { timeout: 9000 }).toBe(true);
+  // Playwright click passes its checks. The card fades while flying (it stays for a focused button), so the door is
+  // reached as a keyboard user reaches it: present, not necessarily painted.
+  await expect.poll(() => (!byId("world-enter").hidden && "flying" in (world()?.dataset ?? {}) ? (byId("world-enter").click(), true) : false), { timeout: 9000 }).toBe(true);
   await expect.poll(room, { timeout: 18000 }).toBe("in");
   await new Promise((r) => setTimeout(r, 300));
   expect(sheetShown()).toBe(false);

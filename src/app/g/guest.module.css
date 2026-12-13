@@ -3037,7 +3037,7 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--slot-0) 50%, var(--bg)), var(--bg) 48%, var(--slot-2));
 }
 :global(:root[data-scene="live"][data-theme="d_elegant"]) .world {
-  background: radial-gradient(ellipse at 52% 42%, var(--text-muted), var(--text) 68%);
+  background: linear-gradient(165deg, var(--surface), var(--bg) 60%, var(--line));
 }
 /* T5.3 step 7: the chrome of the approved boards (`.design/world/world.css`): "· Home" label pills with the current one
    in accent, the station card with the display-size name and its 44 px buttons (the open button last, in accent), the
@@ -3060,6 +3060,7 @@
   cursor: pointer;
 }
 /* The labels step aside while the menu is open (boards: `#menu-list:not([hidden]) + #pins`). */
+.world[data-flying] .worldLabels,
 .shell:has(> :global(#guest-nav)) .worldLabels {
   visibility: hidden;
 }
@@ -3092,8 +3093,10 @@
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-md);
   background: linear-gradient(var(--surface), var(--surface)), var(--bg); /* opaque, as on the boards */
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--map-shadow) 20%, transparent);
 }
 .shell .stationBar h2 {
+  min-width: 0;
   margin: 0 auto 0 0; /* the buttons to the end, 8 px apart */
   padding-inline-end: 4px; /* 12 px from the name */
   font-size: var(--fs-display);
@@ -3102,7 +3105,10 @@
 }
 .stationActions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  max-width: 100%;
   margin-inline-start: auto;
 }
 .stationBar button {
@@ -3120,6 +3126,29 @@
   width: 22px;
   height: 22px;
   stroke-linecap: round;
+}
+.stationBar .stationAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  padding: 6px 12px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.stationAction svg {
+  flex: none;
+}
+@media (hover: hover) {
+  .stationBar button:hover,
+  .worldLabels button:hover {
+    border-color: currentColor;
+  }
 }
 .worldNames {
   box-sizing: border-box;
@@ -3491,5 +3520,297 @@
     right: auto;
     width: min(560px, calc(100% - 48px));
     transform: translateX(-50%);
+  }
+}
+
+.pinList {
+  position: fixed;
+  z-index: 4;
+  inset: calc(84px + env(safe-area-inset-top)) auto auto 50%;
+  translate: -50%;
+  max-width: min(76vw, 26rem);
+  min-height: 44px;
+  padding: 0 16px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.shell[data-sheet] .pinList { visibility: hidden; }
+.shell:has([data-world][data-flying]) .stationBar:not(:has(button:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes dock {
+  from { opacity: 0; translate: 0 16px; }
+  to { opacity: 1; translate: 0 0; }
+}
+:global(html:not([data-motion="reduce"])) .shell:has([data-world][data-at]:not([data-flying])) .stationBar {
+  animation: dock var(--dur-fast) var(--ease-enter); /* theme tokens: design 5 test 3 */
+}
+
+/* Zodiac portraits sit on the same graduated dial as the observatory. */
+.zodiacPartners {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.zodiacPartner {
+  align-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: clamp(16px, 4vw, 36px);
+  border-radius: 9rem 9rem var(--radius-md) var(--radius-md);
+  background: radial-gradient(ellipse at 50% 22%, color-mix(in srgb, var(--accent-text) 14%, transparent), transparent 59%), var(--surface);
+}
+.dial {
+  width: min(100%, 14rem);
+  position: relative;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--surface) 56%, transparent 57%), repeating-conic-gradient(var(--line) 0deg 0.7deg, transparent 0.8deg 5deg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.dial::before {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  border: 1px solid var(--accent-text);
+  border-radius: inherit;
+}
+.dial::after {
+  content: "✦";
+  position: absolute;
+  top: 7%;
+  translate: 0 -50%;
+  font-size: 1.4rem;
+  color: var(--accent-text);
+}
+.dial img { width: 76%; filter: drop-shadow(0 6px 8px var(--bg)); }
+.zodiacTile {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.ordinal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+  letter-spacing: 0.12em;
+}
+.ordinal::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(to right, currentColor, transparent);
+}
+.excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.55;
+}
+.phaseTrack {
+  display: flex;
+  justify-content: space-evenly;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+  margin-block: 24px;
+}
+.phaseTrack i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--accent-text);
+  border-radius: 50%;
+  background: var(--bg);
+}
+.phaseTrack [data-current] {
+  background: var(--accent-text);
+  box-shadow: 0 0 14px var(--accent-text);
+}
+.readingBody { line-height: 1.75; max-width: 52ch; margin-inline: auto; }
+.reflection {
+  margin-block: 1.5rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--accent-text);
+  line-height: 1.6;
+  font-style: italic;
+}
+
+/* World chrome, the orrery round (owner, 2026-12-12: the buttons and the pop-up menu "look not too good"). The scene
+   stays the subject: the card and the names pill are frosted glass on the theme's own translucent surface; the secondary
+   actions are quiet outlined pills and the open button the one filled accent; every control presses in. While the menu
+   is open the scene dims and blurs under it, the names pill and the station card step aside (they sat under the fan and
+   stayed focusable), and keyboard focus rings the round bubble instead of a square around the item. */
+:global(html[data-mode="world"]) :is(.stationBar, .worldNames) {
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--map-shadow) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent);
+}
+:global(html[data-mode="world"]) .stationBar .stationAction:not(.openSheet) {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--text) 30%, transparent);
+  color: var(--text);
+}
+:global(html[data-mode="world"]) .stationBar .stationAction {
+  min-height: 44px;
+  padding: 0 16px;
+  transition: transform var(--dur-fast) var(--ease-enter), background-color var(--dur-fast) var(--ease-enter);
+}
+:global(html[data-mode="world"]) .stationBar .openSheet {
+  border: 1px solid transparent;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+:global(html[data-mode="world"]) :is(.stationBar button, .worldLabels button):active {
+  transform: scale(0.96);
+}
+@media (hover: hover) {
+  :global(html[data-mode="world"]) .stationBar .stationAction:not(.openSheet):hover {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+  }
+}
+/* The menu over the scene. */
+.shell:has(> :global(#guest-nav)) :is(.stationBar, .worldNames) {
+  visibility: hidden;
+}
+:global(html[data-mode="world"]) .closeLayer {
+  background: color-mix(in srgb, var(--scrim) 55%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: worldScrim var(--dur-fast) var(--ease-enter) both;
+}
+@keyframes worldScrim {
+  from {
+    opacity: 0;
+  }
+}
+:global(html[data-mode="world"]) .fan :is(.bubble, .chip) {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--map-shadow) 24%, transparent);
+}
+:global(html[data-mode="world"]) .fan .chip {
+  animation: worldChip var(--dur-fast) var(--ease-enter) both;
+}
+@keyframes worldChip {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+.fan .item:focus-visible {
+  outline: none;
+}
+.fan .item:focus-visible .bubble {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+/* The settings dialog over the scene: the world dims and blurs behind it as under the menu. */
+:global(html[data-mode="world"]) .settings::backdrop {
+  background: color-mix(in srgb, var(--scrim) 55%, transparent);
+  backdrop-filter: blur(8px);
+}
+/* Together's place chooser matches the frosted chrome. */
+:global(html[data-mode="world"]) .pinList {
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-color: var(--surface-border);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.shell:has(> :global(#guest-nav)) .pinList {
+  visibility: hidden;
+}
+/* The partners' sign targets and Together's pin targets outside: frosted, like the card. */
+:global(html[data-mode="world"]) .worldPicks button {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+/* A heading that takes focus when its view opens (a place, a station) shows no ring, as h1 already does: focus there only
+   tells a screen reader where the view starts, and the ring drew a hard box around the title. */
+.shell h2[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* The native dialog takes the place of the Together sheet. Keep the list mounted
+   for its filters, scroll position and return focus, with the room visible behind. */
+.page:has(.worldPlace[open]) {
+  visibility: hidden;
+}
+.sheet.worldPlace[open] {
+  visibility: visible;
+  display: grid;
+  box-sizing: border-box;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: none;
+  max-height: 66dvh;
+  margin: auto auto 0;
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  background: linear-gradient(var(--surface), var(--surface)), var(--bg);
+}
+.worldPlace::backdrop {
+  background: transparent;
+}
+.worldPlace p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.worldPlace .sheetHead {
+  flex-wrap: nowrap;
+}
+.worldPlace .sheetHead h2 {
+  min-width: 0;
+  font: var(--fs-h1, 2rem) / 1.1 var(--font-display);
+}
+.worldPlace .sheetPhoto,
+.placePlaceholder {
+  aspect-ratio: 8 / 5;
+  width: 100%;
+  object-fit: cover;
+  border-radius: var(--slot-radius, 3px);
+}
+.placePlaceholder {
+  display: grid;
+  place-items: center;
+  background: var(--slot-0);
+  color: var(--slot-icon);
+}
+.placePlaceholder svg {
+  width: 24px;
+}
+.worldPlace .actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.worldPlace .secondary {
+  min-height: 44px;
+  min-width: 44px;
+}
+@media (min-width: 768px) {
+  .sheet.worldPlace[open] {
+    width: min(640px, calc(100% - 48px));
+    max-height: 52dvh;
+    margin-bottom: 24px;
+  }
+}
+@media (min-width: 1200px) {
+  .sheet.worldPlace[open] {
+    width: 410px;
+    max-height: calc(100dvh - 128px);
+    margin: 64px 24px auto auto;
   }
 }

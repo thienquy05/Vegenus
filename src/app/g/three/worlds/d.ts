@@ -1,5 +1,6 @@
+import { scenery } from "./scenery";
 import * as THREE from "three";
-import { box, byId, drift, flat, group, instances, landmarks, lit, mesh, orb, ribbon, ring, seeded, v } from "./kit";
+import { box, byId, drift, flat, group, instances, landmarks, lit, mesh, orb, ribbon, seeded, v } from "./kit";
 import type { Item } from "./kit";
 import type { Framing, Point, WorldDef } from "./types";
 
@@ -22,20 +23,20 @@ const framing: Framing = {
 };
 
 export const world: WorldDef = {
-  stops, framing, horizon: "text-muted", fogDensity: 0.017,
+  stops, framing, horizon: "surface", fogDensity: 0.026,
   build({ scene, stations, rail, color, brush }) {
     const ink = color("text");
     const cream = color("surface");
     const silver = color("text-muted");
     const red = color("accent");
     const floor = -0.54;
-    const stone = ink.clone().lerp(silver, 0.24);
+    const stone = cream.clone().lerp(silver, 0.22);
     box(scene, flat(stone), 225, 0.16, 270, 0, floor - 0.08, -88);
     const lines: THREE.Vector3[] = [];
     for (let x = -66; x <= 66; x += 3) lines.push(v(x, floor + 0.002, 30), v(x, floor + 0.002, -161));
     for (let z = 30; z >= -161; z -= 3) lines.push(v(-66, floor + 0.002, z), v(66, floor + 0.002, z));
     scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),
-      new THREE.LineBasicMaterial({ color: cream, transparent: true, opacity: 0.06 }))); // Codex review 8: quieter grid and beams
+      new THREE.LineBasicMaterial({ color: silver, transparent: true, opacity: 0.16 }))); // Codex review 8: quieter grid and beams
     const corridor: Item[] = [], beams: Item[] = [], panels: Item[] = [], mats: Item[] = [], prints: Item[] = [];
     const hallWidth = 12;
     for (let i = -2; i <= 26; i++) {
@@ -56,24 +57,44 @@ export const world: WorldDef = {
           panels.push([wall.x, 3.1, wall.z, 3.15, 3.8, 0.18, silver, face]);
           mats.push([inset.x, 3.1, inset.z, 2.87, 3.53, 1, cream, face]);
           inset.addScaledVector(side, sign * 0.01);
-          prints.push([inset.x, 3.1, inset.z, 1.93, 2.43, 1, null, face]);
+          prints.push([inset.x, 3.1, inset.z, 1.46, 1.46, 0.22, silver, face]);
         }
       }
     }
+    // A curved colonnade closes the far end of the gallery behind the last exhibit.
+    const end = stations.at(-1)!.group.position;
+    const columns: Item[] = [], caps: Item[] = [];
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 39 - 0.5) * Math.PI;
+      const x = end.x + 17 * Math.sin(a), z = end.z - 17 * Math.cos(a);
+      columns.push([x, 4, z, 0.42, 9, 0.42]);
+      for (const y of [-0.22, 8.48]) caps.push([x, y, z, 0.57, 0.32, 0.57]);
+    }
+    instances(scene, new THREE.CylinderGeometry(0.8, 1, 1, 16), lit(cream, { roughness: 0.37 }), columns);
+    instances(scene, new THREE.CylinderGeometry(1, 1, 1, 16), lit(color("line-gold"), { metalness: 0.42 }), caps);
     const cube = new THREE.BoxGeometry(1, 1, 1);
     instances(scene, cube, lit(cream), corridor);
+    // Repeated half arches with a second fine inlay, like a glazed arcade.
+    const arches: Item[] = [];
+    for (let i = 0; i <= 18; i++) {
+      const p = rail.getPointAt(i / 18);
+      const dir = rail.getTangentAt(i / 18);
+      arches.push([p.x, floor, p.z, 8.4, 8.4, 5, undefined, Math.atan2(dir.x, dir.z)]);
+    }
+    instances(scene, new THREE.TorusGeometry(1, 0.034, 10, 56, Math.PI), lit(cream), arches);
+    instances(scene, new THREE.TorusGeometry(0.947, 0.007, 6, 56, Math.PI), lit(red, { metalness: 0.46 }), arches);
     instances(scene, cube, flat(cream, { transparent: true, opacity: 0.28 }), beams);
     instances(scene, cube, flat(cream), panels);
     const mat = new THREE.PlaneGeometry(1, 1);
     instances(scene, mat, flat(cream), mats);
-    instances(scene, mat, flat(undefined, { map: brush.thumbnail, transparent: true, opacity: 0.67 }), prints);
-    ribbon(scene, rail, flat(cream, { side: THREE.DoubleSide, transparent: true, opacity: 0.56 }), 0.95, () => floor + 0.008);
+    instances(scene, new THREE.BoxGeometry(1, 1, 1).rotateZ(Math.PI / 4), lit(cream, { roughness: 0.4 }), prints);
+    ribbon(scene, rail, flat(red, { side: THREE.DoubleSide, transparent: true, opacity: 0.56 }), 0.95, () => floor + 0.008);
     ribbon(scene, rail, flat(stone, { side: THREE.DoubleSide }), 0.86, () => floor + 0.011);
     for (const [i, { group: station }] of stations.entries()) {
       const { x, z } = station.position;
       const w = i ? 4.18 : 4.38;
       const d = i ? 2.6 : 2.91;
-      const plinth = box(station, lit(silver), w, 0.48, d, 0, -0.247, 0);
+      const plinth = box(station, lit(cream, { roughness: 0.27 }), w, 0.48, d, 0, -0.247, 0);
       const edges = new THREE.EdgesGeometry(plinth.geometry);
       const frame = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: cream }));
       frame.position.copy(plinth.position);
@@ -83,25 +104,27 @@ export const world: WorldDef = {
       brush.shadow(scene, x, floor + 0.016, z, w * 3.6, d * 3.6, 0.48, cream.clone().lerp(red, 0.19));
       brush.shadow(scene, x, floor + 0.021, z, w * 1.06, d * 1.12, 0.34, ink); // a tight contact shadow seats the plinth
     }
-    // Home's motif: a wire globe on a dark core over the Home plinth (absent without Home).
+    // Home's motif: two interlocked bands over the Home plinth (absent without Home).
     const homeStation = stations.find((s) => s.id === "home")?.group;
-    let globe: THREE.Group | undefined;
+    let bands: THREE.Group | undefined;
     if (homeStation) {
       const home = group(homeStation, 0, 1.54, 0);
       home.name = "landmark";
-      globe = group(home);
-      globe.rotation.z = -0.29;
-      const r = 1.14;
-      for (let i = 0; i < 6; i++) {
-        const meridian = ring(globe, r, cream, 0.85);
-        meridian.rotation.order = "YXZ";
-        meridian.rotation.set(Math.PI / 2, i * Math.PI / 6, 0);
+      bands = group(home);
+      bands.rotation.z = -0.29;
+      // Two wedding bands, tilted through one another. A ruby sits in a silver setting.
+      const platinum = lit(cream, { roughness: 0.18, metalness: 0.82 });
+      const enamel = lit(red, { roughness: 0.19, metalness: 0.35 });
+      for (const side of [-1, 1]) {
+        const band = group(bands, side * 0.48, side * 0.12, 0);
+        band.rotation.set(side * 0.42, side * 0.55, 0);
+        mesh(band, new THREE.TorusGeometry(0.79, 0.096, 16, 80), side > 0 ? platinum : enamel);
+        mesh(band, new THREE.TorusGeometry(0.79, 0.015, 8, 80), side > 0 ? enamel : platinum, 0, 0, 0.096);
+        if (side > 0) {
+          mesh(band, new THREE.CylinderGeometry(0.21, 0.09, 0.17, 8), platinum, 0, 0.92);
+          mesh(band, new THREE.OctahedronGeometry(0.23), enamel, 0, 1.05).scale.y = 0.74;
+        }
       }
-      for (const angle of [-1, -0.5, 0, 0.5, 1]) {
-        ring(globe, r * Math.cos(angle), cream, 0.67).position.y = r * Math.sin(angle);
-      }
-      mesh(home, new THREE.SphereGeometry(r - 0.015, 32, 16), flat(ink));
-      orb(globe, flat(red), 0.105, 0, 0, 0).position.copy(v(0.53, 0.32, 0.79).setLength(r));
       brush.shadow(homeStation, 0, 0.017, 0, 3.55, 2.32, 0.53);
     }
     // Surroundings: pendant lamps with soft light cones, wire sculptures on small plinths, benches, dust in the light.
@@ -150,9 +173,11 @@ export const world: WorldDef = {
     const dust = drift(scene, 260, cream, 0.07, 0.7, brush.mask,
       () => { const p = rail.getPointAt(random()); return v(p.x + (random() - 0.5) * 20, floor + random() * 8, p.z + (random() - 0.5) * 8); },
       (p, i, t, out) => { out.set(p.x + Math.sin(t * 0.23 + i) * 0.6, floor + ((p.y - floor + t * 0.06 * (1 + i % 3)) % 8), p.z + Math.cos(t * 0.19 + i * 1.3) * 0.5); }, true);
-    landmarks(byId(stations), color, brush, { edge: "text", paper: "surface", ink: "text-muted", detail: "text-muted" });
+    landmarks(byId(stations), color, brush, "d_elegant", { edge: "text", paper: "surface", ink: "text-muted", detail: "text-muted" });
+    const breeze = scenery(scene, stations, framing, "d_elegant", color, brush);
     return (t) => {
-      if (globe) globe.rotation.y = -0.19 + t * 0.095;
+      breeze(t);
+      if (bands) bands.rotation.y = 0.32 * Math.sin(t * 0.32);
       turning.forEach((form, i) => { form.rotation.set(0.3 * Math.sin(t * 0.2 + i), t * (0.18 + i % 3 * 0.05), 0); });
       dust(t);
     };
