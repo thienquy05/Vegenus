@@ -24,6 +24,9 @@ const VISITOR_HEADERS = GUEST_HEADERS.filter((h) => h.key !== "X-Robots-Tag");
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // T5.4: "1" only in a Vercel preview build (VERCEL_ENV, set at build time), for the phone readout (three/stats.ts);
+  // inlined, so production builds carry "" and never show it.
+  env: { VEGENUS_PREVIEW: process.env.VERCEL_ENV === "preview" ? "1" : "" },
   // Later entries win for the same header, so the guest Referrer-Policy overrides the baseline.
   async headers() {
     return [

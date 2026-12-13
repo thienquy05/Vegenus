@@ -1,3 +1,4 @@
 {
-  "crons": [{ "path": "/api/cron/storage", "schedule": "0 3 * * *" }]
+  "crons": [{ "path": "/api/cron/storage", "schedule": "0 3 * * *" }],
+  "git": { "deploymentEnabled": { "master": false } }
 }

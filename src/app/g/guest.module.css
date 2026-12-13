@@ -3421,6 +3421,23 @@
 .shell[data-sheet] .worldPicks {
   visibility: hidden;
 }
+/* T5.4: the phone readout, preview builds only (three/stats.ts): a measuring aid over everything, never a target. */
+.worldStats {
+  position: fixed;
+  top: max(4px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 1000;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: CanvasText; /* system colours, not the theme's: the readout reads the same in every world */
+  color: Canvas;
+  max-width: calc(100% - 8px); /* wraps on a phone rather than clipping the frame rate or the density */
+  font: 11px/16px ui-monospace, monospace;
+  text-align: center;
+  pointer-events: none;
+}
+
 .worldHint {
   position: fixed;
   left: 50%;

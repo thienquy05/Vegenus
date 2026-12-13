@@ -29,17 +29,22 @@ test.afterAll(async () => {
   await sql.end();
 });
 
-// A returning guest (a theme saved, so no first-visit prompt) in an in-app browser, with or without WebGL 2.
-async function guest(browser: Browser, userAgent: string, webgl: boolean, reducedMotion: "reduce" | "no-preference" = "no-preference") {
+// A returning guest (a theme saved, so no first-visit prompt) in an in-app browser, with or without WebGL 2; `pick` is a
+// stored G8 mode (World is offered in G8 until the go/no-go, so only a pick reaches it).
+async function guest(browser: Browser, userAgent: string, webgl: boolean, reducedMotion: "reduce" | "no-preference" = "no-preference", pick?: "world") {
   const ctx = await browser.newContext({ userAgent, locale: "en-US", reducedMotion, extraHTTPHeaders: { "x-forwarded-for": ip() } });
-  await ctx.addInitScript((ok) => {
-    if (!localStorage.getItem("vegenus_prefs")) localStorage.setItem("vegenus_prefs", JSON.stringify({ theme: "b_cosmic" }));
+  await ctx.addInitScript(([ok, mode]) => {
+    if (!localStorage.getItem("vegenus_prefs")) localStorage.setItem("vegenus_prefs", JSON.stringify({ theme: "b_cosmic", mode }));
     const real = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
       if (kind === "webgl2") return ok ? ({ getExtension: () => null } as unknown as WebGL2RenderingContext) : null;
       return real.call(this, kind as "2d", ...(rest as []));
     } as typeof real;
-  }, webgl);
+    // Every mode the page settles on, in order: the stubbed context makes a renderer fail at once, so World can move on
+    // to Static before a test reads the attribute. `<html>` does not exist yet when this runs.
+    const modes: string[] = ((window as unknown as { modes: string[] }).modes = []);
+    new MutationObserver(() => modes.push(document.documentElement.dataset.mode ?? "")).observe(document, { subtree: true, attributeFilter: ["data-mode"] });
+  }, [webgl, pick] as const);
   return { ctx, page: await ctx.newPage() };
 }
 async function settings(page: import("@playwright/test").Page) {
@@ -90,10 +95,11 @@ function scripts(page: Page) {
   return () => Promise.all(seen);
 }
 // Home is on screen and the mode has settled (the probe runs once the browser is idle after first content).
-async function settled(page: Page, mode: "page" | "static") {
+async function settled(page: Page, mode: "world" | "page" | "static") {
   await page.goto(`/p/${vanity}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("[PARTNER_A] & [PARTNER_B]");
-  await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
+  // World takes the page's h1 away once it settles (its station bar holds the heading), possibly before this looks.
+  if (mode !== "world") await expect(page.getByRole("heading", { level: 1 })).toHaveText("[PARTNER_A] & [PARTNER_B]");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { modes: string[] }).modes)).toContain(mode);
   await page.waitForLoadState("networkidle");
 }
 
@@ -145,19 +151,43 @@ test("design 5 test 2 and §6.1: Page mode requests the 3D chunk after the conte
   await ctx.close();
 });
 
-test("design 5 test 3: first content within 3 s on a 4G profile, the same with the 3D chunk blocked; the chunk starts after it", async ({ browser, browserName }) => {
+// T5.4 (§6.1 World column): the World chunk (three, R3F, the engine and the four theme worlds) after the content.
+test("§6.1: World mode's 3D chunk stays within 450 KB (test 3 checks that it starts after the content)", async ({ browser }) => {
+  const still = await guest(browser, IN_APP[0], false);
+  const staticList = scripts(still.page);
+  await settled(still.page, "static");
+  const base = new Set((await staticList()).map((x) => x.url));
+  await still.ctx.close();
+
+  const { ctx, page } = await guest(browser, IN_APP[0], true, "no-preference", "world");
+  const loaded = scripts(page);
+  await settled(page, "world");
+  await expect.poll(async () => (await loaded()).some((x) => x.three)).toBe(true);
+  await page.waitForLoadState("networkidle"); // the theme world's own chunk follows the engine's
+  const only3d = (await loaded()).filter((x) => !base.has(x.url));
+  for (const x of only3d) expect(x.bytes, "a measured size, not an unknown one").toBeGreaterThan(0);
+  const total = only3d.reduce((sum, x) => sum + x.bytes, 0);
+  test.info().annotations.push({ type: "World chunk (transferred bytes)", description: String(total) });
+  expect(total).toBeLessThanOrEqual(450 * 1024); // transferred (compressed) bytes
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await ctx.close();
+});
+
+for (const mode of ["page", "world"] as const)
+test(`design 5 test 3 (${mode}): first content within 3 s on a 4G profile, the same with the 3D chunk blocked; the chunk starts after it`, async ({ browser, browserName }) => {
   test.setTimeout(150_000); // seven visits, six of them throttled
   // The 4G profile and 4× CPU slowdown go through the Chromium DevTools protocol; WebKit runs the same checks unthrottled.
-  // The 3D chunks of this build, from one unthrottled Page visit.
-  const probe = await guest(browser, IN_APP[0], true);
+  // The 3D chunks of this build, from one unthrottled visit in the mode.
+  const pick = mode === "world" ? mode : undefined;
+  const probe = await guest(browser, IN_APP[0], true, "no-preference", pick);
   const probeList = scripts(probe.page);
-  await settled(probe.page, "page");
+  await settled(probe.page, mode);
   await expect.poll(async () => (await probeList()).some((x) => x.three)).toBe(true);
   const chunks = (await probeList()).filter((x) => x.three).map((x) => x.url);
   await probe.ctx.close();
 
   const visit = async (block: boolean) => {
-    const { ctx, page } = await guest(browser, IN_APP[0], true);
+    const { ctx, page } = await guest(browser, IN_APP[0], true, "no-preference", pick);
     let loads = 0;
     page.on("load", () => loads++);
     if (browserName === "chromium") {
@@ -174,13 +204,15 @@ test("design 5 test 3: first content within 3 s on a 4G profile, the same with t
         observer.disconnect();
       }).observe(document, { childList: true, subtree: true });
     });
-    await settled(page, "page");
+    await settled(page, mode);
     if (block) {
       // A chunk that cannot load leaves the page where it is (no reload), with its content and without the layer.
       await page.waitForTimeout(500); // a late reload would start within this
       expect(loads).toBe(1);
       await expect(page).toHaveURL(new RegExp(`/p/${vanity}$`));
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      // World shows the station's heading in its bar in place of the page's h1; its Open button reaches the sheet.
+      if (mode === "world") await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
+      else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.locator("canvas")).toHaveCount(0);
     } else {
       // The chunk is asked for at idle (up to 2 s after content), which a throttled run can reach after networkidle.

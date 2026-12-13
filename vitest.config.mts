@@ -21,11 +21,12 @@ export default defineConfig({
     projects: [
       { extends: true, test: { name: "node", include: ["src/**/*.test.ts"], exclude: ["src/**/*.browser.test.ts", "src/**/*.webgl.test.ts"] } },
       // Media processing needs a real canvas and WebCodecs (T2.3b), so these run in Playwright's Chromium.
-      { extends: true, optimizeDeps: { include: OPTIMIZE }, test: { include: ["src/**/*.browser.test.ts"], ...browser("browser") } },
+      { extends: true, define: { "process.env.VEGENUS_PREVIEW": JSON.stringify("") }, optimizeDeps: { include: OPTIMIZE }, test: { include: ["src/**/*.browser.test.ts"], ...browser("browser") } },
       // 3D scenes (T4.2): WebGL renders in software here, and animating it beside the other tests starved their timing,
       // so these run after every other project has finished, and one file at a time, each test with a minute (T5.2: World's
       // flights and dives take several seconds on CI's runner).
-      { extends: true, optimizeDeps: { include: OPTIMIZE }, test: { include: ["src/**/*.webgl.test.ts"], sequence: { groupOrder: 1 }, fileParallelism: false, testTimeout: 60_000, ...browser("webgl") } },
+      // VEGENUS_PREVIEW (next.config.ts) as a Vercel preview build sets it, for the phone readout test (T5.4).
+      { extends: true, define: { "process.env.VEGENUS_PREVIEW": JSON.stringify("1") }, optimizeDeps: { include: OPTIMIZE }, test: { include: ["src/**/*.webgl.test.ts"], sequence: { groupOrder: 1 }, fileParallelism: false, testTimeout: 60_000, ...browser("webgl") } },
     ],
   },
 });
