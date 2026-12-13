@@ -1083,6 +1083,18 @@ Carried from the Phase 4 gate (Q183): resolve private record `codex-p4-1` (zodia
 
 Tasks: re-run every E1-E58 row end to end against production-like data; restore drill (E23); egress alert drill (E24); abuse drills (E11, E22, E38, E46); real tag and QR on an iPhone, an Android phone and one in-app browser (E1, E2); event-day check; privacy scan of the whole history before publishing.
 
+Units (owner, 2026-12-13, Q189). T6.1-T6.3 run locally and go first; T6.4-T6.6 need the owner's Supabase development project and Vercel account (`.handoff/t54-phone-test.md` has the setup steps), each outward step asked first.
+
+| Unit | Scope | Needs owner accounts | Status |
+|---|---|---|---|
+| T6.1 | Fix `codex-p4-1` (Zodiac storage, medium; Q183), test-first, before any real birth data | No | Not started |
+| T6.2 | The four records accepted under Q173/Q183/Q188 (rate limits and the client address): fix each in source, or verify it on a deployment where the decisive fact is the provider's | Partly | Not started |
+| T6.3 | Abuse drills E11, E22, E38, E46 on the local stack; fix the flaky G8 settings test (Escape, seen once on CI 2026-12-13) | No | Not started |
+| T6.4 | Deployment: the dev Supabase project and Vercel preview with the seed page; monitoring and backups; restore drill (E23) and egress alert drill (E24) | Yes | Not started |
+| T6.5 | Phone tests: World phone test and go/no-go (Q187); real NFC tag and QR on an iPhone, an Android phone and one in-app browser (E1, E2) | Yes, plus phones and a tag | Not started |
+| T6.6 | Re-run E1-E58 end to end on production-like data; event-day check | Yes | Not started |
+| T6.7 | Privacy scan of the whole history; the Phase 6 security gate (twice: before real content, before a tag goes to guests) | No | Not started |
+
 ### After core and last
 
 After core: places map and chibi couple (S7, S8), extra sections (S17): E20 and place tests. Last: legal, data export and delete (S15), required before the site is shown to others (E16 export side).
