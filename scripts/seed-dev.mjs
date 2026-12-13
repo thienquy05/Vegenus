@@ -7,7 +7,7 @@
 // It refuses a database that already holds any other page or account (a production project would), and a database URL
 // of another project than SUPABASE_URL; it does nothing when the seed page exists already. All rows go in at once, so a
 // failed run leaves no page behind and can simply be run again. SEED_VANITY sets the address (default `demo`, opened at /p/demo).
-// SEED_ALLOW_OTHER_PAGES=1 is for the local test only (scripts/tests/seed_dev_test.sh).
+// SEED_ALLOW_OTHER_PAGES=1 is for the local test only (scripts/tests/seed_dev_test.sh) and is refused for a hosted database.
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -29,14 +29,26 @@ try {
   process.exit(2);
 }
 
-// The API and the database must be the same project: the guard below reads the database, but users and files go
-// through the API. Hosted: the project ref (the API host's first label) is in the database host or pooler user name.
-const local = (u) => /^(localhost|127\.0\.0\.1)$/.test(new URL(u).hostname);
-const ref = new URL(SUPABASE_URL).hostname.split(".")[0];
-if (local(SUPABASE_URL) !== local(SUPABASE_DB_URL) || (!local(SUPABASE_URL) && !SUPABASE_DB_URL.includes(ref))) {
-  console.error("Refused: SUPABASE_URL and SUPABASE_DB_URL belong to different projects.");
+const refuse = (why) => {
+  console.error(`Refused: ${why}`);
   process.exit(1);
+};
+// One database host: postgres.js takes the host after the first "@" and a list from a comma, URL after the last "@".
+const authority = SUPABASE_DB_URL.split("/")[2] ?? "";
+if (authority.split("@").length > 2 || /,|%2c/i.test(authority)) refuse("SUPABASE_DB_URL must name one host (percent-encode @ and , in the password).");
+// The API and the database must be the same project: the guard below reads the database, but users and files go
+// through the API. Hosted: the project ref (the API host's first label) is a whole label of the database host
+// (db.<ref>.supabase.co) or the end of the pooler user name (postgres.<ref>).
+const local = (u) => /^(localhost|127\.0\.0\.1)$/.test(new URL(u).hostname);
+const [api, db] = [new URL(SUPABASE_URL), new URL(SUPABASE_DB_URL)];
+const ref = api.hostname.split(".")[0];
+// A supabase.co API address is exactly https://<20-character project ref>.supabase.co (not db.<ref>.supabase.co).
+if (api.hostname.endsWith(".supabase.co") && !/^[a-z0-9]{20}\.supabase\.co$/.test(api.hostname)) refuse("SUPABASE_URL is not a project API address (https://<project ref>.supabase.co).");
+if (!local(SUPABASE_URL) && api.protocol !== "https:") refuse("a hosted SUPABASE_URL must use https (the secret key goes with every request).");
+if (local(SUPABASE_URL) !== local(SUPABASE_DB_URL) || (!local(SUPABASE_URL) && !db.hostname.split(".").includes(ref) && db.username.split(".").at(-1) !== ref)) {
+  refuse("SUPABASE_URL and SUPABASE_DB_URL belong to different projects.");
 }
+if (SEED_ALLOW_OTHER_PAGES === "1" && !local(SUPABASE_DB_URL)) refuse("SEED_ALLOW_OTHER_PAGES is for the local stack only.");
 // A hosted database is verified against the project's certificate before the password goes out (postgres.js "require"
 // encrypts but accepts any certificate): SUPABASE_DB_CA is the file from the project's Database settings, SSL.
 // An empty `ca` would fall back to every public CA, so the file must hold a certificate.

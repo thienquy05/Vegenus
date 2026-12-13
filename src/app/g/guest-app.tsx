@@ -508,7 +508,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   useEffect(() => {
     if (mode !== "world" || !roomOf || loaded) return;
     let live = true;
-    roomItems(roomOf as "memories" | "together" | "guestbook", lang, cred).then(
+    const stop = new AbortController();
+    roomItems(roomOf as "memories" | "together" | "guestbook", lang, cred, stop.signal).then(
       (r) => live && setRooms((o) => ({ ...o, [roomOf]: r })),
       (e) => {
         if (!live) return;
@@ -520,7 +521,10 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         setSaying("state.readFailed");
       },
     );
-    return () => void (live = false);
+    return () => {
+      live = false;
+      stop.abort(); // leaving the station ends the read of the remaining place pages
+    };
   }, [mode, roomOf, loaded, lang, cred, leaveRoom, onGone]);
   // The Memories frames in World: the thumbs of the first three memories with a photo, signed once the room is read.
   const framed = mode === "world" && Array.isArray(rooms.memories) ? rooms.memories.flatMap((x) => x.photo ?? []).slice(0, 3) : [];

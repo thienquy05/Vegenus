@@ -276,6 +276,30 @@ test("Elegant keeps its stars while sign art loads and after a failed load", () 
   }
 });
 
+// Phase 5 security review: a render that never answers must not keep the scene drawing; its arrival asks for one frame.
+test("sign art still loading leaves the sky at rest; its arrival asks for a frame", () => {
+  const color = colorOf(tokens("d_elegant"));
+  let arrive = () => {};
+  const loader = vi.spyOn(THREE.TextureLoader.prototype, "load").mockImplementation((_url, done) => {
+    const texture = new THREE.Texture<HTMLImageElement>();
+    arrive = () => done?.(texture);
+    return texture;
+  });
+  try {
+    const sky = zodiac(new THREE.Group(), color, brushes(color, []), { western: ["placeholder.webp"], vietnamese: [] }, "d_elegant", color);
+    const frame = vi.fn();
+    sky.onLoad(frame);
+    sky.system("western", [0]);
+    sky.select(0);
+    sky(0, undefined, Infinity);
+    expect(sky.busy()).toBe(false);
+    arrive();
+    expect(frame).toHaveBeenCalledOnce();
+  } finally {
+    loader.mockRestore();
+  }
+});
+
 test("Elegant carries a sculpted heart through each guest landmark", () => {
   for (const station of build("d_elegant", ALL).stations.slice(1)) {
     const jewel = station.group.getObjectByName("heart-inlay") as THREE.Mesh;

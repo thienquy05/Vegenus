@@ -167,6 +167,28 @@ test("a tap on a sign turns it to the front and its render forms in the dome, th
   await expect.poll(() => document.activeElement).toBe(target);
 });
 
+// Phase 5 security review: a render still loading no longer keeps the scene drawing, so its arrival must ask for a frame.
+test("a sign render that arrives after the scene came to rest is drawn without another input", { timeout: 60_000 }, async () => {
+  const real = THREE.TextureLoader.prototype.load;
+  let arrive = () => {};
+  vi.spyOn(THREE.TextureLoader.prototype, "load").mockImplementation(function (this: THREE.TextureLoader, url, done, progress, error) {
+    if (!/capricorn/.test(url)) return real.call(this, url, done, progress, error);
+    const held = new THREE.Texture<HTMLImageElement>();
+    arrive = () => void real.call(this, url, (t) => { held.image = t.image; held.needsUpdate = true; done?.(held); }, progress, error);
+    return held;
+  });
+  mount("a_dreamy", { section: "zodiac", zodiac: { default_system: "western", partners: PAIR } });
+  await expect.poll(live, { timeout: 15000 }).toBe(true);
+  await expect.poll(() => settled("zodiac"), { timeout: 15000 }).toBe(true);
+  await atRest();
+  picks()[1].click();
+  await expect.poll(sheetShown).toBe(true);
+  await atRest(); // the render has not answered: the scene still comes to rest
+  expect(art()?.visible).toBe(false);
+  arrive();
+  await expect.poll(() => art()?.visible, { timeout: 5000 }).toBe(true);
+});
+
 // Step 3b (design 5 §4.3.1, guest motion §8.1): a wish sent in World closes the form and the sheet, the envelope drops
 // into the post box (1.6 s), and 0.9 s after the send the status note says it was sent and waits for approval (3.6 s).
 // Page mode keeps G7 (its own tests).
