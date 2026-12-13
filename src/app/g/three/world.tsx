@@ -1,6 +1,6 @@
 "use client";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { damp, deepen, flightAt, fly, glowOf, smooth, spin, swipeOf, type Flight } from "./rail";
@@ -14,6 +14,7 @@ import s from "../guest.module.css";
 import { WorldLoading } from "../world-loading";
 import { VIETNAMESE_ART, WESTERN_ART } from "../zodiac-art";
 import { Health, Rest, useAwake } from "./stage";
+import { meter, statsWanted, textureBytes } from "./stats";
 
 // World mode (T5.2, T5.3; design 5 §4.3, §4.3.1): the whole site as one scene of stations on a rail, in the theme's
 // world (`./worlds`, ported from the approved round-4 boards: each theme's stops, framing and surroundings). Loaded only once the mode is World. The route is the only state: `at` is the route's station,
@@ -735,6 +736,26 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
   );
 }
 
+// T5.4: the phone readout (design 5 test 11 on the test phones), once a second: the frame rate over drawing time and the
+// worst frame (three/stats.ts meter; an idle world reads 0 fps), the last frame's draw calls and triangles, the loaded
+// texture memory and the pixel density.
+function Stats({ out }: { out: RefObject<HTMLOutputElement | null> }) {
+  const { gl, scene } = useThree();
+  const [m] = useState(meter);
+  const [kept] = useState(() => new Set<THREE.Texture>());
+  useFrame((_, delta) => m.frame(delta));
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const { fps, worst } = m.read();
+      const { calls, triangles } = gl.info.render;
+      if (out.current)
+        out.current.textContent = `${fps} fps · worst ${worst} ms · ${calls} calls · ${(triangles / 1000).toFixed(1)}k tris · ${(textureBytes(scene, kept) / 1048576).toFixed(1)} MB tex · dpr ${+gl.getPixelRatio().toFixed(2)}`;
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [gl, scene, out, m, kept]);
+  return null;
+}
+
 export default function World(props: Props) {
   const { stations, at, sheet, signs, places, place, labels, inside, items, itemsLabel, hint, loading, onGo, onOpen, onPlace, onFail, onLost } = props;
   const [drawn, setDrawn] = useState(false);
@@ -786,6 +807,8 @@ export default function World(props: Props) {
   }, []);
   const onDrag = useCallback(() => setHinting(false), []);
   const [cap, setCap] = useState(() => Math.min(2, devicePixelRatio)); // design 5 §4.3.1: the screen's density up to 2
+  const [stats] = useState(() => statsWanted(process.env.VEGENUS_PREVIEW, location.search));
+  const statsOut = useRef<HTMLOutputElement>(null);
   // Health re-arms on a new callback (it would drop the live flag), so it gets a stable one.
   const failRef = useRef({ onFail, onLost });
   useEffect(() => {
@@ -805,11 +828,13 @@ export default function World(props: Props) {
         gl={{ powerPreference: "default", alpha: true, antialias: devicePixelRatio < 2, toneMapping: THREE.NeutralToneMapping }}
       >
         <Health setCap={setCap} fail={fail} onLost={lost} />
+        {stats && <Stats out={statsOut} />}
         <Rest idle={IDLE_MS} root={box}>
           <Scene {...props} chosen={chosen} sign={sign} pin={pin} setDrawn={() => setDrawn(true)} onPick={pick} onInside={onInside} onDrag={onDrag} />
         </Rest>
       </Canvas>
       <div className={s.worldGlow} data-glow="" aria-hidden="true" />
+      {stats && <output ref={statsOut} className={s.worldStats} data-stats="" aria-hidden="true" />}
       {(!drawn || (inside && !items)) && <WorldLoading text={loading} />}
       {drawn && inside && items && (
         <nav aria-label={itemsLabel} className={s.worldTargets} data-targets="">

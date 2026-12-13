@@ -315,3 +315,27 @@ test("both partners on one sign: the sign is lit, and no line loops back on itse
   expect(bond()).toBe(false);
 });
 
+
+// T5.4: the phone readout (design 5 test 11 on the test phones). This project builds as a preview (vitest.config.mts
+// defines VEGENUS_PREVIEW), so `?stats` alone decides; production builds never set it (three/stats.test.ts).
+const readout = () => host.querySelector<HTMLOutputElement>("output[data-stats]");
+test("with ?stats a preview build shows the frame rate, draw calls, triangles, texture memory and density", async () => {
+  mount("b_cosmic");
+  history.replaceState(null, "", "/g/home?stats"); // read when World mounts, after the idle probe
+  await expect.poll(live, { timeout: 15000 }).toBe(true);
+  await choose("Memories"); // a flight, so frames are drawn while the readout counts
+  await expect.poll(() => readout()?.textContent ?? "", { timeout: 15000 }).toMatch(/\b[1-9]\d* fps\b/);
+  const text = readout()!.textContent!;
+  expect(text).toMatch(/\b[1-9]\d* calls\b/); // none of these is zero in a drawn world (Cosmic has a PMREM environment)
+  expect(text).toMatch(/\b(?!0\.0k)\d+\.\dk tris\b/);
+  expect(text).toMatch(/\b(?!0\.0 MB)\d+\.\d MB tex\b/);
+  expect(text).toMatch(/\bdpr \d(\.\d+)?\b/);
+  expect(readout()!.getAttribute("aria-hidden")).toBe("true"); // a measuring aid, not page content
+});
+
+test("without ?stats there is no readout", async () => {
+  mount("b_cosmic");
+  await expect.poll(live, { timeout: 15000 }).toBe(true);
+  await atRest();
+  expect(readout()).toBeNull();
+});
