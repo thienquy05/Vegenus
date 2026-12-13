@@ -366,3 +366,13 @@ New greetings, intro lines, empty notices and the days sentence appear without a
 The updates card keeps fields stationary. Validation shows text, marks the relevant field and focuses it; simulated confirmation replaces the form and focuses its status. Reduced motion uses the same static wording/empty-state presentation. Existing dialogs retain their Escape, focus trap and focus restoration rules; no new dialog is introduced by these changes.
 
 These sources are prepared outside the repository. Browser checks and live-canvas limits are recorded in [editable wording §6.1](vegenus_editable_copy.md#61-local-completion-prepared-2026-10-27-canvas-synchronization-pending); publication to the existing canvas is still pending.
+
+### World flight revision for review
+
+The balloon, saucer, lantern and butterfly follow the same clock as the camera. Station labels clear the flight path. The actions return on arrival with a 300 ms rise. A keyboard-focused action stays visible. Reduced motion follows the existing static route without a flight or arrival animation.
+
+The crystal swings, moons orbit, the clock pendulum ticks and the compass turns. Petals, wind in pine tips, candlelight and drifting room particles move at different rates. Decorative movement shares the world clock so pauses and reduced motion keep the scene still. The local comparison has its own play and pause control.
+
+### World landmark motion
+
+Elegant’s winged heart and two stars tilt together. Selecting a sign keeps the sculpture visible until its artwork is available. Inside Zodiac, Cosmic rotates the spiral while the other skies sway slowly. All use scene time so the existing motion pause and reduced-motion controls still apply. Map pins and the outgoing letter retain their interaction anchors.

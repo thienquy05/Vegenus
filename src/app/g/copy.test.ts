@@ -40,7 +40,7 @@ test("guest screens have no text typed into JSX", { timeout: 60_000 }, async () 
     // shortcut: a string inside a ternary or && ({ok ? "Sent" : "Failed"}) is not caught; a custom rule if one slips in.
     overrideConfig: {
       rules: {
-        "react/jsx-no-literals": ["error", { noStrings: true, ignoreProps: true, allowedStrings: ["·", "/", ".", "‹", "›", "←", "→", "✓", "English", "Tiếng Việt"] }],
+        "react/jsx-no-literals": ["error", { noStrings: true, ignoreProps: true, allowedStrings: ["·", "&", "/", ".", "‹", "›", "←", "→", "✓", "English", "Tiếng Việt"] }],
       },
     },
   });

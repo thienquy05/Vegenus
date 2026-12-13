@@ -8,16 +8,10 @@ const DAMP_S = 0.085;
 const SPIN_S = 0.35; // drag inertia's time constant
 const SWIPE = { px: 48, ms: 600, ratio: 1.5 };
 
-export type Point = [number, number, number];
 export type Ease = (x: number) => number;
 const cosine: Ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 export const smooth = (x: number) => x * x * (3 - 2 * x);
-
-// The plain layout (T5.2; the theme worlds are T5.3): a broad S away from the camera, about 28 units between stations,
-// with a gentle rise and fall, so no station hides the next one.
-export const layout = (n: number): Point[] =>
-  Array.from({ length: n }, (_, i) => [9 * Math.sin(i * 1.1), 1.5 * Math.sin(i * 0.7), -27 * i]);
 
 // One flight: one eased sweep from where the camera is (`from`, in station units) to the station `to`. `arc` is 0 at
 // both ends and 1 at the middle, however many stations it passes, so the camera swings out once, never per station.

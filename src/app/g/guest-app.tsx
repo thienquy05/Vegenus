@@ -4,14 +4,14 @@ import dynamic from "next/dynamic";
 import { Component, type ComponentType, type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Cred, GuestSummary } from "@/lib/guest";
 import { Auth, leave, post, ReceiptCards, shortName, takeSaid, UpdatesSheet, type Step } from "./account";
-import { chooseLang, say, type CopyKey, type Lang } from "./copy";
+import { chooseLang, pickLang, say, type CopyKey, type Lang } from "./copy";
 import type { Intro } from "./landing";
 import { Signature } from "./signature";
 import { inAppBrowser } from "./browser";
 import { chooseMode, hasWebgl2, msOf, token, WORLD, type Mode } from "./mode";
 import { Scene } from "./motif";
-import { AlbumView, baseOf, Gone, HomeView, ListView, roomItems, useOnline, type RoomItem } from "./views";
-import { ZodiacView } from "./zodiac";
+import { AlbumView, baseOf, Gone, HomeView, ListView, roomItems, useMedia, useOnline, type RoomItem } from "./views";
+import { signsOf, ZodiacView } from "./zodiac";
 import { routeFrames, routeSnapshot } from "./route-motion";
 import { LOGO_ART } from "./theme-art";
 import { WorldLoading } from "./world-loading";
@@ -25,7 +25,6 @@ import "../../../themes/d_elegant/tokens.css";
 // G8 Settings sheet (guest UI §9) and the first-visit theme prompt (Q128). The guest's choices live on this device only
 // (`vegenus_prefs`).
 // shortcut: the theme changes without the boards' cross-fade (--dur-fast); it comes with the motion work.
-// ponytail: one icon set for all four themes; the per-theme icon families (theme system §2) come with the scene work.
 export type Section = "home" | "memories" | "together" | "guestbook" | "zodiac";
 const BUILT: Section[] = ["home", "memories", "together", "guestbook", "zodiac"]; // menu order
 // Under /g (Home at /g/home) or /p/<name> (Home at the name itself, T3.1pc).
@@ -46,7 +45,7 @@ const watchMotion = (onChange: () => void) => {
 // while the menu is open (CSS on aria-expanded). Decor: the button's label names it.
 // D's ribbon carries the ampersand as a drawn mark (boards), not as words: aria-hidden decoration.
 const RIBBON_MARK = "&";
-function Fab({ theme }: { theme: string }) {
+function Fab({ theme, mark }: { theme: string; mark?: boolean }) {
   const logo = LOGO_ART[theme];
   // Colours come from each theme's --fab-* and --ribbon-* tokens, set on the parts in CSS (T4.7 review: none in code).
   const ring = (
@@ -76,8 +75,18 @@ function Fab({ theme }: { theme: string }) {
     <span className={s.fab} aria-hidden="true">
       <span className={s.fabArt} data-fab="art">
         {logo ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a small static decor picture, already sized for the button
-          <img src={logo} alt="" width="56" height="56" />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a small static decor picture, already sized for the button */}
+            <img src={logo} alt="" width="56" height="56" />
+            {/* World's boards: a small menu mark on the logo's corner (D's ribbon has none) */}
+            {mark && (
+              <span className={s.menuMark} data-menu-mark="">
+                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d="M3 4h10M3 8h10M3 12h10" />
+                </svg>
+              </span>
+            )}
+          </>
         ) : (
           <svg width="44" height="76" viewBox="0 0 44 76">
             <path data-p="ribbon" d="M0 0 H44 V76 L22 62 L0 76 Z" />
@@ -134,11 +143,13 @@ export const orNothing =
     load().catch(() => ({ default: (() => null) as ComponentType<P> }));
 const Stage = dynamic(orNothing(() => import("./three/stage")), { ssr: false });
 const World = dynamic(orNothing(() => import("./three/world")), { ssr: false, loading: () => <WorldLoading /> });
+// Walk-in rooms (Q185): the list stations read theirs when reached (T5.2); Home's (its photos) and Zodiac's (the
+// published signs) come with the summary (T5.3 step 5).
 // World (design 5 §4.3.1): the list stations, and any route below a station, open their sheet on arrival; Home, Together
 // and Zodiac are the 3D object itself and keep the scene.
 const listy = (x: Section, below: boolean) => below || x === "memories" || x === "guestbook";
-// T5.2 rooms (Q185): the list stations; Home's and Zodiac's rooms come with T5.3.
 const ROOMS: readonly Section[] = ["memories", "together", "guestbook"];
+const ROOM_ITEMS = 12; // what a room holds (three/worlds/rooms.ts MAX_ITEMS): no more photos are signed for it
 const INSIDE = "#inside"; // being inside a room is a history entry: the station's address with this fragment
 class NoScene extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
   state = { failed: false };
@@ -213,11 +224,38 @@ const ICONS: Record<Entry, ReactNode> = {
   auth: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />,
   settings: <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />,
 };
-const icon = (name: Entry) => (
-  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-    {ICONS[name]}
-  </svg>
-);
+// Section silhouettes at 24 px. Shared utility marks stay familiar.
+const marks: Record<string, Record<Section, string>> = {
+  a_dreamy: {
+    home: "M5 19a4 4 0 0 1 0-8 7 7 0 0 1 14 0 4 4 0 0 1 0 8ZM9 13l3-3 3 3v4H9Z",
+    memories: "M4 10q2-6 8-6t8 6v10H4ZM4 17l5-5 4 4 3-3 4 4M14 8h2m-1-1v2",
+    together: "M12 16C1 7 8 3 12 3s11 4 0 13Zm0-13q-5 5 0 13 5-8 0-13ZM10 18h4v3h-4Z",
+    guestbook: "M3 8h18v12H3ZM3 8l9 7 9-7M9 5q0-4 3-1 3-3 3 1",
+    zodiac: "M15 3A9 9 0 1 0 21 15Q9 17 15 3ZM19 4v6m-3-3h6",
+  },
+  b_cosmic: {
+    home: "M5 16a7 7 0 1 1 14 0ZM2 16h20M9 20h6M12 6V2M9 12h6",
+    memories: "M3 7h5l2-3h4l2 3h5v12H3ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM18 10h1",
+    together: "M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM5 11C-8 27 33 3 18 8",
+    guestbook: "M6 12 18 5l-5 13-2-5ZM3 15h3m-1 4 3-2m2 4 1-2",
+    zodiac: "M3 16 8 6l7 12 6-12M2 16h2M7 6h2m5 12h2M19 6h4m-2-2v4",
+  },
+  d_elegant: {
+    home: "M3 9l9-6 9 6ZM6 11v7m4-7v7m4-7v7m4-7v7M3 21h18",
+    memories: "M3 6h18v12H3ZM7 12l5-4 5 4-5 4Z",
+    together: "M12 2l8 10-8 10-8-10ZM12 6v12M7 12h10",
+    guestbook: "M4 20 18 6M7 17Q4 6 21 3q-1 7-5 9h-4l2 2q-3 3-7 3ZM11 21h9",
+    zodiac: "M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2ZM5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",
+  },
+};
+const icon = (name: Entry, theme: string) => {
+  const path = name !== "auth" && name !== "settings" && marks[theme]?.[name];
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={theme === "d_elegant" ? 1.35 : 1.6} strokeLinecap="round" strokeLinejoin="round">
+      {path ? <path d={path} /> : ICONS[name]}
+    </svg>
+  );
+};
 
 
 // memoryOnly: cookies are blocked, so this visit is not remembered (E30).
@@ -232,8 +270,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [gone, setGone] = useState(false);
   const [visits, setVisits] = useState(0);
   const [section, setSection] = useState(initial);
-  // World: the sheet over the scene (screen state, not in the address), the list station whose sheet opens when the
-  // camera arrives, and a sheet opening that takes focus to its heading.
+  const [zodiacSystem, setZodiacSystem] = useState(summary.zodiac?.default_system ?? "western"); // Z2's, and World's wheel
   // Inside the station's room (World): from the address, so a reload comes back inside.
   const [inside, setInside] = useState(() => typeof location !== "undefined" && !remembered && location.hash === INSIDE);
   const [sheet, setSheet] = useState(() => !inside && listy(initial, !!props.item));
@@ -269,6 +306,18 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const [said, setSaid] = useState<CopyKey | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const shell = useRef<HTMLDivElement>(null); // the 3D layer's event source: taps reach the DOM first
+  // How far the station card reaches up from the bottom (`--card-reach`): the room hint sits above it, however it wraps.
+  const cardReach = useCallback((card: HTMLElement | null) => {
+    if (!card) return;
+    const measure = () => shell.current?.style.setProperty("--card-reach", `${innerHeight - card.getBoundingClientRect().top}px`);
+    const seen = new ResizeObserver(measure);
+    seen.observe(card);
+    card.addEventListener("animationend", measure); // the card docks in from 16 px lower: measure where it rests
+    return () => {
+      seen.disconnect();
+      card.removeEventListener("animationend", measure);
+    };
+  }, []);
   const nav = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const focusHeading = useRef(false);
@@ -346,8 +395,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   useEffect(() => {
     now.current = { mode, section, inside, sheet };
   });
-  // World: reaching `x`. Another station while the scene is live: the sheet closes while the camera flies and a list
-  // station's opens on arrival. The same station, or no live scene (loading, a chunk that cannot load): at once.
+  // Deep links wait for the flight before opening the item sheet.
   const reach = useCallback((x: Section, below: boolean) => {
     if (now.current.mode !== "world") return;
     const flying = x !== now.current.section && document.documentElement.dataset.scene === "live";
@@ -360,9 +408,11 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     sheetFocus.current = true;
     setSheet(true);
   }, []);
-  const openSheet = () => {
+  const opener = useRef<HTMLElement | null>(null); // a scene target that opened the sheet gets focus back (a sign)
+  const openSheet = (from?: HTMLElement) => {
     pending.current = null;
     sheetFocus.current = true;
+    opener.current = from ?? null;
     setSheet(true);
   };
   // The drag-down handle: a pull of 64 px or more closes the sheet.
@@ -376,9 +426,56 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     addEventListener("pointerup", up);
     addEventListener("pointercancel", up);
   };
+  // World: a sent wish (T5.3) closes the sheet, its envelope drops into the post box (`letters` counts them), and 0.9 s on
+  // the status note says it was sent, for 3.6 s (guest motion §8.1).
+  const [letters, setLetters] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef(0);
+  useEffect(() => () => clearTimeout(noteTimer.current), []);
+  const showNote = (text: string, after = 0) => {
+    clearTimeout(noteTimer.current);
+    noteTimer.current = window.setTimeout(() => {
+      setNote(text);
+      noteTimer.current = window.setTimeout(() => setNote(null), 3600);
+    }, after);
+  };
+  const posted = (text: string) => {
+    closeSheet();
+    setLetters((n) => n + 1);
+    showNote(text, 900);
+  };
+  // World, Together (T5.3): the open place is kept here, so a pin opens it and its lift follows previous and next. A
+  // place opened from a pin closes back to the scene (as on the boards); one opened from the list returns to the list.
+  const [place, setPlace] = useState<string | null>(null);
+  const [placeAt, setPlaceAt] = useState(section);
+  if (placeAt !== section) {
+    setPlaceAt(section);
+    setPlace(null);
+  }
+  const fromPin = useRef(false);
+  const pickPlace = (id: string | null) => {
+    setPlace(id);
+    if (id || !fromPin.current) return;
+    fromPin.current = false;
+    closeSheet();
+  };
+  const openPin = (id: string, from: HTMLElement) => {
+    fromPin.current = true;
+    setPlace(id);
+    openSheet(from);
+  };
+  // The map turns 45° a press; the angle is announced (and shown) in the status note.
+  const [mapTurn, setMapTurn] = useState(0);
+  const turnMap = (by: number) => {
+    const next = mapTurn + 45 * by;
+    setMapTurn(next);
+    showNote(t("world.angle", { n: ((next % 360) + 360) % 360 }));
+  };
   const closeSheet = () => {
     setSheet(false);
-    requestAnimationFrame(() => document.getElementById("world-open")?.focus());
+    const from = opener.current;
+    opener.current = null;
+    requestAnimationFrame(() => (from?.isConnected ? from : document.getElementById("world-open"))?.focus());
   };
   useEffect(() => {
     if (!sheet || !sheetFocus.current) return;
@@ -390,10 +487,16 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     setMenuOpen(false); // nothing of the page stays: no open menu, its Escape listener or a moved card (§7)
   }, []);
   const online = useOnline();
-  // World: a room's items load when its station is reached (the first page; Page and Static never ask).
+  // World: a room's items load when its station is reached (all places, otherwise the first page; Page and Static never ask).
   // shortcut: labels keep the language of the first load, until T5.3 moves the rooms onto the views' own data.
   const roomOf = ROOMS.includes(section) ? section : null;
-  const loaded = roomOf ? rooms[roomOf] : undefined;
+  const signs = signsOf(summary.zodiac?.partners ?? [], zodiacSystem, lang);
+  const own: RoomItem[] | null =
+    section === "home" ? (summary.home?.picks ?? []).map((p, i, all) => ({ id: p.id, label: t("home.photo", { n: i + 1, total: all.length }), photo: p.id }))
+    : section === "zodiac" ? signs.labels.map((label, k) => ({ id: `sign:${k}`, label }))
+    : null;
+  const read = own ?? (roomOf ? rooms[roomOf] : undefined);
+  const loaded = section === "together" && Array.isArray(read) ? read.filter((x) => x.map) : read; // Together's room holds the pinned places
   const room = Array.isArray(loaded) && loaded.length ? loaded : undefined;
   // Back outside and Escape: through history when the room has its entry, else in place (a reload, a visit from memory).
   const leaveRoom = useCallback(() => {
@@ -419,13 +522,19 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     );
     return () => void (live = false);
   }, [mode, roomOf, loaded, lang, cred, leaveRoom, onGone]);
+  // The Memories frames in World: the thumbs of the first three memories with a photo, signed once the room is read.
+  const framed = mode === "world" && Array.isArray(rooms.memories) ? rooms.memories.flatMap((x) => x.photo ?? []).slice(0, 3) : [];
+  const { urls: frameUrls } = useMedia(framed, "thumb", cred, onGone);
+  // Inside a room: the thumbs of its items' photos (Home's photos, the memories', a place's on its pin).
+  const shots = mode === "world" && inside && room && !(section === "together" && room.length > ROOM_ITEMS) ? room.slice(0, ROOM_ITEMS).flatMap((x) => x.photo ?? []) : [];
+  const { urls: shotUrls } = useMedia(shots, "thumb", cred, onGone);
   // Nothing to walk into (a station without a room, a room with nothing in it, e.g. a reload of /g/home#inside): out at once.
-  const empty = mode === "world" && inside && (!roomOf || (Array.isArray(loaded) && !loaded.length));
+  const empty = mode === "world" && inside && ((!roomOf && !own) || (Array.isArray(loaded) && !loaded.length));
   useEffect(() => {
     if (empty) (async () => leaveRoom())(); // still at once: the async wrapper only keeps the set-state-in-effect lint quiet, as below
   }, [empty, leaveRoom]);
   const enter = () => {
-    pending.current = null; // the door during a flight: the room on arrival, not the list's sheet
+    pending.current = null; // entering a room takes precedence over a queued item sheet
     if (loaded === "failed") setRooms((o) => ({ ...o, [section]: undefined })); // read again; the dive holds meanwhile
     if (!remembered) history.pushState({ room: true }, "", PATHS[section] + INSIDE);
     roomFocus.current = "in";
@@ -508,7 +617,8 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
       const found = album ? "memories" : BUILT.find((x) => pathOf(base, x) === location.pathname);
       const into = location.hash === INSIDE;
       const out = now.current.inside && !into && found === now.current.section; // out of the room: the sheet stays closed
-      if (found && !out) reach(found, !!album && !into);
+      const keepList = !into && found === "memories" && found === now.current.section && now.current.sheet;
+      if (found && !out) reach(found, (!!album && !into) || keepList);
       if (into) {
         pending.current = null;
         setSheet(false);
@@ -645,7 +755,10 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
   const backFromAlbum = () => {
     const point = returnTo.current;
     if (history.state?.album) history.back();
-    else if (!point) go("memories");
+    else if (!point) {
+      go("memories");
+      if (mode === "world") openSheet();
+    }
     else {
       returnTo.current = null;
       setDetail(null);
@@ -889,7 +1002,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
     } as CSSProperties;
     const inner = (
       <>
-        <span className={s.bubble}>{icon(name)}</span>
+        <span className={s.bubble}>{icon(name, theme)}</span>
         <span className={s.chip}>{t(name === "auth" ? (account ? "account.title" : "account.signIn") : `nav.${name}`)}</span>
       </>
     );
@@ -948,10 +1061,21 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             sheet={sheet}
             theme={theme}
             labels={t("world.labels")}
+            signs={signs}
+            home={{ names: summary.names.filter(Boolean).join(" & "), note: pickLang(lang, [[summary.home?.lang, summary.home?.body], [summary.home?.lang_alt, summary.home?.body_alt]])?.text ?? null }}
+            post={letters}
+            places={(Array.isArray(rooms.together) ? rooms.together : []).flatMap((x, i) => (x.map ? [{ id: x.id, label: x.label ?? `${t("nav.together")} ${i + 1}`, lang: x.label ? x.lang : undefined, x: x.map.x, y: x.map.y }] : []))}
+            place={place}
+            onPlace={openPin}
+            mapTurn={(mapTurn * Math.PI) / 180}
+            photos={framed.map((id) => frameUrls[id] ?? "")}
             inside={inside}
             loading={t("state.loading")}
-            items={room?.map((x, i) => ({ id: x.id, label: x.label ?? `${t(`nav.${section}`)} ${i + 1}`, lang: x.label ? x.lang : undefined }))}
-            itemsLabel={t("world.items")}
+            items={room?.map((x, i) => ({
+              id: x.id, label: x.label ?? `${t(`nav.${section}`)} ${i + 1}`, lang: x.label ? x.lang : undefined,
+              date: x.date, body: x.body, map: x.map ?? undefined, photo: x.photo && (shotUrls[x.photo] ?? ""),
+            }))}
+            itemsLabel={t(section === "together" ? "world.places" : "world.items")}
             hint={t("world.hint")}
             onGo={(x) => go(x as Section)}
             onOpen={openSheet}
@@ -963,34 +1087,55 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         </NoScene>
       )}
       {mode === "world" && (
-        <footer className={s.stationBar} data-chrome="">
+        <footer className={s.stationBar} data-chrome="" ref={cardReach}>
+          {icon(section, theme)}
           <h2 id="world-station" tabIndex={-1}>
             {t(`nav.${section}`)}
           </h2>
-          <button id="world-open" type="button" className={s.secondary} hidden={sheet || inside} aria-label={t("world.open", { s: t(`nav.${section}`) })} onClick={openSheet}>
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
-              <path d="M4 6h16v12H4zM15 6v12" />
-            </svg>
-          </button>
-          {/* The door appears with the first drawn frame (CSS: the live scene); a station without a room has none. */}
-          <button id="world-enter" type="button" className={`${s.secondary} ${s.door}`} hidden={inside || !roomOf || (Array.isArray(loaded) && !loaded.length)} aria-label={t("world.enter", { s: t(`nav.${section}`) })} onClick={enter}>
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
-              <path d="M6 21V4.5L14 3v18M14 21h4V6h-4M11 12v1" />
-            </svg>
-          </button>
-          <button id="world-exit" type="button" className={s.secondary} hidden={!inside} aria-label={t("world.exit")} onClick={leaveRoom}>
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
-              <path d="M10 6 4 12l6 6M4 12h16" />
-            </svg>
-          </button>
+          <div className={s.stationActions}>
+            {/* Together's map turns 45° a press (design 5 §4.3.1). */}
+            {([["world-turn-left", -1, "world.turnLeft", "M9 7H5V3M5.5 7a8 8 0 1 1-1.3 8"], ["world-turn-right", 1, "world.turnRight", "M15 7h4V3M18.5 7a8 8 0 1 0 1.3 8"]] as const).map(([id, by, label, d]) => (
+              <button key={id} id={id} type="button" className={s.secondary} hidden={section !== "together" || inside} aria-label={t(label)} onClick={() => turnMap(by)}>
+                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d={d} />
+                </svg>
+              </button>
+            ))}
+            {/* The door appears with the first drawn frame (CSS: the live scene); a station without a room has none. */}
+            <button id="world-enter" type="button" className={`${s.secondary} ${s.stationAction} ${s.door}`} hidden={inside || (!roomOf && !own) || (Array.isArray(loaded) && !loaded.length)} aria-label={t("world.enter", { s: t(`nav.${section}`) })} onClick={enter}>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d="M6 21V4.5L14 3v18M14 21h4V6h-4M11 12v1" />
+              </svg>
+              {t("world.enterAction")}
+            </button>
+            <button id="world-exit" type="button" className={`${s.secondary} ${s.stationAction}`} hidden={!inside} aria-label={t("world.exit")} onClick={leaveRoom}>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d="M10 6 4 12l6 6M4 12h16" />
+              </svg>
+              {t("world.exit")}
+            </button>
+            {/* Last, in accent (boards): the sheet; also inside a room. */}
+            <button id="world-open" type="button" className={`${s.secondary} ${s.stationAction} ${s.openSheet}`} hidden={sheet} aria-label={t("world.open", { s: t(`nav.${section}`) })} onClick={() => openSheet()}>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d="M4 6h16v12H4zM15 6v12" />
+              </svg>
+              {t("world.openAction")}
+            </button>
+          </div>
         </footer>
+      )}
+      {mode === "world" && summary.names.some(Boolean) && (
+        // The boards' names pill beside the corner logo; on the phone and tablet it steps aside while the sheet is up.
+        <p className={s.worldNames} data-names="" data-chrome="">
+          {summary.names.filter(Boolean).flatMap((n, i) => (i ? [" ", <span key={i}>{"&"}</span>, ` ${n}`] : [n]))}
+        </p>
       )}
       {/* World: one polite region over the scene, mounted and empty until a message is written into it (offline first;
           the read failure with Try again), so it is heard and seen with the sheet closed (design 5 §4.3.1 States). */}
       {mode === "world" && (
         <div className={s.worldStatus} data-chrome="">
           <p id="guest-said" role="status">
-            {!online ? t("state.offline") : said && (said !== "state.readFailed" || loaded === "failed") ? t(said) : ""}
+            {!online ? t("state.offline") : note ?? (said && (said !== "state.readFailed" || loaded === "failed") ? t(said) : "")}
           </p>
           {online && said === "state.readFailed" && loaded === "failed" && (
             <button id="guest-retry" type="button" className={s.secondary} onClick={retryRoom}>
@@ -1017,7 +1162,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
         aria-label={t(menuOpen ? "menu.close" : "menu.open")}
         onClick={() => (menuOpen ? closeMenu(true) : openMenu())}
       >
-        <Fab theme={theme} />
+        <Fab theme={theme} mark={mode === "world"} />
       </button>
       {menuOpen && !listMode && <div className={s.closeLayer} aria-hidden="true" onClick={() => closeMenu(true)} />}
       <div
@@ -1062,7 +1207,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
           ) : section === "memories" && detail ? (
             <AlbumView key={detail} id={detail} summary={summary} lang={lang} cred={cred} t={t} onGone={onGone} onBack={backFromAlbum} intro={albumIntro} onIntro={() => markPlayed("album")} />
           ) : section === "zodiac" ? (
-            <ZodiacView zodiac={summary.zodiac} lang={lang} t={t} intro={intro} onIntro={() => markPlayed("zodiac")} />
+            <ZodiacView zodiac={summary.zodiac} chosen={zodiacSystem} onChoose={setZodiacSystem} lang={lang} t={t} intro={intro} onIntro={() => markPlayed("zodiac")} />
           ) : (
             <ListView
               key={section}
@@ -1078,6 +1223,9 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
               onIntro={() => markPlayed(section)}
               introOf={introFor}
               played={markPlayed}
+              onPosted={mode === "world" ? posted : undefined}
+              place={mode === "world" ? place : undefined}
+              onPlace={mode === "world" ? pickPlace : undefined}
               restore={section === "memories" ? restore : null}
               receipt={(onBusy) => <ReceiptCards lang={lang} t={t} cred={cred} signedIn={!!account} timezone={summary.timezone} onBusy={onBusy} onGone={onGone} />}
             />
@@ -1174,7 +1322,7 @@ export function GuestApp(props: { summary: GuestSummary; section: Section; item?
             </label>
           ))}
           <span className={s.cornerPreview} data-corner={corner} aria-hidden="true">
-            <span>{icon("home")}</span>
+            <span>{icon("home", theme)}</span>
           </span>
         </fieldset>
         {/* G20 (T3.6b): the Account group, with G26's updates row for anyone not signed in (T3.7). */}
