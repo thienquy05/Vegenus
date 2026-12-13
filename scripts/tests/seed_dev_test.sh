@@ -10,6 +10,7 @@ q(){ docker exec -i "$(docker ps --format '{{.Names}}' | grep supabase_db)" psql
 seed(){ SUPABASE_URL=$API_URL SUPABASE_SECRET_KEY=$SECRET_KEY SUPABASE_DB_URL=$DB_URL SEED_PAGE=$PAGE SEED_VANITY=$VANITY "$@" node scripts/seed-dev.mjs; }
 t(){ n=$((n + 1)); [ "$2" = "$3" ] || { echo "FAIL $1: got '$2', want '$3'"; fail=1; return 1; }; }
 cleanup(){
+  [ -n "${FIXTURE:-}" ] && kill "$FIXTURE" 2>/dev/null; [ -n "${TLS:-}" ] && rm -rf "$TLS"
   SUPABASE_URL=$API_URL SUPABASE_SECRET_KEY=$SECRET_KEY node -e '
     const s = require("@supabase/supabase-js").createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY);
     (async () => { for (const b of ["media-thumb", "media-display"]) {
@@ -29,6 +30,27 @@ t other-pages-nothing-written "$(q "select count(*) from public.pages where id =
 # The database and the API of two different projects (a production key in the shell next to the dev database URL).
 out=$(seed env SEED_ALLOW_OTHER_PAGES=1 SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co 2>&1); t other-project-refused "$?:${out%%:*}" "1:Refused"
 t other-project-nothing-written "$(q "select count(*) from auth.users where email = 'owner-$VANITY@example.test'")" 0
+# A hosted database must prove it is the project's (its certificate, SUPABASE_DB_CA) before the password is sent:
+# without a readable certificate the seed refuses before connecting. 127.0.0.2 counts as hosted here.
+hosted(){ seed timeout 20 env SEED_ALLOW_OTHER_PAGES=1 SUPABASE_URL=https://127.0.0.2 SUPABASE_DB_URL=postgres://u:p@127.0.0.2:15433/x "$@"; }
+TLS=$(mktemp -d); : > "$TLS/empty.pem"
+out=$(hosted env -u SUPABASE_DB_CA 2>&1); t hosted-db-needs-certificate "$?:${out%%:*}" "1:Refused"
+out=$(hosted SUPABASE_DB_CA="$TLS/missing.pem" 2>&1); t unreadable-certificate-refused "$?:${out%%:*}" "1:Refused"
+out=$(hosted SUPABASE_DB_CA="$TLS/empty.pem" 2>&1); t empty-certificate-refused "$?:${out%%:*}" "1:Refused"
+# With a certificate, a server that cannot prove it (self-signed, another CA) is dropped before anything is sent over TLS.
+for c in server other; do openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$c" -keyout "$TLS/$c.key" -out "$TLS/$c.pem" 2>/dev/null; done
+node -e '
+  const [dir] = process.argv.slice(1), fs = require("fs"), tls = require("tls");
+  require("net").createServer((s) => s.once("data", () => { fs.writeFileSync(dir + "/asked", "yes"); s.write("S"); // SSLRequest answer, then TLS
+    const t = new tls.TLSSocket(s, { isServer: true, key: fs.readFileSync(dir + "/server.key"), cert: fs.readFileSync(dir + "/server.pem") });
+    t.on("data", () => { fs.writeFileSync(dir + "/received", "yes"); t.destroy(); }); t.on("error", () => {}); }))
+    .listen(15433, "127.0.0.2", () => fs.writeFileSync(dir + "/ready", "yes"));' "$TLS" &
+FIXTURE=$!; for _ in $(seq 50); do [ -e "$TLS/ready" ] && break; sleep 0.1; done
+t fixture-listening "$([ -e "$TLS/ready" ] && echo yes)" yes # 127.0.0.2:15433 must be free (on macOS add the alias first)
+out=$(hosted SUPABASE_DB_CA="$TLS/other.pem" 2>&1)
+t unverified-server-refused "$?:$([ -e "$TLS/asked" ] && echo connected):$(grep -qi certificate <<<"$out" && echo cert)" "1:connected:cert"
+t unverified-server-sent-nothing "$([ -e "$TLS/received" ] && echo sent || echo none)" none
+kill "$FIXTURE" 2>/dev/null; rm -rf "$TLS"; unset FIXTURE TLS
 
 # A run that fails partway (here at the wishes) leaves no page behind, and the next run completes with the same owner.
 q "create function public.seed_test_break() returns trigger language plpgsql as \$\$ begin raise exception 'seed test break'; end \$\$;

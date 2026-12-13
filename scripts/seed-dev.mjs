@@ -3,13 +3,14 @@
 // on the Together map, approved wishes, a Home note with picks and two Zodiac partners. Placeholder data only.
 //
 // Run from the repository root, with the dev project's values typed into this shell only (never committed):
-//   SUPABASE_URL=… SUPABASE_SECRET_KEY=… SUPABASE_DB_URL=… node scripts/seed-dev.mjs
+//   SUPABASE_URL=… SUPABASE_SECRET_KEY=… SUPABASE_DB_URL=… SUPABASE_DB_CA=<certificate file> node scripts/seed-dev.mjs
 // It refuses a database that already holds any other page or account (a production project would), and a database URL
 // of another project than SUPABASE_URL; it does nothing when the seed page exists already. All rows go in at once, so a
 // failed run leaves no page behind and can simply be run again. SEED_VANITY sets the address (default `demo`, opened at /p/demo).
 // SEED_ALLOW_OTHER_PAGES=1 is for the local test only (scripts/tests/seed_dev_test.sh).
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import postgres from "postgres";
 
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_DB_URL, SEED_VANITY = "demo", SEED_ALLOW_OTHER_PAGES } = process.env;
@@ -36,7 +37,19 @@ if (local(SUPABASE_URL) !== local(SUPABASE_DB_URL) || (!local(SUPABASE_URL) && !
   console.error("Refused: SUPABASE_URL and SUPABASE_DB_URL belong to different projects.");
   process.exit(1);
 }
-const sql = postgres(SUPABASE_DB_URL, { max: 1, ssl: local(SUPABASE_DB_URL) ? false : "require" });
+// A hosted database is verified against the project's certificate before the password goes out (postgres.js "require"
+// encrypts but accepts any certificate): SUPABASE_DB_CA is the file from the project's Database settings, SSL.
+// An empty `ca` would fall back to every public CA, so the file must hold a certificate.
+let ca = "";
+try {
+  if (!local(SUPABASE_DB_URL)) ca = readFileSync(process.env.SUPABASE_DB_CA, "utf8");
+} catch {} // unset or unreadable: refused below
+if (!local(SUPABASE_DB_URL) && !ca.includes("-----BEGIN CERTIFICATE-----")) {
+  console.error("Refused: set SUPABASE_DB_CA to the project's SSL certificate file (Database settings) so the database is verified.");
+  process.exit(1);
+}
+const ssl = local(SUPABASE_DB_URL) ? false : { ca, rejectUnauthorized: true };
+const sql = postgres(SUPABASE_DB_URL, { max: 1, ssl });
 const supabase = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 try {
   const [{ others }] = await sql`select (select count(*) from public.pages where id <> ${PAGE})
