@@ -562,6 +562,7 @@ export type Pins = { group: THREE.Group; lift(k: number | null, dt: number): boo
 export type Zodiac = {
   (time: number, camera?: THREE.Camera, delta?: number): { center: THREE.Vector3; base: THREE.Vector3 } | undefined;
   busy(): boolean;
+  onLoad(draw: () => void): void; // the scene's frame request, called when a sign render arrives
   select(slot: number | null): void;
   system(name: string, slots: number[]): void;
   signs(): THREE.Vector3[];
@@ -752,11 +753,11 @@ export function zodiac(parent: Parent, night: ColorOf, brush: Brush, art: Zodiac
   // sign is chosen (T5.3: a page shows two of the 24, and each would add 4 MB of texture).
   const loader = new THREE.TextureLoader();
   const pictures = new Map<string, THREE.Texture>();
-  let loading = 0;
+  // A render still loading does not keep the scene drawing (it may never answer); its arrival asks for one frame.
+  let loaded: (() => void) | undefined;
   const picture = (url: string) => {
     if (!pictures.has(url)) {
-      loading++;
-      const texture = loader.load(url, () => loading--, undefined, () => loading--);
+      const texture = loader.load(url, () => loaded?.());
       texture.colorSpace = THREE.SRGBColorSpace;
       brush.keep(texture);
       pictures.set(url, texture);
@@ -814,7 +815,8 @@ export function zodiac(parent: Parent, night: ColorOf, brush: Brush, art: Zodiac
     figure.material.needsUpdate = true;
   };
   return Object.assign(animate, {
-    busy: () => loading > 0 || Math.abs(show - (selected === null ? 0 : 1)) > 1e-3 ||
+    onLoad: (draw: () => void) => void (loaded = draw),
+    busy:() => Math.abs(show - (selected === null ? 0 : 1)) > 1e-3 ||
       Math.abs(Math.atan2(Math.sin(targetTurn() - turn), Math.cos(targetTurn() - turn))) > 1e-3,
     select,
     system: (name: string, at: number[]) => {

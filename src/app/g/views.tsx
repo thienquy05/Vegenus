@@ -407,6 +407,7 @@ type Item = {
 type Entry = { id: string; display_name: string; body: string; lang: Lang; created_at: string };
 type Row = Item | Entry;
 const PAGE = 50; // the database's page size (list_items, list_entries)
+const WORLD_PAGES = 20; // the most pages World's Together room reads (Phase 5 security review)
 
 // T5.2: a World room's items, all places or the first page of the station's list (title or wish name; null when untitled). The five
 // rooms of the round-4 boards on real data are T5.3.
@@ -414,11 +415,12 @@ const PAGE = 50; // the database's page size (list_items, list_entries)
 // A room's item (T5.2, T5.3 step 5): what its card in the room shows, as in Page mode (a memory's title and date, a
 // wish's text and name, a place's pin).
 export type RoomItem = { id: string; label: string | null; lang?: Lang; map?: { x: number; y: number } | null; photo?: string; date?: string | null; body?: string };
-export const roomItems = (section: "memories" | "together" | "guestbook", lang: Lang, cred?: Cred): Promise<RoomItem[]> =>
+// stop: aborted when the station is left, so the remaining pages of places are not read.
+export const roomItems = (section: "memories" | "together" | "guestbook", lang: Lang, cred?: Cred, stop?: AbortSignal): Promise<RoomItem[]> =>
   section === "guestbook"
     ? guestPost<{ entries: Entry[] }>("/api/guest/wishes", {}, cred).then((r) => r.entries.map((e) => ({ id: e.id, label: e.display_name, lang: e.lang, body: e.body })))
     : (section === "together"
-        ? refreshPlaces([], null, false, cred, true).then((r) => r.rows)
+        ? refreshPlaces([], null, false, cred, true, stop).then((r) => r.rows)
         : guestPost<{ items: Item[] }>("/api/guest/list", { section }, cred).then((r) => r.items)
       ).then((rows) =>
         rows.map((i) => {
@@ -437,13 +439,15 @@ type Refreshed = { rows: Item[]; end: Key | null; more: boolean; gone: Set<strin
 // Reads the places again from the start until the window covers the loaded one (up to end), then, with next, the page
 // after it. A loaded place missing from the window is looked up on its own: still published, it stays in cursor order;
 // not_found withdraws it; a failed lookup keeps the old row (a partial read proves nothing). Gone throws (access lost).
-async function refreshPlaces(loaded: Item[], end: Key | null, next: boolean, cred?: Cred, all = false): Promise<Refreshed> {
+async function refreshPlaces(loaded: Item[], end: Key | null, next: boolean, cred?: Cred, all = false, stop?: AbortSignal): Promise<Refreshed> {
   const list = (after?: Key) => guestPost<{ items: Item[] }>("/api/guest/list", after ? { section: "together", after } : { section: "together" }, cred).then((r) => r.items);
   let page = await list();
   const window = [...page];
   const last = () => keyOf(window.at(-1)!);
   // World needs every coordinate and the full order for Previous and Next across page boundaries.
-  while (page.length === PAGE && (all || (end && cmp(last(), end) < 0))) {
+  // shortcut: World reads at most WORLD_PAGES pages (1000 places, far above a couple's page); page the room if one gets near.
+  while (page.length === PAGE && (all ? window.length < WORLD_PAGES * PAGE : end && cmp(last(), end) < 0)) {
+    stop?.throwIfAborted();
     const after = last();
     page = await list(after);
     if (page.length && cmp(keyOf(page[0]), after) <= 0) throw new Error("Invalid place cursor");

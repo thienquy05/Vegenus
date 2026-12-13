@@ -30,9 +30,18 @@ t other-pages-nothing-written "$(q "select count(*) from public.pages where id =
 # The database and the API of two different projects (a production key in the shell next to the dev database URL).
 out=$(seed env SEED_ALLOW_OTHER_PAGES=1 SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co 2>&1); t other-project-refused "$?:${out%%:*}" "1:Refused"
 t other-project-nothing-written "$(q "select count(*) from auth.users where email = 'owner-$VANITY@example.test'")" 0
+# Phase 5 security review: the hosted API only over https, the local-test override only on the local stack, the project
+# ref matched as a whole label (not inside another ref), and one database host (the driver reads a list from a comma).
+REF=abcdefghijklmnopqrst
+out=$(seed env SUPABASE_URL=http://$REF.supabase.co SUPABASE_DB_URL=postgres://u:p@db.$REF.supabase.co/x 2>&1); t hosted-api-needs-https "$?:$(grep -c https <<<"$out")" "1:1"
+out=$(seed env SEED_ALLOW_OTHER_PAGES=1 SUPABASE_URL=https://$REF.supabase.co SUPABASE_DB_URL=postgres://u:p@db.$REF.supabase.co/x 2>&1); t override-local-only "$?:$(grep -c 'local stack only' <<<"$out")" "1:1"
+out=$(seed env SUPABASE_URL=https://$REF.supabase.co SUPABASE_DB_URL=postgres://u:p@db.x${REF}x.supabase.co/x 2>&1); t project-ref-whole "$?:$(grep -c 'different projects' <<<"$out")" "1:1"
+out=$(seed env SUPABASE_URL=https://db.$REF.supabase.co SUPABASE_DB_URL=postgres://u:p@db.$REF.supabase.co/x 2>&1); t api-address-is-a-project "$?:$(grep -c 'project API address' <<<"$out")" "1:1"
+out=$(seed timeout 20 env SUPABASE_DB_URL="postgres://u:p@127.0.0.3:1,y@localhost/x" 2>&1); t one-database-host "$?:$(grep -c 'one host' <<<"$out")" "1:1"
+out=$(seed env SUPABASE_URL=https://$REF.supabase.co SUPABASE_DB_URL="postgres://u:p@db.$REF.supabase.co%2C127.0.0.3/x" 2>&1); t one-database-host-encoded "$?:$(grep -c 'one host' <<<"$out")" "1:1"
 # A hosted database must prove it is the project's (its certificate, SUPABASE_DB_CA) before the password is sent:
 # without a readable certificate the seed refuses before connecting. 127.0.0.2 counts as hosted here.
-hosted(){ seed timeout 20 env SEED_ALLOW_OTHER_PAGES=1 SUPABASE_URL=https://127.0.0.2 SUPABASE_DB_URL=postgres://u:p@127.0.0.2:15433/x "$@"; }
+hosted(){ seed timeout 20 env -u SEED_ALLOW_OTHER_PAGES SUPABASE_URL=https://127.0.0.2 SUPABASE_DB_URL=postgres://u:p@127.0.0.2:15433/x "$@"; }
 TLS=$(mktemp -d); : > "$TLS/empty.pem"
 out=$(hosted env -u SUPABASE_DB_CA 2>&1); t hosted-db-needs-certificate "$?:${out%%:*}" "1:Refused"
 out=$(hosted SUPABASE_DB_CA="$TLS/missing.pem" 2>&1); t unreadable-certificate-refused "$?:${out%%:*}" "1:Refused"

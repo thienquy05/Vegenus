@@ -271,6 +271,7 @@ function Scene({ stations, at, sheet, theme, signs, post, places, place, mapTurn
   const poses = useMemo(() => posesOf(built.def.framing, kind).slice(0, n), [built, kind, n]);
   const slots = signs.slots.join(" ");
   useLayoutEffect(() => {
+    built.sky?.onLoad(invalidate); // a sign render that arrives is drawn
     built.sky?.system(signs.system, slots ? slots.split(" ").map(Number) : []);
     invalidate();
   }, [built, signs.system, slots, invalidate]);

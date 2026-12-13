@@ -8,6 +8,7 @@ import { daysTogether } from "@/lib/counter";
 import { noticeNow } from "../privacy/notice";
 import { GuestApp, orNothing } from "./guest-app";
 import { hasWebgl2 } from "./mode";
+import { roomItems } from "./views";
 
 // T3.1b guest shell in a real browser: theme and language, the circular menu (theme system §2), G1 Home (screens G1,
 // owner UI "Guest Home states"), G2 Memories, G5 Wishes read-only and G8 Settings (guest UI §6, §7, §9). fetch answers
@@ -98,7 +99,7 @@ function mount(props: Partial<Parameters<typeof GuestApp>[0]> & { firstVisit?: b
 afterEach(() => {
   root?.unmount();
   root = null;
-  host.remove();
+  host?.remove(); // a test that mounts nothing (roomItems on its own) leaves no host when it runs alone
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -1292,6 +1293,22 @@ test("G4 (T4.5): a withdrawn place's marker goes in the same update as its card"
 // Review fix round 1: two loaded pages are read again in full; a place withdrawn from the second page is looked up alone,
 // the others stay, and Load more continues after the refreshed window's own end.
 const places = (from: number, n: number, skip?: number) => Array.from({ length: n + (skip ? 1 : 0) }, (_, i) => from + i).filter((n) => n !== skip).map((n) => place(n, `[PLACE_${n}]`));
+// Phase 5 security review: World reads every place for its room, so the read has a ceiling and ends when the station is left.
+test("World's Together read stops after 20 server pages and as soon as its station is left", async () => {
+  serve({ "/api/guest/list": Array.from({ length: 25 }, (_, i) => ok({ items: places(i * 50 + 1, 50) })) });
+  expect((await roomItems("together", "en")).length).toBe(1000);
+  expect(to("/api/guest/list").length).toBe(20);
+  let release = () => {};
+  const held = () => new Promise<Reply>((done) => (release = () => done(ok({ items: places(51, 50) }))));
+  serve({ "/api/guest/list": [ok({ items: places(1, 50) }), held, ok({ items: places(101, 50) })] });
+  const stop = new AbortController();
+  const read = roomItems("together", "en", undefined, stop.signal);
+  await expect.poll(() => to("/api/guest/list").length).toBe(2);
+  stop.abort();
+  release();
+  await expect(read).rejects.toThrow();
+  expect(to("/api/guest/list").length).toBe(2);
+});
 test("G4 (T4.5): a re-read covers every loaded page; a place withdrawn from page two goes alone; Load more continues after the window", async () => {
   const [p1, p2, p2b] = [places(1, 50), places(51, 50), places(51, 50, 75)];
   serve({
