@@ -287,7 +287,7 @@ test.each([[390, 844], [820, 1180], [1440, 900]])("%i × %i: the in-scene labels
     seen += shown().length;
   }
   expect(seen).toBeGreaterThan(0);
-});
+}, 150_000); // five flights in software WebGL: up to 64 s on a CI runner at 1440 px (2026-12-12), past the 60 s default
 
 test.each([[390, 844], [820, 1180], [1440, 900]])("%i × %i: the sheet's title sits in its header row beside the close button, uncovered", async (w, h) => {
   await page.viewport(w, h);
