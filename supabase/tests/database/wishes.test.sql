@@ -3,7 +3,7 @@
 -- a repeated submission_id returns the first result once. The owner moderates (O7). now() is fixed inside this
 -- transaction, so time passing is simulated by moving bucket window starts. Placeholder data only.
 begin;
-select plan(92);
+select plan(96);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000f1', 'owner@example.test'),
@@ -204,12 +204,15 @@ insert into public.rate_limit_hits (scope, key_hash, window_start, count) values
   ('wish_device', pg_temp.k('old'), now() - interval '24 hours 1 second', 1),
   ('wish_ip', pg_temp.k('young'), now() - interval '23 hours 59 minutes', 1),
   ('wish_page', pg_temp.k('old_day'), now() - interval '25 hours 1 second', 1),
-  ('wish_page', pg_temp.k('young_day'), now() - interval '24 hours 30 minutes', 1);
+  ('wish_page', pg_temp.k('young_day'), now() - interval '24 hours 30 minutes', 1),
+  ('wish_page_visitor', pg_temp.k('old_day'), now() - interval '25 hours 1 second', 1),
+  ('wish_page_visitor', pg_temp.k('young_day'), now() - interval '24 hours 30 minutes', 1);
 select is(public.worker_purge_wishes(), 1, 'one rejected wish purged');
 select ok(not exists (select 1 from public.guestbook_entries where id = (select id from first))
   and pg_temp.hits('wish_device', 'crowd1') = 3, 'it is gone; live buckets stay');
-select is(array[pg_temp.hits('wish_device', 'old'), pg_temp.hits('wish_ip', 'young'), pg_temp.hits('wish_page', 'old_day'), pg_temp.hits('wish_page', 'young_day')],
-  array[0, 1, 0, 1], 'an expired device window and an ended page day go; windows still running stay');
+select is(array[pg_temp.hits('wish_device', 'old'), pg_temp.hits('wish_ip', 'young'), pg_temp.hits('wish_page', 'old_day'), pg_temp.hits('wish_page', 'young_day'),
+    pg_temp.hits('wish_page_visitor', 'old_day'), pg_temp.hits('wish_page_visitor', 'young_day')],
+  array[0, 1, 0, 1, 0, 1], 'an expired device window and an ended page day (also the visitors'' share, T6.2) go; windows still running stay');
 
 -- T3.2c: consent recorded with each wish (privacy design §4.1, §7) and O7 Delete (§6, test 9).
 select is(public.privacy_notice_version(), 2::smallint, 'the privacy notice is at version 2 (Q170b)');
@@ -245,6 +248,24 @@ select is((select count(*) from public.guestbook_entries where id in (select id 
 select is(public.owner_wish_delete('00000000-0000-0000-0000-0000000003a1'), null, 'deleting it again finds nothing');
 select ok(has_function_privilege('authenticated', 'public.owner_wish_delete(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.owner_wish_delete(uuid)', 'execute'), 'only a signed-in user may call Delete');
+
+-- The visitors' share (T6.2): wishes by a Published page's name use at most 30 of its 50 a day, so tag guests and
+-- Members always keep room, however many networks the visitors post from.
+delete from public.rate_limit_hits where scope like 'wish\_page%';
+insert into public.guest_tokens (page_id, version, token_hash, active, request_id) values
+  ('00000000-0000-0000-0000-00000000000b', 1, sha256(convert_to(repeat('B', 43), 'UTF8')), true, gen_random_uuid());
+select is((select count(*) from generate_series(1, 30) n
+    where pg_temp.visit('our-page', gen_random_uuid(), 'share-dev' || n, 'share-ip' || n) = '{"status": "sent"}'::jsonb), 30::bigint,
+  '30 visitor wishes from 30 networks are accepted');
+select is(pg_temp.visit('our-page', gen_random_uuid(), 'share-dev31', 'share-ip31'),
+  jsonb_build_object('status', 'rate_limited', 'shared', false, 'retry_after',
+    ceil(extract(epoch from ((date_trunc('day', now() at time zone 'UTC') + interval '1 day') at time zone 'UTC') - now()))::int),
+  'the 31st visitor wish waits for the page''s next midnight');
+select is(pg_temp.post(repeat('B', 43), gen_random_uuid(), 'share-guest', 'share-ip31'), '{"status": "sent"}'::jsonb,
+  'a tag guest on the same page still gets through');
+select is(array(select count from public.rate_limit_hits where scope in ('wish_page', 'wish_page_visitor')
+    and key_hash = sha256(uuid_send('00000000-0000-0000-0000-00000000000b'::uuid)) order by scope), array[31, 30],
+  'the refused visitor wish charged neither the page nor the visitors'' share');
 
 select * from finish();
 rollback;
