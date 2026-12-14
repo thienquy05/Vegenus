@@ -114,6 +114,12 @@ export const COPY = {
   "limit.textShared": ["This wish wasn’t sent. Come back after this pause to leave a little more kindness.", "Lời chúc này chưa được gửi. Mời bạn trở lại khi khoảng nghỉ này kết thúc để gửi thêm yêu thương nhé."],
   "limit.at": ["Come back at {time}.", "Mời bạn trở lại lúc {time}."],
   "limit.atNextDay": ["Come back at {time} · next day.", "Mời bạn trở lại lúc {time} · ngày kế tiếp."],
+  "limit.atDate": ["Come back on {date} at {time}.", "Mời bạn trở lại ngày {date} lúc {time}."],
+  // T6.3 (Q190, owner chose option 1): the page's day is full, true also for someone who sent nothing.
+  "limit.pageTitle": ["Today’s wish limit", "Tạm nghỉ gửi lời chúc nhé"],
+  "limit.pageText": ["This page has reached a daily limit for wishes. Your wish wasn’t sent, but your draft is still here.", "Đã đến giới hạn gửi lời chúc trong ngày trên trang này. Lời chúc của bạn chưa được gửi, nhưng bản nháp vẫn còn ở đây nhé."],
+  "limit.pageOffline": ["This page has reached a daily limit for wishes. Your wish wasn’t sent.", "Đã đến giới hạn gửi lời chúc trong ngày trên trang này. Lời chúc của bạn chưa được gửi."],
+  "limit.pageShared": ["A shared Wi-Fi limit may also apply.", "Mạng Wi-Fi bạn đang dùng cũng có thể có giới hạn riêng."],
   "limit.in": ["In {h} h {m} min", "Còn {h} giờ {m} phút"],
   "limit.shared": ["People on the same Wi-Fi may share this limit.", "Những người dùng chung Wi-Fi có thể dùng chung giới hạn này."],
   "limit.ok": ["I understand", "Mình hiểu rồi"],

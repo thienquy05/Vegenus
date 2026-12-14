@@ -931,7 +931,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
   const [errors, setErrors] = useState<Partial<Record<Field, CopyKey>>>({});
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<CopyKey | null>(null);
-  const [limit, setLimit] = useState<{ now: number; wait: number; shared: boolean } | null>(null);
+  const [limit, setLimit] = useState<{ now: number; wait: number; shared: boolean; page: boolean } | null>(null);
   // T3.2c consent (privacy design §4.1): each wish its own, never remembered; P1 opens stacked over the form.
   const [agreed, setAgreed] = useState(false);
   const [consentError, setConsentError] = useState<CopyKey | null>(null);
@@ -1018,7 +1018,7 @@ function WishSheet(props: Props & { draft: Draft; setDraft: (draft: Draft) => vo
       return setConsentError("wish.consentAgain");
     }
     // A 429 without a wait is not ours (a platform limit): nothing was stored.
-    if (res.status === 429 && Number(r?.retry_after) > 0) return setLimit({ now: Date.now(), wait: Number(r.retry_after), shared: r.shared === true });
+    if (res.status === 429 && Number(r?.retry_after) > 0) return setLimit({ now: Date.now(), wait: Number(r.retry_after), shared: r.shared === true, page: r.page === true });
     if (res.status === 429) return setProblem("wish.notSent");
     // A refused request stored nothing; anything else (503, a proxy error) may have.
     setProblem(res.status === 400 || res.status === 403 ? "wish.notSent" : "wish.uncertain");
@@ -1213,7 +1213,9 @@ export function NoticeSheet({ lang, t, onClose }: { lang: Lang; t: T; onClose: (
 }
 
 // The daily-limit notice (canvas page 14, Q75): kind wording and the exact come-back time from the latest-expiring
-// exceeded limit, no rule numbers; the shared-network line when the IP limit was the one reached (Q78).
+// exceeded limit, no rule numbers; the shared-network line when the IP limit was the one reached (Q78). T6.3 (Q190):
+// when the page's day is full (page), its own wording wins (the guest may have sent nothing), the Wi-Fi line has its own
+// words beside it, and going offline while it is open shortens the text and says so once.
 // Board 14's line drawing above the daily-limit title (T4.7, Codex review): one per theme, the theme's own shown by CSS;
 // decor, its colours from the theme tokens.
 function NoticeArt() {
@@ -1254,16 +1256,21 @@ function NoticeArt() {
     </span>
   );
 }
-export function LimitNotice(props: { now: number; wait: number; shared: boolean; lang: Lang; t: T; onOk: () => void; onView: () => void }) {
-  const { now, wait, shared, lang, t, onOk, onView } = props;
+export function LimitNotice(props: { now: number; wait: number; shared: boolean; page?: boolean; lang: Lang; t: T; onOk: () => void; onView: () => void }) {
+  const { now, wait, shared, page, lang, t, onOk, onView } = props;
+  const online = useOnline();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = dialog.current;
     if (d && !d.open) d.showModal();
   }, []);
   const until = new Date(Math.ceil((now + wait * 1000) / 60_000) * 60_000); // rounded up: never a minute too early
-  const time = until.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const locale = lang === "vi" ? "vi-VN" : "en-GB";
+  const time = until.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const minutes = Math.ceil(wait / 60);
+  // Local calendar days from today to the rounded deadline: today, next day, or its date beyond (a DST day or rounding).
+  const days = Math.round((new Date(until).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  const date = until.toLocaleDateString(locale, { day: "numeric", month: "long" });
   return (
     <dialog
       ref={dialog}
@@ -1283,11 +1290,12 @@ export function LimitNotice(props: { now: number; wait: number; shared: boolean;
       }}
     >
       <NoticeArt />
-      <h2 id="limit-title">{t("limit.title")}</h2>
-      <p id="limit-description">{t(shared ? "limit.textShared" : "limit.text")}</p>
-      <p id="limit-return">{t(until.toDateString() === new Date(now).toDateString() ? "limit.at" : "limit.atNextDay", { time })}</p>
+      <h2 id="limit-title">{t(page ? "limit.pageTitle" : "limit.title")}</h2>
+      <p id="limit-description">{t(page ? (online ? "limit.pageText" : "limit.pageOffline") : shared ? "limit.textShared" : "limit.text")}</p>
+      <p id="limit-return">{t(days <= 0 ? "limit.at" : days === 1 ? "limit.atNextDay" : "limit.atDate", { time, date })}</p>
       <p className={s.small}>{t("limit.in", { h: Math.floor(minutes / 60), m: minutes % 60 })}</p>
-      {shared && <p>{t("limit.shared")}</p>}
+      {shared && <p>{t(page ? "limit.pageShared" : "limit.shared")}</p>}
+      {page && !online && <p role="status">{t("wish.offline")}</p>}
       <button type="button" className={s.primary} onClick={onOk}>
         {t("limit.ok")}
       </button>

@@ -48,7 +48,7 @@ export type Wish = { submission_id: string; display_name: string; body: string; 
 export type WishResult =
   | { status: "sent" }
   | { status: "needs_consent" }
-  | { status: "rate_limited"; retry_after: number; shared: boolean }
+  | { status: "rate_limited"; retry_after: number; shared: boolean; page: boolean }
   | null;
 export async function postWish(cred: Cred, w: Wish, device: string, request: Request): Promise<WishResult> {
   const d = hmac(`device:${device}`);
