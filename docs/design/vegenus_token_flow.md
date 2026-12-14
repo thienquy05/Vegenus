@@ -229,7 +229,9 @@ Only the owner can create a door. A **code** is a credential for one registratio
 Menu / Settings / after-wish card → "I have an invite code"
   1. Enter the code        POST /api/join/code  {code}
        header X-Vegenus-Guest: 1, Origin checked, rate limit per IP and per device
-       5 wrong tries per hour, then a one-hour lockout; global daily budget
+       5 wrong tries per hour, then a one-hour lockout; guessing is bounded by the code's 50 random bits and
+       that lockout. A valid code is checked before the day count of wrong answers, so others' wrong answers never
+       block an invitee; past 500 a UTC day a wrong answer is answered rate_limited (T6.2)
        answer: valid or one generic "not valid" (wrong, used, revoked, expired look identical, same latency)
   2. Start sign-up         POST /api/join/register  {code, email, display name?}     (no password or updates consent here)
        the code is checked again and reserved in ONE statement, under the page row lock. A live reservation is

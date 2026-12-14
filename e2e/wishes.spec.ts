@@ -106,7 +106,7 @@ test("the token path, the exchange's device cookie, and no wish where the creden
 
 // Design 3 §9: the guarantees under concurrency, straight at the database through 10 connections (the server's own
 // pool has one, so requests through it never overlap). Keys are random 32-byte stand-ins for the server's HMACs.
-test("under concurrency: one entry per submission, the device limit across pages, exactly 50 a page a day", async () => {
+test("under concurrency: one entry per submission, the device limit across pages, exactly 30 visitors and 50 a page a day", async () => {
   const pool = postgres(process.env.SUPABASE_DB_URL!, { max: 10 });
   const made = [await makePage(), await makePage(), await makePage()];
   const [b, c, d] = made;
@@ -129,9 +129,18 @@ test("under concurrency: one entry per submission, the device limit across pages
     const both = await Promise.all(times(6).map((i) => post(i % 2 ? b.vanity : c.vanity, randomUUID(), busy, randomBytes(32))));
     expect(tally(both)).toEqual({ sent: 3, rate_limited: 3 });
 
-    // 60 different guests on one fresh page at once: exactly 50 (the page's day), the rest refused.
+    // 60 different visitors on one fresh page at once: exactly 30 (the visitors' share of the day, T6.2), the rest
+    // refused; then 40 tag guests at once: exactly 20 more, so the page's day holds exactly 50.
     const crowd = await Promise.all(times(60).map(() => post(d.vanity, randomUUID(), randomBytes(32), randomBytes(32))));
-    expect(tally(crowd)).toEqual({ sent: 50, rate_limited: 10 });
+    expect(tally(crowd)).toEqual({ sent: 30, rate_limited: 30 });
+    const dToken = randomBytes(32).toString("base64url");
+    await sql`insert into public.guest_tokens (page_id, version, token_hash, request_id)
+      values (${d.id}, 1, sha256(convert_to(${dToken}, 'UTF8')), gen_random_uuid())`;
+    const guests = await Promise.all(times(40).map(() =>
+      pool`select public.guest_guestbook_post(${dToken}, ${randomUUID()}::uuid, ${randomBytes(32)}, ${randomBytes(32)}, '[GUEST]', '[WISH_TEXT]', 'en', ${PRIVACY.version}) as r`.then(
+        ([row]) => (row.r as { status: string } | null)?.status ?? "not_available",
+      )));
+    expect(tally(guests)).toEqual({ sent: 20, rate_limited: 20 });
   } finally {
     await sql`delete from public.pages where id in ${sql(made.map((p) => p.id))}`;
     await pool.end();

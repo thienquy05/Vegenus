@@ -7,7 +7,7 @@
 -- Hash arguments stand in for the app's HMACs. now() is fixed inside this transaction, so time moves by editing rows.
 -- Placeholder data only.
 begin;
-select plan(129);
+select plan(133);
 -- Committed rows from an E2E run would skew the counts.
 delete from public.rate_limit_hits where scope like 'subscribe\_%';
 
@@ -398,6 +398,25 @@ select is(pg_temp.due('00000000-0000-0000-0000-00000000000d'), jsonb_build_objec
   'vanity_name', 'sub-page', 'recipients', '[]'::jsonb), 'nobody eligible: due with no recipients, and the Published address');
 select pg_temp.active('pub1@example.test', '00000000-0000-0000-0000-00000000000d');
 
+-- Subscription confirmations (anyone may ask for one, T6.2): none past 50 of the day's 90, so the digest keeps 20 that
+-- confirmations cannot reach. No per-page limit (Q190): on an event day one page may use the whole share.
+insert into public.email_log (page_id, dedupe_key, template, recipient_hash, status)
+select '00000000-0000-0000-0000-00000000000d', 'subscribe:' || gen_random_uuid() || ':0', 'subscribe', pg_temp.h('page-filler'), 'sent'
+from generate_series(1, 25);
+select is(public.worker_email_claim('subscribe:' || gen_random_uuid() || ':0', '00000000-0000-0000-0000-00000000000d', 'subscribe', pg_temp.h('y')) ->> 'status',
+  'claimed', 'a page''s 26th confirmation today still goes');
+delete from public.email_log where recipient_hash = pg_temp.h('y');
+insert into public.email_log (page_id, dedupe_key, template, recipient_hash, status)
+select '00000000-0000-0000-0000-00000000000c', 'test:' || gen_random_uuid(), 'test', pg_temp.h('filler'), 'sent'
+from generate_series(1, 49 - public.email_sent_today());
+select is(public.worker_email_claim('subscribe:' || gen_random_uuid() || ':0', '00000000-0000-0000-0000-00000000000c', 'subscribe', pg_temp.h('y')) ->> 'status',
+  'claimed', 'at 49 of the day''s mail a confirmation still goes');
+select is(public.worker_email_claim('subscribe:' || gen_random_uuid() || ':0', '00000000-0000-0000-0000-00000000000c', 'subscribe', pg_temp.h('y')),
+  '{"status": "cap_reached"}'::jsonb, 'at 50 of the day''s mail, confirmations stop on every page');
+select is(pg_temp.claim('pub1@example.test', '00000000-0000-0000-0000-00000000000d') ->> 'status', 'claimed',
+  'while the digest still goes');
+delete from public.email_log where recipient_hash = pg_temp.h('addr:pub1@example.test');
+
 -- The daily cap: the digest stops at 70 of the 90, so the owner's own mail and account mail keep their room.
 insert into public.email_log (page_id, dedupe_key, template, recipient_hash, status)
 select '00000000-0000-0000-0000-00000000000c', 'test:' || gen_random_uuid(), 'test', pg_temp.h('filler'), 'sent'
@@ -409,7 +428,7 @@ values ('00000000-0000-0000-0000-00000000000c', 'test:' || gen_random_uuid(), 't
 select is(pg_temp.claim('pub1@example.test', '00000000-0000-0000-0000-00000000000d'), '{"status": "cap_reached"}'::jsonb,
   'at 70 the digest waits for the next run');
 select is(public.worker_email_claim('subscribe:' || gen_random_uuid() || ':0', '00000000-0000-0000-0000-00000000000c', 'subscribe', pg_temp.h('x')),
-  '{"status": "cap_reached"}'::jsonb, 'a subscription confirmation stops at 70 too, so visitors cannot use up the Members'' mail');
+  '{"status": "cap_reached"}'::jsonb, 'and confirmations stay stopped at 70, so visitors cannot use up the Members'' mail');
 select is(public.worker_email_claim('test:' || gen_random_uuid(), '00000000-0000-0000-0000-00000000000c', 'test', pg_temp.h('owner')) ->> 'status',
   'claimed', 'while the owner''s mail still goes');
 

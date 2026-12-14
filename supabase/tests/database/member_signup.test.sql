@@ -5,7 +5,7 @@
 -- session purges. Hash arguments stand in for the app's HMACs. now() is fixed inside this transaction, so time moves
 -- by editing rows. Placeholder data only.
 begin;
-select plan(152);
+select plan(155);
 -- Committed rows from an E2E run would skew the whole-table checks.
 delete from public.auth_deletion_outbox;
 delete from public.rate_limit_hits where scope like 'join\_%' or scope = 'wish_account';
@@ -126,9 +126,16 @@ select is(public.join_code(pg_temp.h('open1'), pg_temp.h('ip1'), pg_temp.h('dev9
 select public.join_code(pg_temp.h('nope'), pg_temp.h('ip' || n), pg_temp.h('dev-x')) from generate_series(3, 7) n;
 select is(public.join_code(pg_temp.h('open1'), pg_temp.h('ip8'), pg_temp.h('dev-x')), 'rate_limited', 'five wrong tries from one device lock it out across IPs');
 insert into public.rate_limit_hits (scope, key_hash, window_start, count)
-  values ('join_code_day', sha256('join_code_day'::bytea), date_trunc('day', now() at time zone 'UTC') at time zone 'UTC', 500)
-  on conflict (scope, key_hash, window_start) do update set count = 500;
-select is(public.join_code(pg_temp.h('open1'), pg_temp.h('ip-fresh'), pg_temp.h('dev-fresh')), 'rate_limited', 'the global daily budget stops every check');
+  values ('join_code_day', sha256('join_code_day'::bytea), date_trunc('day', now() at time zone 'UTC') at time zone 'UTC', 499)
+  on conflict (scope, key_hash, window_start) do update set count = 499;
+select is(public.join_code(pg_temp.h('nope'), pg_temp.h('ip-edge'), pg_temp.h('dev-edge')), 'invalid',
+  'the day''s 500th wrong answer is still answered invalid');
+select is(public.join_code(pg_temp.h('open1'), pg_temp.h('ip-fresh'), pg_temp.h('dev-fresh')), 'ok',
+  'a spent daily budget still lets a valid code through (T6.2: wrong answers from others cannot block invitees)');
+select is(public.join_code(pg_temp.h('nope'), pg_temp.h('ip-fresh'), pg_temp.h('dev-fresh')), 'rate_limited',
+  'a wrong answer once the daily budget is spent is refused');
+select is((select count from public.rate_limit_hits where scope = 'join_code_ip' and key_hash = pg_temp.h('ip-fresh')), 1,
+  'and still counts against its own IP, so the per-caller lockout keeps working');
 delete from public.rate_limit_hits where scope = 'join_code_day';
 
 -- join_register: reserve, retry and resend (E44, E45).
