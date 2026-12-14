@@ -160,13 +160,15 @@ try {
 
     // Zodiac: two partners through the owner's save and publish (a placeholder sealed record, no birth date anywhere).
     await sql`select set_config('request.jwt.claims', ${JSON.stringify({ sub: owner, role: "authenticated" })}, true)`;
-    const birth = (western, year) => ({ enc: `\\x${"ab".repeat(60)}`, key_id: "seed", has_time: false, has_place: false, calc_version: 1,
-      western_sign: western, moon_sign: null, rising_sign: null, vn_year: year, vn_month: 42, vn_day: 17, vn_hour: null, notes: [], narrowing: 365 });
-    for (const [slot, label, western, year] of [[1, "[PARTNER_A]", 4, 38], [2, "[PARTNER_B]", 9, 43]]) {
-      await sql`select public.owner_save_partner(${PAGE}, ${slot}, null, ${label}, 'set', ${sql.json(birth(western, year))}, false, false, gen_random_uuid())`;
+    // The record cannot open, so the placeholder charts stand in for the ones the route derives at Publish (T6.1).
+    const birth = { enc: `\\x${"ab".repeat(60)}`, key_id: "seed", has_time: false, has_place: false };
+    const chart = (western, year) => ({ calc_version: 1, western_sign: western, moon_sign: null, rising_sign: null, vn_year: year, vn_month: 42,
+      vn_day: 17, vn_hour: null, narrowing: 365, birth_sky: { approximate: true } });
+    for (const [slot, label] of [[1, "[PARTNER_A]"], [2, "[PARTNER_B]"]]) {
+      await sql`select public.owner_save_partner(${PAGE}, ${slot}, null, ${label}, 'set', ${sql.json(birth)}, false, false, gen_random_uuid())`;
     }
     const [{ vers }] = await sql`select jsonb_object_agg(slot::text, version) as vers from public.partner_profiles where page_id = ${PAGE}`;
-    await sql`select public.owner_zodiac_publish(${sql.json(vers)}, '{}', gen_random_uuid())`;
+    await sql`select public.owner_zodiac_publish(${sql.json(vers)}, '{}', gen_random_uuid(), ${sql.json({ 1: chart(4, 38), 2: chart(9, 43) })})`;
   });
 
   console.log(`Seeded: /p/${SEED_VANITY} (8 memories, 4 places, 5 wishes, Home, 2 Zodiac partners; ${files} placeholder files).`);

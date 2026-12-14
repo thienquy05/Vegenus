@@ -1,12 +1,15 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { CALC_VERSION, chart, narrowing } from "@/lib/zodiac/chart";
 import { seal } from "@/lib/zodiac/crypto";
 import { sky } from "@/lib/zodiac/sky";
 
 // T3.9a: the Zodiac birth-data save and read (data model §3.10 "Encryption"; PRD E40, E33). The route validates the
 // record, seals it for the owner's page and slot, computes the chart and stores only ciphertext and values; reading
 // opens the record for the owner alone, or says "unavailable". The date never reaches the database, a log or a guest.
-// T3.9b: the two guest choices on save, the narrowing count, the system setting, Publish and Unpublish.
+// T3.9b: the two guest choices on save, the narrowing count, the system setting, Publish and Unpublish. T6.1 (Q183):
+// only the sealed record and its flags reach the database; the signs, pillars, notes, count and sky are derived from the
+// opened record on each read and Publish, so the working copy holds no value that narrows the date without the key.
 const getUser = vi.fn();
 const rpc = vi.fn();
 vi.mock("@/lib/auth", async (original) => ({
@@ -33,9 +36,10 @@ const stored = (enc: string, extra = {}) => ({
   key_id: "k1",
   has_time: false,
   has_place: false,
-  calc_version: 1,
-  western_sign: 3,
-  notes: [],
+  show_details: false,
+  hide_animal: false,
+  published_at: null,
+  published: null,
   ...extra,
 });
 const post = (handler: typeof save, body: unknown, origin = "http://localhost:3000") =>
@@ -61,7 +65,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-test("set: sealed for the owner's page and slot, the chart computed, no plain value sent to the database", async () => {
+test("set: sealed for the owner's page and slot; only the record and its flags go to the database, no derived value", async () => {
   const log = vi.spyOn(console, "log");
   const err = vi.spyOn(console, "error");
   const res = await post(save, SET);
@@ -69,20 +73,21 @@ test("set: sealed for the owner's page and slot, the chart computed, no plain va
   expect(res.headers.get("cache-control")).toBe("no-store");
   const args = savedArgs();
   expect(args).toMatchObject({ page: PAGE, slot: 1, base_version: null, label: "Partner A", mode: "set", show_details: false, hide_animal: false, request_id: REQUEST_ID });
-  expect(args.birth).toMatchObject({ key_id: "k1", calc_version: 1, western_sign: 3, has_time: false, has_place: false, rising_sign: null, vn_hour: null, notes: [], narrowing: expect.any(Number) });
-  expect(args.birth.enc).toMatch(/^\\x[0-9a-f]+$/);
-  expect(args.birth.birth_sky).toEqual(sky({ date: "1990-07-15" })); // T4.4: the sky at birth, computed with the chart
+  expect(args.birth).toEqual({ enc: expect.stringMatching(/^\\x[0-9a-f]+$/), key_id: "k1", has_time: false, has_place: false });
   expect(JSON.stringify(rpc.mock.calls)).not.toContain("1990");
   const body = await res.json();
-  expect(body.zodiac.partners[0]).toMatchObject({ slot: 1, birth: { date: "1990-07-15" }, unavailable: false, western_sign: 3 });
+  // the answer derives the chart and sky from the stored record, for the owner alone
+  expect(body.zodiac.partners[0]).toMatchObject({ slot: 1, birth: { date: "1990-07-15" }, unavailable: false, western_sign: 3, birth_sky: sky({ date: "1990-07-15" }) });
   expect(body.zodiac.partners[0]).not.toHaveProperty("enc");
   expect(body.zodiac.partners[0]).not.toHaveProperty("key_id");
   expect(JSON.stringify([...log.mock.calls, ...err.mock.calls])).not.toContain("1990");
 });
 
-test("time and place: the record keeps them, the chart has the rising sign and hour pillar", async () => {
-  await post(save, { ...SET, birth: { date: "1990-07-15", time: "08:00", place: HANOI } });
-  expect(savedArgs().birth).toMatchObject({ has_time: true, has_place: true, vn_hour: expect.any(Number), rising_sign: expect.any(Number) });
+test("time and place: the record keeps them, the derived chart has the rising sign and hour pillar", async () => {
+  const res = await post(save, { ...SET, birth: { date: "1990-07-15", time: "08:00", place: HANOI } });
+  expect(Object.keys(savedArgs().birth).sort()).toEqual(["enc", "has_place", "has_time", "key_id"]);
+  expect(savedArgs().birth).toMatchObject({ has_time: true, has_place: true });
+  expect((await res.json()).zodiac.partners[0]).toMatchObject({ vn_hour: expect.any(Number), rising_sign: expect.any(Number) });
 });
 
 test("keep (no birth field) saves the label alone; null clears (withdrawal); neither seals anything", async () => {
@@ -149,29 +154,48 @@ test("read: opens each record for the owner; never forwards the ciphertext or ke
   const sealed = seal({ date: "1990-07-15" }, PAGE, 1)!;
   rpc.mockResolvedValue({ data: snapshot([stored(`\\x${sealed.data.toString("hex")}`), empty(2)]), error: null });
   const res = await post(read, {});
+  const birth = { date: "1990-07-15" };
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("no-store");
   const body = await res.json();
   expect(body.zodiac.page_id).toBeUndefined();
   expect(body.zodiac.partners).toEqual([
-    { slot: 1, label: "Partner A", version: 1, birth: { date: "1990-07-15" }, unavailable: false, has_time: false, has_place: false, calc_version: 1, western_sign: 3, notes: [], lunar: expect.any(Object) },
-    { slot: 2, label: "Partner 2", version: null, birth: null, unavailable: false, lunar: null },
+    { slot: 1, label: "Partner A", version: 1, birth, unavailable: false, has_time: false, has_place: false, show_details: false, hide_animal: false,
+      published_at: null, calc_version: CALC_VERSION, ...chart(birth), birth_sky: sky(birth), lunar: expect.any(Object), changed: true },
+    { slot: 2, label: "Partner 2", version: null, birth: null, unavailable: false, lunar: null, changed: false },
   ]);
 });
 
-test("read: a missing key or a record that does not open shows 'unavailable', the stored values stay", async () => {
+test("read: a missing key or a record that does not open shows 'unavailable' and no derived value", async () => {
   const sealed = seal({ date: "1990-07-15" }, "00000000-0000-4000-8000-0000000000ff", 1)!; // sealed for another page
   rpc.mockResolvedValue({ data: snapshot([stored(`\\x${sealed.data.toString("hex")}`), empty(2)]), error: null });
-  expect((await (await post(read, {})).json()).zodiac.partners[0]).toMatchObject({ birth: null, unavailable: true, western_sign: 3 });
+  const shown = (await (await post(read, {})).json()).zodiac.partners[0];
+  expect(shown).toMatchObject({ birth: null, unavailable: true, changed: false });
+  expect(shown).not.toHaveProperty("western_sign");
+  expect(shown).not.toHaveProperty("birth_sky");
   vi.stubEnv("VEGENUS_BIRTH_KEYS", "");
   expect((await (await post(read, {})).json()).zodiac.partners[0]).toMatchObject({ birth: null, unavailable: true });
   rpc.mockResolvedValue({ data: null, error: { code: "55000" } });
   expect((await post(read, {})).status).toBe(409);
 });
 
-test("set: the narrowing count is the disclosure count for the birth (2024-02-12: 10 dates)", async () => {
-  await post(save, { ...SET, birth: { date: "2024-02-12" } });
-  expect(savedArgs().birth.narrowing).toBe(10);
+// "Changes not published": what Publish would copy now (derived from the record) differs from what guests see.
+test("read: changed compares the derived snapshot with the published one", async () => {
+  const birth = { date: "1990-07-15" };
+  const enc = `\\x${seal(birth, PAGE, 1)!.data.toString("hex")}`;
+  const c = chart(birth);
+  const basic = { slot: 1, label: "Partner A", calc_version: CALC_VERSION, western_sign: c.western_sign, vn_year: c.vn_year, details: null };
+  const changed = async (extra: object) => {
+    rpc.mockResolvedValue({ data: snapshot([stored(enc, extra), empty(2)]), error: null });
+    return (await (await post(read, {})).json()).zodiac.partners[0].changed;
+  };
+  expect(await changed({ published: basic })).toBe(false);
+  expect(await changed({ published: { ...basic, label: "Partner Z" } })).toBe(true);
+  expect(await changed({ published: basic, hide_animal: true })).toBe(true);
+  expect(await changed({ published: { ...basic, vn_year: null }, hide_animal: true })).toBe(false);
+  const details = { moon_sign: c.moon_sign, rising_sign: null, vn_month: c.vn_month, vn_day: c.vn_day, vn_hour: null, birth_sky: sky(birth) };
+  expect(await changed({ published: { ...basic, details }, show_details: true })).toBe(false);
+  expect(await changed({ published: basic, show_details: true })).toBe(true);
 });
 
 test("read: the owner sees the lunar date of an opened record (Tết 2024 is 1/1)", async () => {
@@ -198,13 +222,13 @@ test("publish: the versions and consented slots go to the database; its refusals
   const PUBLISH = { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID };
   rpc.mockResolvedValue({ data: snapshot([empty(1), empty(2)]), error: null });
   expect((await post(publish, PUBLISH)).status).toBe(200);
-  expect(rpc).toHaveBeenCalledWith("owner_zodiac_publish", { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID, skies: {} });
+  expect(rpc).toHaveBeenCalledWith("owner_zodiac_publish", { versions: { 1: 4, 2: null }, consent: [2], request_id: REQUEST_ID, charts: {} });
   for (const [data, body] of [
     [null, { error: "conflict" }],
     [{ error: "narrowing", partners: [{ slot: 2, days: 9 }] }, { error: "narrowing", partners: [{ slot: 2, days: 9 }] }],
     [{ error: "nothing_to_publish" }, { error: "nothing_to_publish" }],
   ] as const) {
-    rpc.mockResolvedValue({ data, error: null });
+    rpc.mockImplementation(async (name: string) => ({ data: name === "owner_zodiac" ? snapshot([empty(1), empty(2)]) : data, error: null }));
     const res = await post(publish, PUBLISH);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual(body);
@@ -223,28 +247,36 @@ test("publish: the versions and consented slots go to the database; its refusals
   expect(rpc).not.toHaveBeenCalled();
 });
 
-// T4.4: a profile saved before the sky existed gets it at its next Publish, without another save: the route opens each
-// stored record that has no sky and sends the sky (never the record); the database fills only an empty sky.
-test("publish: a stored record without a sky is opened and its sky sent; a stored sky, an empty slot or a closed record sends none", async () => {
+// T6.1: Publish opens every stored record and sends its derived chart, sky and disclosure count (never the record);
+// the database checks the chart and builds the snapshot. A record that does not open stops Publish before the database.
+test("publish: each stored record is opened and its chart sent; a record that does not open publishes nothing", async () => {
   const PUBLISH = { versions: { 1: 4, 2: 2 }, consent: [], request_id: REQUEST_ID };
-  const sealed = seal({ date: "1990-07-15" }, PAGE, 1)!;
-  const old = stored(`\\x${sealed.data.toString("hex")}`, { birth_sky: null });
-  const withSky = stored(old.enc, { slot: 2, birth_sky: sky({ date: "2000-01-01" }) });
-  const skiesSent = () => rpc.mock.calls.find(([name]) => name === "owner_zodiac_publish")?.[1].skies;
-  rpc.mockReset().mockResolvedValue({ data: snapshot([old, withSky]), error: null });
+  const one = { date: "1990-07-15" };
+  const two = { date: "2024-02-12" }; // 10 dates
+  const enc = (b: typeof one, slot: number) => `\\x${seal(b, PAGE, slot)!.data.toString("hex")}`;
+  const chartsSent = () => rpc.mock.calls.find(([name]) => name === "owner_zodiac_publish")?.[1].charts;
+  rpc.mockReset().mockResolvedValue({ data: snapshot([stored(enc(one, 1)), stored(enc(two, 2), { slot: 2 })]), error: null });
   expect((await post(publish, PUBLISH)).status).toBe(200);
-  expect(skiesSent()).toEqual({ 1: sky({ date: "1990-07-15" }) });
-  expect(JSON.stringify(rpc.mock.calls)).not.toContain("1990");
+  expect(chartsSent()).toEqual({
+    1: { calc_version: CALC_VERSION, ...chart(one), birth_sky: sky(one), narrowing: narrowing(one, false) },
+    2: { calc_version: CALC_VERSION, ...chart(two), birth_sky: sky(two), narrowing: 10 },
+  });
+  expect(JSON.stringify(rpc.mock.calls)).not.toMatch(/1990|2024-02/);
   rpc.mockReset().mockResolvedValue({ data: snapshot([empty(1), empty(2)]), error: null });
   expect((await post(publish, PUBLISH)).status).toBe(200);
-  expect(skiesSent()).toEqual({});
-  vi.stubEnv("VEGENUS_BIRTH_KEYS", ""); // the key is missing: Publish goes on without a sky, never with plain values
-  rpc.mockReset().mockResolvedValue({ data: snapshot([old, empty(2)]), error: null });
-  expect((await post(publish, PUBLISH)).status).toBe(200);
-  expect(skiesSent()).toEqual({});
+  expect(chartsSent()).toEqual({});
+  const sealed = enc(one, 1);
+  for (const env of ["", `k2:${Buffer.alloc(32, 9).toString("base64")}`]) { // the key is missing, or the record names another
+    vi.stubEnv("VEGENUS_BIRTH_KEYS", env);
+    rpc.mockReset().mockResolvedValue({ data: snapshot([stored(sealed), empty(2)]), error: null });
+    const res = await post(publish, PUBLISH);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "birth_key_missing" });
+    expect(chartsSent()).toBeUndefined();
+  }
   rpc.mockReset().mockResolvedValue({ data: null, error: { code: "55000" } });
   expect((await post(publish, PUBLISH)).status).toBe(409);
-  expect(skiesSent()).toBeUndefined();
+  expect(chartsSent()).toBeUndefined();
 });
 
 test("unpublish: a request id; setup not finished is 409", async () => {

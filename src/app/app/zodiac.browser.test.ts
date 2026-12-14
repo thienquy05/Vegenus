@@ -225,11 +225,12 @@ test("the first system saves at once; a missing key answers with its own message
   expect(byId<HTMLInputElement>("zodiac-1-date").value).toBe("1990-03-21");
 });
 
-test("an unreadable record: Date unavailable, the stored signs stay, a label save keeps the record", async () => {
-  mount([{ ...empty(1), ...chart, version: 3, unavailable: true, birth: null }, empty(2)]);
+// T6.1: nothing derived is stored, so an unreadable record comes without signs (the route cannot derive them).
+test("an unreadable record: Date unavailable, no signs, a label save keeps the record", async () => {
+  mount([{ ...empty(1), version: 3, has_time: false, has_place: false, unavailable: true, birth: null }, empty(2)]);
   await ready();
   expect(text()).toContain("Date unavailable");
-  expect(text()).toContain("Aries");
+  expect(text()).not.toContain("Aries");
   await fill("zodiac-1-label", "[PARTNER_Y]");
   await userEvent.click(byId("zodiac-1-save"));
   await expect.poll(() => to("/api/owner/zodiac").length).toBe(1);
