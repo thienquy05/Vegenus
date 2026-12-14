@@ -490,8 +490,9 @@ test("every Send test result speaks in one mounted polite region with focus kept
     await focused("email-test");
     expect(byId("email-test-result")).toBe(region);
     await expect.poll(() => to(READ), { message: words }).toHaveLength(2); // readiness, quota and history read again
-    expect(disabled("email-test"), words).toBe(blocked);
-    expect(described("email-test")).toContain(words);
+    // `to` counts the re-read when it is sent; the state it sets lands when its answer does.
+    await expect.poll(() => disabled("email-test"), { message: words }).toBe(blocked);
+    await expect.poll(() => described("email-test"), { message: words }).toContain(words);
     expect(to(TEST)).toHaveLength(1); // never retried by itself
     cleanup();
   }

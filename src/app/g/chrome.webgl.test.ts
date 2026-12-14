@@ -29,11 +29,14 @@ const memory = (n: number) => ({
 
 let root: Root | null = null;
 let host: HTMLElement;
-function mount(theme: Theme, section: string, { corner, at = "", lang }: { corner?: "left" | "right"; at?: string; lang?: "vi" } = {}) {
+function softwareWebgl() {
   const real = HTMLCanvasElement.prototype.getContext;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: object) {
     return real.call(this, kind as "webgl2", kind === "webgl2" ? { ...options, failIfMajorPerformanceCaveat: false } : options);
   } as never);
+}
+function mount(theme: Theme, section: string, { corner, at = "", lang }: { corner?: "left" | "right"; at?: string; lang?: "vi" } = {}) {
+  softwareWebgl();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const list = url === "/api/guest/list" ? JSON.parse(String(init?.body ?? "{}")).section : null;
     return new Response(JSON.stringify(list ? { items: list === "memories" ? [memory(1), memory(2)] : [] } : {}), { status: 200 });
@@ -271,6 +274,7 @@ test("while the menu is open the names pill and the station card step aside over
 
 test("no names, no pill (an empty bordered box would still count as chrome)", async () => {
   await page.viewport(390, 844);
+  softwareWebgl(); // else a GPU with the performance caveat (CI's) falls back to the still
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
   localStorage.setItem("vegenus_prefs", JSON.stringify({ theme: "a_dreamy", motion: "full", mode: "world" }));
   history.replaceState(null, "", "/g/home");
