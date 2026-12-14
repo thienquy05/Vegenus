@@ -1,16 +1,15 @@
 import type { NextRequest } from "next/server";
 import { answer, dbFailure, isUuid, isVersion, ownerAuth } from "@/lib/owner-api";
 import { checkName } from "@/lib/setup";
-import { CALC_VERSION, chart, narrowing, validBirth } from "@/lib/zodiac/chart";
+import { validBirth } from "@/lib/zodiac/chart";
 import { seal } from "@/lib/zodiac/crypto";
-import { sky } from "@/lib/zodiac/sky";
 import { zodiacAnswer } from "@/lib/zodiac/owner";
 
 // Z1's save for one partner (data model §3.10 "Encryption"; PRD E40). The birth field picks the mode: absent keeps the
-// stored record, null clears it with every computed value (withdrawal), an object sets it. A set is validated, sealed
-// for the owner's page and slot and its chart computed here, so the database stores only ciphertext and values. A
-// missing key stores nothing (503). show_details and hide_animal are the guest choices (T3.9b); the narrowing count is
-// stored for Publish's 14-day check. Nothing here logs the request or the record.
+// stored record, null clears it (withdrawal), an object sets it. A set is validated and sealed for the owner's page and
+// slot here, so the database stores only the ciphertext and which fields it has; the chart, sky and disclosure count
+// are derived from the record on each read and Publish, never stored (T6.1, Q183). A missing key stores nothing (503).
+// show_details and hide_animal are the guest choices (T3.9b). Nothing here logs the request or the record.
 export async function POST(request: NextRequest) {
   const auth = await ownerAuth(request);
   if (auth instanceof Response) return auth;
@@ -35,16 +34,7 @@ export async function POST(request: NextRequest) {
     page = read.data.page_id as string;
     const sealed = seal(birth, page, slot);
     if (!sealed) return answer({ error: "birth_key_missing" }, 503);
-    record = {
-      enc: `\\x${sealed.data.toString("hex")}`,
-      key_id: sealed.keyId,
-      has_time: birth.time !== undefined,
-      has_place: birth.place !== undefined,
-      calc_version: CALC_VERSION,
-      narrowing: narrowing(birth, false),
-      ...chart(birth),
-      birth_sky: sky(birth), // T4.4: the sky at birth (Q50), shown to guests only with details, after Publish
-    };
+    record = { enc: `\\x${sealed.data.toString("hex")}`, key_id: sealed.keyId, has_time: birth.time !== undefined, has_place: birth.place !== undefined };
   }
 
   return zodiacAnswer(
