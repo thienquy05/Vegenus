@@ -95,11 +95,11 @@ test("a visitor on a Published page posts by the page's name, which wins over an
   expect(vi.mocked(postWish).mock.calls[0][0]).toEqual({ page: "our-page" });
 });
 
-test("the daily limit: 429 with the wait in seconds and whether the network is shared", async () => {
-  vi.mocked(postWish).mockResolvedValue({ status: "rate_limited", retry_after: 3600, shared: true });
+test("the daily limit: 429 with the wait in seconds, whether the network is shared and whether the page is full (T6.3)", async () => {
+  vi.mocked(postWish).mockResolvedValue({ status: "rate_limited", retry_after: 3600, shared: true, page: true });
   const res = await ask(WISH);
   expect(res.status).toBe(429);
-  expect(await res.json()).toEqual({ error: "rate_limited", retry_after: 3600, shared: true });
+  expect(await res.json()).toEqual({ error: "rate_limited", retry_after: 3600, shared: true, page: true });
   expect(deviceCookie(res)).toBeDefined();
 });
 
@@ -147,8 +147,9 @@ test("a Member's wish goes through account_guestbook_post with its own session",
   expect(accountRpc).toHaveBeenCalledExactlyOnceWith("account_guestbook_post", WISH);
   expect(postWish).not.toHaveBeenCalled();
   expect(deviceCookie(res)).toBeUndefined();
-  accountRpc.mockResolvedValue({ data: { status: "rate_limited", retry_after: 60, shared: false }, error: null });
-  expect([(await ask(WISH, { cookie: "sb-x-auth-token=v" })).status]).toEqual([429]);
+  accountRpc.mockResolvedValue({ data: { status: "rate_limited", retry_after: 60, shared: false, page: true }, error: null });
+  const limited = await ask(WISH, { cookie: "sb-x-auth-token=v" });
+  expect([limited.status, await limited.json()]).toEqual([429, { error: "rate_limited", retry_after: 60, shared: false, page: true }]);
   accountRpc.mockResolvedValue({ data: null, error: null });
   expect((await ask(WISH, { cookie: "sb-x-auth-token=v" })).status).toBe(404);
   accountRpc.mockResolvedValue({ data: null, error: { code: "22023" } });

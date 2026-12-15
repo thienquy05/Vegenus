@@ -5,7 +5,7 @@
 -- session purges. Hash arguments stand in for the app's HMACs. now() is fixed inside this transaction, so time moves
 -- by editing rows. Placeholder data only.
 begin;
-select plan(155);
+select plan(156);
 -- Committed rows from an E2E run would skew the whole-table checks.
 delete from public.auth_deletion_outbox;
 delete from public.rate_limit_hits where scope like 'join\_%' or scope = 'wish_account';
@@ -340,8 +340,13 @@ select is(public.account_guestbook_post('00000000-0000-0000-0000-000000000a01', 
 select is((select count(*) from public.guestbook_entries e where e.submission_id = '00000000-0000-0000-0000-000000000a01'), 1::bigint, 'with one entry');
 select public.account_guestbook_post(('00000000-0000-0000-0000-000000000a0' || n)::uuid, '[GUEST_1]', '[WISH_TEXT]', 'en', 2) from generate_series(2, 3) n;
 select is(public.account_guestbook_post('00000000-0000-0000-0000-000000000a04', '[GUEST_1]', '[WISH_TEXT]', 'en', 2) - 'retry_after',
-  '{"status": "rate_limited", "shared": false}', 'the fourth wish in 24 hours is limited');
+  '{"status": "rate_limited", "shared": false, "page": false}', 'the fourth wish in 24 hours is limited');
 select is((select count(*) from public.guestbook_entries e where e.submission_id = '00000000-0000-0000-0000-000000000a04'), 0::bigint, 'and stores nothing');
+-- T6.3 (Q190): the page's 50 reached as well marks the refusal page.
+update public.rate_limit_hits set count = count + 100 where scope = 'wish_page' and key_hash = sha256(uuid_send('00000000-0000-0000-0000-00000000000a'::uuid));
+select is(public.account_guestbook_post('00000000-0000-0000-0000-000000000a04', '[GUEST_1]', '[WISH_TEXT]', 'en', 2) - 'retry_after',
+  '{"status": "rate_limited", "shared": false, "page": true}', 'with the page full too, the refusal is marked page');
+update public.rate_limit_hits set count = count - 100 where scope = 'wish_page' and key_hash = sha256(uuid_send('00000000-0000-0000-0000-00000000000a'::uuid));
 select throws_ok($$ select public.account_guestbook_post(gen_random_uuid(), '', '[WISH_TEXT]', 'en', 2) $$, '22023', null, 'an empty name is refused');
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000e1');
 select is(public.account_guestbook_post(gen_random_uuid(), '[OWNER]', '[WISH_TEXT]', 'en', 2), null, 'an owner account cannot post as a Member');

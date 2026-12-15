@@ -10,7 +10,7 @@ const text = (value: unknown, max: number): value is string => typeof value === 
 
 // Leave a wish, G6 (T3.2a; design 3 §3.9; E11, E46, E47). {submission_id, display_name, body, lang, consent,
 // token? | page?} -> {status: "sent"} | 409 {error: "needs_consent"} (an older notice, T3.2c) | 429 {error:
-// "rate_limited", retry_after, shared}. A token guest or a visitor on a Published
+// "rate_limited", retry_after, shared, page} (page: the page's day is full, T6.3). A token guest or a visitor on a Published
 // page, or a signed-in Member (T3.6b); for a guest the device cookie is issued or renewed here (Q103) and only its HMAC
 // reaches the database.
 export async function POST(request: NextRequest) {
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
   if (result.status === "needs_consent") return answer({ error: "needs_consent" }, 409); // nothing charged, no cookie
   const res =
     result.status === "sent" ? answer({ status: "sent" }, 200)
-    : answer({ error: "rate_limited", retry_after: result.retry_after, shared: result.shared }, 429);
+    : answer({ error: "rate_limited", retry_after: result.retry_after, shared: result.shared, page: result.page }, 429);
   if (!byAccount) setDevice(res, device, request); // only for a guest post the page took or limited (privacy table)
   return res;
 }

@@ -3,7 +3,7 @@
 -- a repeated submission_id returns the first result once. The owner moderates (O7). now() is fixed inside this
 -- transaction, so time passing is simulated by moving bucket window starts. Placeholder data only.
 begin;
-select plan(96);
+select plan(98);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000f1', 'owner@example.test'),
@@ -89,7 +89,7 @@ select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'dev1', 'ip3'), '{"st
 select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'dev1', 'ip4'), '{"status": "sent"}'::jsonb, 'third wish from a device');
 update public.rate_limit_hits set window_start = now() - interval '23 hours' where scope = 'wish_device' and key_hash = pg_temp.k('dev1');
 select is(pg_temp.post(repeat('A', 43), '00000000-0000-0000-0000-000000000103', 'dev1', 'ip5'),
-  '{"status": "rate_limited", "retry_after": 3600, "shared": false}'::jsonb,
+  '{"status": "rate_limited", "retry_after": 3600, "shared": false, "page": false}'::jsonb,
   'the fourth within 24 h is refused until 24 h after the first');
 select is(pg_temp.hits('wish_device', 'dev1'), 3, 'the refused wish is not counted on the device');
 select is(pg_temp.hits('wish_ip', 'ip5'), 0, 'nor on the IP');
@@ -104,7 +104,7 @@ select is((select count(*) from generate_series(1, 20) n
     where pg_temp.post(repeat('A', 43), gen_random_uuid(), 'crowd' || n, 'venue') = '{"status": "sent"}'::jsonb), 20::bigint,
   '20 devices on one IP each send a wish');
 select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'crowd21', 'venue'),
-  '{"status": "rate_limited", "retry_after": 86400, "shared": true}'::jsonb, 'the 21st on that IP is refused and marked shared');
+  '{"status": "rate_limited", "retry_after": 86400, "shared": true, "page": false}'::jsonb, 'the 21st on that IP is refused and marked shared');
 select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'crowd21', 'elsewhere'), '{"status": "sent"}'::jsonb,
   'the same device on another network is fine (it was not charged)');
 
@@ -112,7 +112,7 @@ select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'crowd21', 'elsewhere
 update public.rate_limit_hits set count = 3, window_start = now() - interval '23 hours' where scope = 'wish_device' and key_hash = pg_temp.k('crowd1');
 update public.rate_limit_hits set window_start = now() - interval '1 hour' where scope = 'wish_ip' and key_hash = pg_temp.k('venue');
 select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'crowd1', 'venue'),
-  '{"status": "rate_limited", "retry_after": 82800, "shared": true}'::jsonb, 'device and IP both full: the later expiry');
+  '{"status": "rate_limited", "retry_after": 82800, "shared": true, "page": false}'::jsonb, 'device and IP both full: the later expiry');
 
 -- The page day in its own zone, at fixed instants: a 25-hour and a 23-hour day across the New York DST changes, and
 -- the last second before a Ho Chi Minh City midnight against the first one after.
@@ -128,10 +128,20 @@ select is((select d.day_start from public.wish_day('2026-11-28 00:00+07', 'Asia/
 -- Page limit: 50 per day in the page's time zone; the wait runs to the next local midnight.
 update public.rate_limit_hits set count = 50 where scope = 'wish_page';
 select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'fresh', 'fresh'),
-  jsonb_build_object('status', 'rate_limited', 'shared', false, 'retry_after',
+  jsonb_build_object('status', 'rate_limited', 'shared', false, 'page', true, 'retry_after',
     ceil(extract(epoch from ((date_trunc('day', now() at time zone 'Asia/Ho_Chi_Minh') + interval '1 day') at time zone 'Asia/Ho_Chi_Minh') - now()))::int),
-  'the page full for today: come back at the next local midnight');
+  'the page full for today: come back at the next local midnight, marked page');
 select is(pg_temp.hits('wish_device', 'fresh'), 0, 'a page-full refusal charges the device nothing');
+-- T6.3 (Q190): page is set whenever the page's limit was reached, also when a device window ends later and decides the wait.
+insert into public.rate_limit_hits (scope, key_hash, window_start, count) values ('wish_device', pg_temp.k('late'), now() - interval '1 second', 3);
+select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'late', 'late'),
+  '{"status": "rate_limited", "retry_after": 86399, "shared": false, "page": true}'::jsonb,
+  'page full and a device window ending later: the device''s wait, still marked page');
+-- Page full and the shared address ('venue', full since an hour ago) both reached: both flags, the later wait.
+select is(pg_temp.post(repeat('A', 43), gen_random_uuid(), 'fresh', 'venue'),
+  jsonb_build_object('status', 'rate_limited', 'shared', true, 'page', true, 'retry_after', greatest(82800,
+    ceil(extract(epoch from ((date_trunc('day', now() at time zone 'Asia/Ho_Chi_Minh') + interval '1 day') at time zone 'Asia/Ho_Chi_Minh') - now()))::int)),
+  'page full on a full shared address: marked page and shared');
 delete from public.rate_limit_hits where scope = 'wish_page';
 
 -- Not available (E47, design 1 §6): one answer, nothing charged.
@@ -258,9 +268,9 @@ select is((select count(*) from generate_series(1, 30) n
     where pg_temp.visit('our-page', gen_random_uuid(), 'share-dev' || n, 'share-ip' || n) = '{"status": "sent"}'::jsonb), 30::bigint,
   '30 visitor wishes from 30 networks are accepted');
 select is(pg_temp.visit('our-page', gen_random_uuid(), 'share-dev31', 'share-ip31'),
-  jsonb_build_object('status', 'rate_limited', 'shared', false, 'retry_after',
+  jsonb_build_object('status', 'rate_limited', 'shared', false, 'page', true, 'retry_after',
     ceil(extract(epoch from ((date_trunc('day', now() at time zone 'UTC') + interval '1 day') at time zone 'UTC') - now()))::int),
-  'the 31st visitor wish waits for the page''s next midnight');
+  'the 31st visitor wish waits for the page''s next midnight, marked page');
 select is(pg_temp.post(repeat('B', 43), gen_random_uuid(), 'share-guest', 'share-ip31'), '{"status": "sent"}'::jsonb,
   'a tag guest on the same page still gets through');
 select is(array(select count from public.rate_limit_hits where scope in ('wish_page', 'wish_page_visitor')

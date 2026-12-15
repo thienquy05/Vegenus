@@ -8,7 +8,8 @@ import { daysTogether } from "@/lib/counter";
 import { noticeNow } from "../privacy/notice";
 import { GuestApp, orNothing } from "./guest-app";
 import { hasWebgl2 } from "./mode";
-import { roomItems } from "./views";
+import { LimitNotice, roomItems } from "./views";
+import { say } from "./copy";
 
 // T3.1b guest shell in a real browser: theme and language, the circular menu (theme system §2), G1 Home (screens G1,
 // owner UI "Guest Home states"), G2 Memories, G5 Wishes read-only and G8 Settings (guest UI §6, §7, §9). fetch answers
@@ -290,9 +291,10 @@ test("G8: language applies at once and is saved on this device; menu corner and 
   expect(JSON.parse(localStorage.getItem("vegenus_prefs")!)).toMatchObject({ corner: "right", motion: "reduce" });
   await userEvent.keyboard("{Escape}");
   expect(host.querySelector("dialog[open]")).toBeNull();
-  expect(menu().hidden).toBe(false);
+  // The menu and focus come back on the dialog's close event (a queued task) and the render after it.
+  await expect.poll(() => menu().hidden).toBe(false);
   expect(menu().dataset.corner).toBe("right");
-  expect(document.activeElement).toBe(menu());
+  await expect.poll(() => document.activeElement).toBe(menu());
 });
 
 // T3.4 (3D approach §3.2, guest UI §9 Mode): G8's View group. Page where 3D is available, Static applies at once and is
@@ -1069,11 +1071,12 @@ test("G4: place cards open a sheet; previous and next wrap; Escape and Close ret
   expect(sheet()!.querySelector("h2")?.textContent).toBe("[PLACE_TWO]");
   await userEvent.keyboard("{Escape}");
   expect(sheet()).toBeNull();
-  expect(document.activeElement).toBe(card("[PLACE_TWO]"));
+  // Focus returns on the dialog's close event (a queued task), as in G8.
+  await expect.poll(() => document.activeElement).toBe(card("[PLACE_TWO]"));
   await userEvent.click(card("[PLACE_ONE]"));
   await userEvent.click(control("Close"));
   expect(sheet()).toBeNull();
-  expect(document.activeElement).toBe(card("[PLACE_ONE]"));
+  await expect.poll(() => document.activeElement).toBe(card("[PLACE_ONE]"));
 });
 
 test("G4 (Q67, T3.3): a place in the other language shows its own text, marked, with the note; an own-language one has none", async () => {
@@ -1842,6 +1845,64 @@ test("G6 review: the come-back time rounds up to the minute, and says next day p
   vi.setSystemTime(new Date(2026, 10, 27, 23, 29, 30));
   await hitLimit({ error: "rate_limited", retry_after: 3600, shared: false });
   await expect.poll(() => notice()?.querySelector("#limit-return")?.textContent).toBe("Come back at 00:30 · next day.");
+});
+
+// T6.3 (Q190, `.design/page-full`, option 1): a refusal because the page's day is full (page: true) is told as such,
+// true for someone who sent nothing; the Wi-Fi line keeps its own wording beside it; no numbers.
+test("T6.3 page full: the page wording, never the guest's own wishes, no Wi-Fi line", async () => {
+  await hitLimit({ error: "rate_limited", retry_after: 600, shared: false, page: true });
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true);
+  expect(notice()!.querySelector("h2")?.textContent).toBe("Today’s wish limit");
+  expect(notice()!.querySelector("#limit-description")?.textContent).toBe("This page has reached a daily limit for wishes. Your wish wasn’t sent, but your draft is still here.");
+  expect(notice()!.textContent).not.toContain("waiting for approval");
+  expect(notice()!.textContent).not.toContain("Wi-Fi");
+  expect(notice()!.querySelector("h2")!.textContent + notice()!.querySelector("#limit-description")!.textContent).not.toMatch(/\d/); // no limit numbers
+  await userEvent.keyboard("{Escape}");
+  expect(notice()).toBeNull();
+  expect(document.activeElement).toBe(inSheet("Send wish"));
+  expect(field("wish-body").value).toBe("[WISH_TEXT]");
+});
+
+test("T6.3 page full on a shared network: the page wording with its own Wi-Fi line", async () => {
+  await hitLimit({ error: "rate_limited", retry_after: 600, shared: true, page: true });
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true);
+  expect(notice()!.querySelector("#limit-description")?.textContent).toBe("This page has reached a daily limit for wishes. Your wish wasn’t sent, but your draft is still here.");
+  expect(notice()!.textContent).toContain("A shared Wi-Fi limit may also apply.");
+  expect(notice()!.textContent).not.toContain("People on the same Wi-Fi may share this limit.");
+});
+
+test("T6.3 page full: offline while the notice is open shortens the text and says so once; reconnecting restores it", async () => {
+  await hitLimit({ error: "rate_limited", retry_after: 600, shared: false, page: true });
+  await expect.poll(() => (notice() as HTMLDialogElement | null)?.open).toBe(true);
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+  dispatchEvent(new Event("offline"));
+  await expect.poll(() => notice()!.querySelector("#limit-description")?.textContent).toBe("This page has reached a daily limit for wishes. Your wish wasn’t sent.");
+  expect(notice()!.textContent.split("You are offline. Reconnect to continue; your draft is still here.")).toHaveLength(2);
+  // Announced: the form's own offline line sits behind the modal, so it is inert (review, T6.3).
+  expect(notice()!.querySelector("[role=status]")?.textContent).toBe("You are offline. Reconnect to continue; your draft is still here.");
+  expect(notice()!.textContent).toMatch(/Come back at \d{2}:\d{2}/);
+  delete (navigator as { onLine?: boolean }).onLine;
+  dispatchEvent(new Event("online"));
+  await expect.poll(() => notice()!.querySelector("#limit-description")?.textContent).toBe("This page has reached a daily limit for wishes. Your wish wasn’t sent, but your draft is still here.");
+  expect(notice()!.textContent).not.toContain("You are offline.");
+});
+
+test("T6.3: a come-back time beyond tomorrow names its date", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 27, 23, 59, 30));
+  await hitLimit({ error: "rate_limited", retry_after: 24 * 3600 + 600, shared: false, page: true });
+  await expect.poll(() => notice()?.querySelector("#limit-return")?.textContent).toBe("Come back on 29 November at 00:10.");
+});
+
+test("T6.3: in Vietnamese a page-full notice beyond tomorrow names its date", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 27, 23, 59, 30));
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(createElement(LimitNotice, { now: Date.now(), wait: 24 * 3600 + 600, shared: false, page: true, lang: "vi", t: (k, v) => say(k, "vi", v), onOk() {}, onView() {} }));
+  await expect.poll(() => notice()?.querySelector("h2")?.textContent).toBe("Tạm nghỉ gửi lời chúc nhé");
+  expect(notice()!.querySelector("#limit-return")?.textContent).toBe("Mời bạn trở lại ngày 29 tháng 11 lúc 00:10.");
 });
 
 test("G6 review: a 429 without a wait, a 403, or a 200 that is not 'sent' never shows the notice or G7", async () => {
