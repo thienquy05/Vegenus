@@ -87,15 +87,18 @@ jobs:
     strategy:
       fail-fast: false
       # The WebGL files run one at a time in software WebGL, after everything else (T5.2: World's flights and dives
-      # alone take minutes), so they get their own runners beside the node and browser projects: World's file on one,
-      # the other WebGL files (T5.3's theme worlds among them) on another.
+      # alone take minutes), so they get their own runners beside the node and browser projects. Split by CI time (run of
+      # PR #141, software WebGL): World's file alone (about 11.5 min); theme worlds, rooms and sky (about 7.5); the rest,
+      # which also picks up any new WebGL file (about 8.7). The slowest runner is World's.
       matrix:
         include:
           - projects: node browser
           - projects: webgl
             files: src/app/g/world.webgl.test.ts
           - projects: webgl
-            files: --exclude src/app/g/world.webgl.test.ts
+            files: src/app/g/theme-worlds.webgl.test.ts src/app/g/rooms.webgl.test.ts src/app/g/sky.webgl.test.ts
+          - projects: webgl
+            files: --exclude src/app/g/world.webgl.test.ts --exclude src/app/g/theme-worlds.webgl.test.ts --exclude src/app/g/rooms.webgl.test.ts --exclude src/app/g/sky.webgl.test.ts
     env:
       PROJECTS: ${{ matrix.projects }}
       FILES: ${{ matrix.files }}
