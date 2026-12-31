@@ -167,9 +167,9 @@ test("a conflict keeps the choice only when the item is unchanged and the slot s
   await userEvent.click(button("Save")!);
   await expect.poll(() => itemReads()).toBe(2);
   await expect.poll(() => dialog()!.textContent).toContain("This item changed elsewhere");
+  await expect.poll(() => button("Save")!.disabled).toBe(false); // the message shows at once; Save returns when the second read has answered
   expect(dialog()!.textContent).not.toContain("Choose a slot again"); // the choice was kept, so nothing to choose again
   expect(picker().value).toBe("3"); // same version, still free: kept
-  expect(button("Save")!.disabled).toBe(false);
   expect(document.activeElement).toBe(picker());
   await userEvent.click(button("Save")!);
   await expect.poll(() => itemReads()).toBe(3);
