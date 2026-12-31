@@ -374,7 +374,7 @@ test("G24: a used or expired link (also a 410 on Confirm) says so with Start aga
   await userEvent.click(confirm());
   await expect.poll(() => host.textContent).toContain("This link can’t be used any more. Start again with your code.");
   expect(link("Start again with your code")).toBeTruthy();
-  expect(theme()).toBeUndefined();
+  await expect.poll(() => theme()).toBeUndefined(); // cleared in an effect, just after the text shows
   await expect.poll(() => document.activeElement).toBe(host.querySelector("h1")); // review 3
   root!.unmount();
   host.remove();

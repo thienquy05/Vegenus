@@ -92,7 +92,10 @@ jobs:
       # which also picks up any new WebGL file (about 8.7). The slowest runner is World's.
       matrix:
         include:
+          # Two test files at a time, not Vitest's default (cores - 1): with software 3D in many browser tests, clicks and
+          # searches sometimes hung to their timeout. Two workers did not reproduce it (progress file, CI load).
           - projects: node browser
+            files: --maxWorkers 2
           - projects: webgl
             files: src/app/g/world.webgl.test.ts
           - projects: webgl
