@@ -291,7 +291,9 @@ test.each(THEMES)("%s: the privacy notice lists its contents as numbered, ruled 
   await expect.poll(() => rows().length).toBeGreaterThan(3);
   expect(getComputedStyle(rows()[0], "::before").content).toContain("counter");
   expect(getComputedStyle(rows()[0]).borderBottomStyle).toBe("solid");
-  expect(getComputedStyle(rows()[0].querySelector("a")!).textDecorationLine).toBe("none");
+  // Hover underlines a link, and the pointer rests wherever the test before left it.
+  const link = rows().map((row) => row.querySelector("a")!).find((a) => !a.matches(":hover"))!;
+  expect(getComputedStyle(link).textDecorationLine).toBe("none");
   expect(rows()[0].querySelector("a")!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });
 
